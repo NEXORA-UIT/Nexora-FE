@@ -1,19 +1,29 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NotificationCenter } from "../NotificationCenter";
+import { notificationsApi, type NotificationDto } from "@/apis/notifications.api";
+import { cardApi, boardApi, listApi } from "@/apis";
+import { ApiError } from "@/apis/client";
+import { useAuthStore } from "@/stores/auth.store";
+import type { Board, KanbanCard, KanbanList, UserProfile } from "@/types";
 
-const realtime = vi.hoisted(() => ({
-  listeners: new Map<string, (payload?: unknown) => void>(),
-}));
-
-vi.mock("@/providers/RealtimeProvider", () => ({
-  useRealtimeSocket: () => ({
-    on: (event: string, listener: (payload?: unknown) => void) =>
-      realtime.listeners.set(event, listener),
-    off: (event: string) => realtime.listeners.delete(event),
-  }),
-}));
-
+const fake = vi.hoisted(() => {
+  const listeners = new Map<string, () => void>();
+  return {
+    navigate: vi.fn(),
+    error: vi.fn(),
+    listeners,
+    socket: {
+      on: (event: string, listener: () => void) => listeners.set(event, listener),
+      off: (event: string, listener: () => void) => {
+        if (listeners.get(event) === listener) listeners.delete(event);
+      },
+    },
+  };
+});
+vi.mock("react-router-dom", () => ({ useNavigate: () => fake.navigate }));
+vi.mock("sonner", () => ({ toast: { error: fake.error } }));
+vi.mock("@/providers/RealtimeProvider", () => ({ useRealtimeSocket: () => fake.socket }));
 vi.mock("@/apis/notifications.api", () => ({
   notificationsApi: {
     getUnreadCount: vi.fn(),
@@ -23,30 +33,675 @@ vi.mock("@/apis/notifications.api", () => ({
     remove: vi.fn(),
   },
 }));
+vi.mock("@/apis", () => ({
+  cardApi: { getCardById: vi.fn() },
+  boardApi: { getBoard: vi.fn() },
+  listApi: { getBoardLists: vi.fn() },
+}));
 
-import { notificationsApi } from "@/apis/notifications.api";
-
-describe("NotificationCenter", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    realtime.listeners.clear();
-    vi.mocked(notificationsApi.getUnreadCount).mockResolvedValue(2);
-    vi.mocked(notificationsApi.list).mockResolvedValue({
-      data: [],
-      page: 1,
-      limit: 20,
-      total: 0,
-      totalPages: 0,
-    });
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
   });
+  void promise.catch(() => undefined);
+  return { promise, resolve, reject };
+}
+function login(id = "u1") {
+  useAuthStore.getState().setAuth({
+    accessToken: "fixture-access",
+    refreshToken: "fixture-refresh",
+    expiresIn: 3600,
+    user: { id, fullName: "Fixture" } as UserProfile,
+  });
+}
+const notification = (x: Partial<NotificationDto> = {}): NotificationDto => ({
+  id: "n1",
+  userId: "u1",
+  actorId: null,
+  boardId: "old",
+  cardId: "c1",
+  type: "CARD_ASSIGNED",
+  message: "Assigned card",
+  isRead: false,
+  createdAt: "2026-12-07T00:00:00Z",
+  ...x,
+});
+const card = (x: Partial<KanbanCard> = {}): KanbanCard => ({
+  id: "c1",
+  boardId: "b1",
+  listId: "l1",
+  code: "CARD-001",
+  title: "Card",
+  priority: "MEDIUM",
+  position: 0,
+  status: "ACTIVE",
+  assignees: [],
+  labels: [],
+  tasksCount: 0,
+  completedTasksCount: 0,
+  createdAt: "",
+  updatedAt: "",
+  ...x,
+});
+const board = (x: Partial<Board> = {}): Board => ({
+  id: "b1",
+  workspaceId: "w1",
+  name: "Board",
+  title: "Board",
+  status: "active",
+  createdAt: "",
+  updatedAt: "",
+  ...x,
+});
+const list = (x: Partial<KanbanList> = {}): KanbanList => ({
+  id: "l1",
+  boardId: "b1",
+  name: "List",
+  category: "TODO",
+  position: 0,
+  status: "ACTIVE",
+  cards: [],
+  createdAt: "",
+  updatedAt: "",
+  ...x,
+});
+const page = (rows = [notification()]) => ({
+  data: rows,
+  page: 1,
+  limit: 20,
+  total: rows.length,
+  totalPages: 1,
+});
+const unavailable = "This notification’s content has been deleted or is no longer available.";
+const emit = (event = "notifications:changed") => act(() => fake.listeners.get(event)?.());
+const flush = () =>
+  act(async () => {
+    await Promise.resolve();
+  });
+function open() {
+  fireEvent.keyDown(screen.getByRole("button", { name: "Notifications" }), { key: "ArrowDown" });
+}
+const row = (message = "Assigned card") =>
+  screen.getByRole("menuitem", { name: new RegExp(message) });
+async function mount(rows = [notification()]) {
+  vi.mocked(notificationsApi.list).mockResolvedValue(page(rows));
+  const view = render(<NotificationCenter />);
+  await screen.findByText("2");
+  open();
+  await screen.findByRole("menuitem", { name: new RegExp(rows[0].message) });
+  return view;
+}
 
-  it("refreshes the unread badge when a realtime notification arrives", async () => {
-    render(<NotificationCenter />);
-
-    expect(await screen.findByText("2")).toBeTruthy();
+describe("NotificationCenter verify-and-navigation boundary (API mocks; no route/drawer integration)", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    fake.listeners.clear();
+    useAuthStore.getState().clearAuth();
+    login();
+    vi.mocked(notificationsApi.getUnreadCount).mockResolvedValue(2);
+    vi.mocked(notificationsApi.list).mockResolvedValue(page());
+    vi.mocked(notificationsApi.markRead).mockResolvedValue(undefined);
+    vi.mocked(notificationsApi.markAllRead).mockResolvedValue(undefined);
+    vi.mocked(notificationsApi.remove).mockResolvedValue(undefined);
+    vi.mocked(cardApi.getCardById).mockResolvedValue(card());
+    vi.mocked(boardApi.getBoard).mockResolvedValue(board());
+    vi.mocked(listApi.getBoardLists).mockResolvedValue([list()]);
+  });
+  it("refreshes count and open list for invalidation and reconnect", async () => {
+    await mount();
     vi.mocked(notificationsApi.getUnreadCount).mockResolvedValue(3);
-    act(() => realtime.listeners.get("notifications:changed")?.({ change: "notifications" }));
-
-    await waitFor(() => expect(screen.getByText("3")).toBeTruthy());
+    emit();
+    await screen.findByText("3 unread");
+    const calls = vi.mocked(notificationsApi.list).mock.calls.length;
+    emit("connect");
+    await waitFor(() => expect(notificationsApi.list).toHaveBeenCalledTimes(calls + 1));
+  });
+  it("waits for PATCH before target GET then uses canonical Card route", async () => {
+    const patch = deferred<void>();
+    vi.mocked(notificationsApi.markRead).mockReturnValue(patch.promise);
+    await mount();
+    fireEvent.click(row());
+    expect(notificationsApi.markRead).toHaveBeenCalledWith("n1");
+    expect(cardApi.getCardById).not.toHaveBeenCalled();
+    expect(fake.navigate).not.toHaveBeenCalled();
+    await act(async () => patch.resolve());
+    await waitFor(() => expect(fake.navigate).toHaveBeenCalledWith("/boards/b1?cardId=c1"));
+    expect(listApi.getBoardLists).toHaveBeenCalledWith("b1", { includeArchived: true });
+  });
+  it("skips PATCH for existing read", async () => {
+    await mount([notification({ isRead: true })]);
+    fireEvent.click(row());
+    await waitFor(() => expect(fake.navigate).toHaveBeenCalledTimes(1));
+    expect(notificationsApi.markRead).not.toHaveBeenCalled();
+  });
+  it("no-target marks read without target reads/navigation", async () => {
+    await mount([notification({ boardId: null, cardId: null })]);
+    fireEvent.click(row());
+    await flush();
+    expect(notificationsApi.markRead).toHaveBeenCalledTimes(1);
+    expect(cardApi.getCardById).not.toHaveBeenCalled();
+    expect(boardApi.getBoard).not.toHaveBeenCalled();
+    expect(fake.navigate).not.toHaveBeenCalled();
+  });
+  it("opens verified Board-only", async () => {
+    await mount([notification({ boardId: "b1", cardId: null })]);
+    fireEvent.click(row());
+    await waitFor(() => expect(fake.navigate).toHaveBeenCalledWith("/boards/b1"));
+    expect(cardApi.getCardById).not.toHaveBeenCalled();
+  });
+  it.each(["card", "board", "list", 403, 404])(
+    "keeps unavailable %s read on current page",
+    async (target) => {
+      if (target === "card")
+        vi.mocked(cardApi.getCardById).mockResolvedValue(card({ status: "ARCHIVED" }));
+      if (target === "board")
+        vi.mocked(boardApi.getBoard).mockResolvedValue(board({ status: "archived" }));
+      if (target === "list")
+        vi.mocked(listApi.getBoardLists).mockResolvedValue([list({ status: "ARCHIVED" })]);
+      if (typeof target === "number")
+        vi.mocked(cardApi.getCardById).mockRejectedValue(new ApiError("fixture", "DENIED", target));
+      await mount();
+      fireEvent.click(row());
+      expect(await screen.findByText(unavailable)).toBeTruthy();
+      expect(fake.navigate).not.toHaveBeenCalled();
+      expect(notificationsApi.markRead).toHaveBeenCalledTimes(1);
+    }
+  );
+  it.each([0, 408, 503])(
+    "retries full chain after %i without PATCH or badge arithmetic",
+    async (status) => {
+      vi.mocked(listApi.getBoardLists).mockRejectedValueOnce(
+        new ApiError("fixture", "TEMPORARY", status)
+      );
+      await mount();
+      fireEvent.click(row());
+      const retry = await screen.findByRole("button", { name: "Retry verification" });
+      expect(screen.queryByText(unavailable)).toBeNull();
+      expect(screen.getByText("2 unread")).toBeTruthy();
+      vi.mocked(cardApi.getCardById).mockResolvedValue(card({ boardId: "b2", listId: "l2" }));
+      vi.mocked(boardApi.getBoard).mockResolvedValue(board({ id: "b2" }));
+      vi.mocked(listApi.getBoardLists).mockResolvedValue([list({ id: "l2", boardId: "b2" })]);
+      fireEvent.click(retry);
+      await waitFor(() => expect(fake.navigate).toHaveBeenCalledWith("/boards/b2?cardId=c1"));
+      expect(cardApi.getCardById).toHaveBeenCalledTimes(2);
+      expect(notificationsApi.markRead).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(cardApi.getCardById).mock.invocationCallOrder[1]).toBeLessThan(
+        vi.mocked(boardApi.getBoard).mock.invocationCallOrder[1]
+      );
+      expect(screen.getByText("2 unread")).toBeTruthy();
+      fireEvent.click(row());
+      await flush();
+      expect(notificationsApi.markRead).toHaveBeenCalledTimes(1);
+    }
+  );
+  it("PATCH failure stops preflight and offers mark-read retry", async () => {
+    vi.mocked(notificationsApi.markRead).mockRejectedValueOnce(
+      new ApiError("fixture", "FAILED", 500)
+    );
+    await mount();
+    fireEvent.click(row());
+    const retry = await screen.findByRole("button", { name: "Retry mark as read" });
+    expect(cardApi.getCardById).not.toHaveBeenCalled();
+    expect(fake.navigate).not.toHaveBeenCalled();
+    fireEvent.click(retry);
+    await waitFor(() => expect(fake.navigate).toHaveBeenCalledTimes(1));
+    expect(notificationsApi.markRead).toHaveBeenCalledTimes(2);
+  });
+  it("suppresses duplicate activation before React disabled state commits", async () => {
+    const patch = deferred<void>();
+    vi.mocked(notificationsApi.markRead).mockReturnValue(patch.promise);
+    await mount();
+    const item = row();
+    act(() => {
+      fireEvent.click(item);
+      fireEvent.click(item);
+    });
+    expect(notificationsApi.markRead).toHaveBeenCalledTimes(1);
+    await act(async () => patch.resolve());
+    await waitFor(() => expect(fake.navigate).toHaveBeenCalledTimes(1));
+  });
+  it("new intent cancels old target navigation/error/copy", async () => {
+    const old = deferred<KanbanCard>();
+    vi.mocked(cardApi.getCardById).mockReturnValueOnce(old.promise);
+    await mount([
+      notification({ isRead: true }),
+      notification({ id: "n2", cardId: null, boardId: "b1", isRead: true, message: "New intent" }),
+    ]);
+    fireEvent.click(row());
+    fireEvent.click(row("New intent"));
+    await waitFor(() => expect(fake.navigate).toHaveBeenCalledWith("/boards/b1"));
+    await act(async () => old.reject(new ApiError("old", "DENIED", 404)));
+    expect(fake.navigate).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(unavailable)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Retry verification" })).toBeNull();
+  });
+  it.each(["read", "read-all", "delete"] as const)(
+    "old_response_cannot_commit_during_pending_mutation: %s",
+    async (kind) => {
+      await mount();
+      const oldCount = deferred<number>();
+      const oldList = deferred<ReturnType<typeof page>>();
+      const patch = deferred<void>();
+      vi.mocked(notificationsApi.getUnreadCount).mockReturnValueOnce(oldCount.promise);
+      vi.mocked(notificationsApi.list).mockReturnValueOnce(oldList.promise);
+      vi.mocked(notificationsApi.markRead).mockReturnValue(patch.promise);
+      vi.mocked(notificationsApi.markAllRead).mockReturnValue(patch.promise);
+      vi.mocked(notificationsApi.remove).mockReturnValue(patch.promise);
+      emit();
+      await flush();
+      const target =
+        kind === "read"
+          ? row()
+          : screen.getByRole("button", {
+              name: kind === "read-all" ? "Mark all read" : "Delete notification: Assigned card",
+            });
+      act(() => {
+        fireEvent.click(target);
+        fireEvent.click(target);
+      });
+      const write =
+        kind === "read"
+          ? notificationsApi.markRead
+          : kind === "read-all"
+            ? notificationsApi.markAllRead
+            : notificationsApi.remove;
+      expect(write).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        oldCount.resolve(99);
+        oldList.resolve(page([notification({ message: "Old response" })]));
+      });
+      expect(screen.getByText("2 unread")).toBeTruthy();
+      expect(screen.queryByText("Old response")).toBeNull();
+      expect(screen.getByRole("button", { name: "Mark all read" }).hasAttribute("disabled")).toBe(
+        true
+      );
+      emit();
+      emit("connect");
+      emit();
+      await flush();
+      expect(notificationsApi.getUnreadCount).toHaveBeenCalledTimes(2);
+      expect(notificationsApi.list).toHaveBeenCalledTimes(2);
+      vi.mocked(notificationsApi.getUnreadCount).mockResolvedValue(1);
+      vi.mocked(notificationsApi.list).mockResolvedValue(
+        page([notification({ id: "n2", message: "Fresh response", isRead: true })])
+      );
+      await act(async () => patch.resolve());
+      await screen.findByText("1 unread");
+      expect(notificationsApi.getUnreadCount).toHaveBeenCalledTimes(3);
+      expect(notificationsApi.list).toHaveBeenCalledTimes(3);
+    }
+  );
+  it.each(["read", "read-all", "delete"] as const)(
+    "old error/finally cannot change UI while %s pending",
+    async (kind) => {
+      await mount();
+      const count = deferred<number>();
+      const items = deferred<ReturnType<typeof page>>();
+      const patch = deferred<void>();
+      vi.mocked(notificationsApi.getUnreadCount).mockReturnValueOnce(count.promise);
+      vi.mocked(notificationsApi.list).mockReturnValueOnce(items.promise);
+      vi.mocked(notificationsApi.markRead).mockReturnValue(patch.promise);
+      vi.mocked(notificationsApi.markAllRead).mockReturnValue(patch.promise);
+      vi.mocked(notificationsApi.remove).mockReturnValue(patch.promise);
+      emit();
+      await flush();
+      fireEvent.click(
+        kind === "read"
+          ? row()
+          : screen.getByRole("button", {
+              name: kind === "delete" ? "Delete notification: Assigned card" : "Mark all read",
+            })
+      );
+      await act(async () => {
+        count.reject(new Error("old"));
+        items.reject(new Error("old"));
+      });
+      expect(screen.queryByText(/Unable to load notifications/)).toBeNull();
+      expect(fake.error).not.toHaveBeenCalled();
+      expect(screen.getByRole("button", { name: "Mark all read" }).hasAttribute("disabled")).toBe(
+        true
+      );
+      await act(async () => patch.resolve());
+    }
+  );
+  it("reconciles failed mutation with other-session event without rollback", async () => {
+    await mount();
+    const patch = deferred<void>();
+    vi.mocked(notificationsApi.remove).mockReturnValue(patch.promise);
+    fireEvent.click(screen.getByRole("button", { name: "Delete notification: Assigned card" }));
+    emit();
+    emit();
+    vi.mocked(notificationsApi.list).mockResolvedValue(
+      page([notification({ id: "n2", message: "Other session" })])
+    );
+    vi.mocked(notificationsApi.getUnreadCount).mockResolvedValue(7);
+    await act(async () => patch.reject(new Error("fixture")));
+    await screen.findByText("Other session");
+    expect(screen.getByText("7 unread")).toBeTruthy();
+    expect(screen.queryByText("Assigned card")).toBeNull();
+    expect(notificationsApi.remove).toHaveBeenCalledTimes(1);
+  });
+  it("latest B wins over older A success/error/finally across both channels", async () => {
+    await mount();
+    const count = deferred<number>();
+    const items = deferred<ReturnType<typeof page>>();
+    vi.mocked(notificationsApi.getUnreadCount).mockReturnValueOnce(count.promise);
+    vi.mocked(notificationsApi.list).mockReturnValueOnce(items.promise);
+    emit();
+    await flush();
+    vi.mocked(notificationsApi.getUnreadCount).mockResolvedValue(8);
+    vi.mocked(notificationsApi.list).mockResolvedValue(
+      page([notification({ message: "Newest B" })])
+    );
+    emit();
+    await screen.findByText("Newest B");
+    await screen.findByText("8 unread");
+    await act(async () => {
+      count.resolve(99);
+      items.reject(new Error("old"));
+    });
+    expect(screen.getByText("Newest B")).toBeTruthy();
+    expect(screen.getByText("8 unread")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Retry notifications" })).toBeNull();
+    expect(fake.error).not.toHaveBeenCalled();
+  });
+  it("invalidates before the replacement GET begins", async () => {
+    const old = deferred<number>();
+    vi.mocked(notificationsApi.getUnreadCount).mockReturnValueOnce(old.promise);
+    render(<NotificationCenter />);
+    await flush();
+    emit();
+    await act(async () => old.resolve(99));
+    await screen.findByText("2");
+    expect(screen.queryByText("99")).toBeNull();
+  });
+  it("closed panel fetches count only; open preserves count ownership", async () => {
+    render(<NotificationCenter />);
+    await screen.findByText("2");
+    const count = deferred<number>();
+    vi.mocked(notificationsApi.getUnreadCount).mockReturnValueOnce(count.promise);
+    emit();
+    await flush();
+    expect(notificationsApi.list).not.toHaveBeenCalled();
+    open();
+    await screen.findByText("Assigned card");
+    await act(async () => count.resolve(6));
+    expect(screen.getByText("6 unread")).toBeTruthy();
+  });
+  it("count failure leaves REST panel and actions usable", async () => {
+    vi.mocked(notificationsApi.getUnreadCount).mockRejectedValueOnce(new Error("fixture"));
+    render(<NotificationCenter />);
+    open();
+    await screen.findByText("Assigned card");
+    fireEvent.click(row());
+    await waitFor(() => expect(fake.navigate).toHaveBeenCalledTimes(1));
+  });
+  it.each(["patch", "target", "retry"])(
+    "same-user relogin cancels old %s and listener",
+    async (stage) => {
+      const patch = deferred<void>();
+      const target = deferred<KanbanCard>();
+      if (stage === "patch")
+        vi.mocked(notificationsApi.markRead).mockReturnValueOnce(patch.promise);
+      else if (stage === "target")
+        vi.mocked(cardApi.getCardById).mockReturnValueOnce(target.promise);
+      else
+        vi.mocked(cardApi.getCardById)
+          .mockRejectedValueOnce(new ApiError("fixture", "TEMPORARY", 503))
+          .mockReturnValueOnce(target.promise);
+      await mount();
+      const listener = fake.listeners.get("notifications:changed");
+      fireEvent.click(row());
+      if (stage === "retry")
+        fireEvent.click(await screen.findByRole("button", { name: "Retry verification" }));
+      else await flush();
+      act(() => {
+        useAuthStore.getState().clearAuth();
+        login();
+      });
+      await flush();
+      const calls = vi.mocked(notificationsApi.getUnreadCount).mock.calls.length;
+      await act(async () => {
+        listener?.();
+        if (stage === "patch") patch.resolve();
+        else target.reject(new ApiError("old", "DENIED", 404));
+      });
+      expect(notificationsApi.getUnreadCount).toHaveBeenCalledTimes(calls);
+      expect(fake.navigate).not.toHaveBeenCalled();
+      expect(screen.queryByText(unavailable)).toBeNull();
+      expect(screen.queryByRole("button", { name: "Retry verification" })).toBeNull();
+      expect(fake.error).not.toHaveBeenCalled();
+    }
+  );
+  it("same-user token refresh preserves pending REST activation", async () => {
+    const pending = deferred<KanbanCard>();
+    vi.mocked(cardApi.getCardById).mockReturnValueOnce(pending.promise);
+    await mount();
+    fireEvent.click(row());
+    await flush();
+    act(() => login());
+    await act(async () => pending.resolve(card()));
+    await waitFor(() => expect(fake.navigate).toHaveBeenCalledTimes(1));
+  });
+  it("old mutation finally cannot release a new-session barrier", async () => {
+    const old = deferred<void>();
+    const current = deferred<void>();
+    vi.mocked(notificationsApi.markRead)
+      .mockReturnValueOnce(old.promise)
+      .mockReturnValueOnce(current.promise);
+    await mount();
+    fireEvent.click(row());
+    act(() => {
+      useAuthStore.getState().clearAuth();
+      login();
+    });
+    await flush();
+    open();
+    await screen.findByText("Assigned card");
+    fireEvent.click(row());
+    await act(async () => old.resolve());
+    const calls = vi.mocked(notificationsApi.getUnreadCount).mock.calls.length;
+    emit();
+    await flush();
+    expect(notificationsApi.getUnreadCount).toHaveBeenCalledTimes(calls);
+    expect(screen.getByRole("button", { name: "Mark all read" }).hasAttribute("disabled")).toBe(
+      true
+    );
+    await act(async () => current.resolve());
+    await waitFor(() => expect(fake.navigate).toHaveBeenCalledTimes(1));
+  });
+  it("unmount removes listeners and cancels target navigation", async () => {
+    const pending = deferred<KanbanCard>();
+    vi.mocked(cardApi.getCardById).mockReturnValueOnce(pending.promise);
+    const view = await mount();
+    fireEvent.click(row());
+    await flush();
+    view.unmount();
+    await act(async () => pending.resolve(card()));
+    expect(fake.navigate).not.toHaveBeenCalled();
+    expect(fake.listeners.size).toBe(0);
+  });
+  it("same-user relogin discards old count/list/error/finally", async () => {
+    await mount();
+    const count = deferred<number>();
+    const items = deferred<ReturnType<typeof page>>();
+    vi.mocked(notificationsApi.getUnreadCount).mockReturnValueOnce(count.promise);
+    vi.mocked(notificationsApi.list).mockReturnValueOnce(items.promise);
+    emit();
+    await flush();
+    vi.mocked(notificationsApi.getUnreadCount).mockResolvedValue(5);
+    vi.mocked(notificationsApi.list).mockResolvedValue(
+      page([notification({ message: "New session row" })])
+    );
+    act(() => {
+      useAuthStore.getState().clearAuth();
+      login();
+    });
+    await flush();
+    open();
+    await screen.findByText("New session row");
+    await act(async () => {
+      count.resolve(99);
+      items.reject(new Error("old session"));
+    });
+    expect(screen.getByText("5 unread")).toBeTruthy();
+    expect(screen.getByText("New session row")).toBeTruthy();
+    expect(screen.queryByText("Assigned card")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Retry notifications" })).toBeNull();
+  });
+  it("account switch suppresses pending target and clears old rows", async () => {
+    const pending = deferred<KanbanCard>();
+    vi.mocked(cardApi.getCardById).mockReturnValueOnce(pending.promise);
+    await mount();
+    fireEvent.click(row());
+    await flush();
+    act(() => login("u2"));
+    await act(async () => pending.resolve(card()));
+    expect(fake.navigate).not.toHaveBeenCalled();
+    expect(screen.queryByText("Assigned card")).toBeNull();
+  });
+  it("auth clear during failed refresh cancels target rather than showing unavailable", async () => {
+    vi.mocked(cardApi.getCardById).mockImplementationOnce(async () => {
+      useAuthStore.getState().clearAuth();
+      throw new ApiError("fixture", "REFRESH_FAILED", 401);
+    });
+    await mount();
+    fireEvent.click(row());
+    await flush();
+    expect(fake.navigate).not.toHaveBeenCalled();
+    expect(screen.queryByText(unavailable)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Retry verification" })).toBeNull();
+    expect(screen.queryByText("Assigned card")).toBeNull();
+  });
+  it("read-all records receipts for known rows despite a later stale unread DTO", async () => {
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Mark all read" }));
+    await flush();
+    fireEvent.click(row());
+    await waitFor(() => expect(fake.navigate).toHaveBeenCalledTimes(1));
+    expect(notificationsApi.markRead).not.toHaveBeenCalled();
+    expect(notificationsApi.markAllRead).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("2 unread")).toBeTruthy();
+  });
+  it("Board-only retry reads a fresh Board and no Card/Lists", async () => {
+    vi.mocked(boardApi.getBoard).mockRejectedValueOnce(new ApiError("fixture", "TEMPORARY", 503));
+    await mount([notification({ cardId: null, boardId: "b1" })]);
+    fireEvent.click(row());
+    fireEvent.click(await screen.findByRole("button", { name: "Retry verification" }));
+    await waitFor(() => expect(fake.navigate).toHaveBeenCalledWith("/boards/b1"));
+    expect(boardApi.getBoard).toHaveBeenCalledTimes(2);
+    expect(cardApi.getCardById).not.toHaveBeenCalled();
+    expect(listApi.getBoardLists).not.toHaveBeenCalled();
+    expect(notificationsApi.markRead).toHaveBeenCalledTimes(1);
+  });
+  it("Retry re-reads a moved same-Board Card and rejects its archived List", async () => {
+    vi.mocked(listApi.getBoardLists).mockRejectedValueOnce(new ApiError("fixture", "TEMPORARY", 0));
+    await mount();
+    fireEvent.click(row());
+    const retry = await screen.findByRole("button", { name: "Retry verification" });
+    vi.mocked(cardApi.getCardById).mockResolvedValue(card({ listId: "l2" }));
+    vi.mocked(listApi.getBoardLists).mockResolvedValue([list({ id: "l2", status: "ARCHIVED" })]);
+    fireEvent.click(retry);
+    await screen.findByText(unavailable);
+    expect(fake.navigate).not.toHaveBeenCalled();
+    expect(cardApi.getCardById).toHaveBeenCalledTimes(2);
+    expect(notificationsApi.markRead).toHaveBeenCalledTimes(1);
+  });
+  it("list failure has manual retry and count reads do not cancel the list", async () => {
+    vi.mocked(notificationsApi.list).mockRejectedValueOnce(new Error("fixture"));
+    vi.mocked(notificationsApi.getUnreadCount).mockRejectedValueOnce(new Error("fixture"));
+    render(<NotificationCenter />);
+    open();
+    const retry = await screen.findByRole("button", { name: "Retry notifications" });
+    const items = deferred<ReturnType<typeof page>>();
+    vi.mocked(notificationsApi.list).mockReturnValueOnce(items.promise);
+    fireEvent.click(retry);
+    await flush();
+    fireEvent.click(screen.getByRole("button", { name: "Retry count" }));
+    await flush();
+    await act(async () => items.resolve(page()));
+    expect(screen.getByText("Assigned card")).toBeTruthy();
+    expect(screen.getByText("2 unread")).toBeTruthy();
+  });
+  it("panel close/open invalidates old list loading ownership", async () => {
+    vi.mocked(notificationsApi.list).mockResolvedValueOnce(page([]));
+    render(<NotificationCenter />);
+    await screen.findByText("2");
+    open();
+    await screen.findByText("You’re all caught up.");
+    const old = deferred<ReturnType<typeof page>>();
+    const current = deferred<ReturnType<typeof page>>();
+    vi.mocked(notificationsApi.list)
+      .mockReturnValueOnce(old.promise)
+      .mockReturnValueOnce(current.promise);
+    emit();
+    await flush();
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    await flush();
+    open();
+    await flush();
+    await act(async () => old.resolve(page([notification({ message: "Closed panel old row" })])));
+    expect(screen.getByText("Loading notifications…")).toBeTruthy();
+    expect(screen.queryByText("Closed panel old row")).toBeNull();
+    await act(async () => current.resolve(page()));
+    expect(screen.getByText("Assigned card")).toBeTruthy();
+  });
+  it("invalidation during post-mutation reconciliation cancels that entire read epoch", async () => {
+    await mount();
+    const count = deferred<number>();
+    const items = deferred<ReturnType<typeof page>>();
+    vi.mocked(notificationsApi.getUnreadCount).mockReturnValueOnce(count.promise);
+    vi.mocked(notificationsApi.list).mockReturnValueOnce(items.promise);
+    fireEvent.click(screen.getByRole("button", { name: "Mark all read" }));
+    await flush();
+    vi.mocked(notificationsApi.getUnreadCount).mockResolvedValue(7);
+    vi.mocked(notificationsApi.list).mockResolvedValue(
+      page([notification({ message: "Newest reconcile" })])
+    );
+    emit();
+    await screen.findByText("Newest reconcile");
+    await act(async () => {
+      count.reject(new Error("old"));
+      items.resolve(page([notification({ message: "Old reconcile" })]));
+    });
+    expect(screen.getByText("7 unread")).toBeTruthy();
+    expect(screen.queryByText("Old reconcile")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Retry count" })).toBeNull();
+  });
+  it.each(["read", "read-all", "delete"] as const)(
+    "rejects a saved old-render %s action during batched same-user relogin",
+    async (kind) => {
+      await mount();
+      const target =
+        kind === "read"
+          ? row()
+          : screen.getByRole("button", {
+              name: kind === "read-all" ? "Mark all read" : "Delete notification: Assigned card",
+            });
+      act(() => {
+        useAuthStore.getState().clearAuth();
+        login();
+        fireEvent.click(target);
+      });
+      await flush();
+      expect(notificationsApi.markRead).not.toHaveBeenCalled();
+      expect(notificationsApi.markAllRead).not.toHaveBeenCalled();
+      expect(notificationsApi.remove).not.toHaveBeenCalled();
+      expect(cardApi.getCardById).not.toHaveBeenCalled();
+      expect(fake.navigate).not.toHaveBeenCalled();
+    }
+  );
+  it("preserves the unauthenticated empty panel without requesting private data", async () => {
+    useAuthStore.getState().clearAuth();
+    render(<NotificationCenter />);
+    open();
+    expect(await screen.findByRole("heading", { name: "Notifications" })).toBeTruthy();
+    expect(screen.getByText("You’re all caught up.")).toBeTruthy();
+    expect(notificationsApi.getUnreadCount).not.toHaveBeenCalled();
+    expect(notificationsApi.list).not.toHaveBeenCalled();
+    expect(notificationsApi.markRead).not.toHaveBeenCalled();
   });
 });

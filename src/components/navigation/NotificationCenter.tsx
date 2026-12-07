@@ -1,8 +1,8 @@
 import * as React from "react";
+import { useNavigate } from "react-router-dom";
 import { Bell, CheckCheck, Trash2 } from "lucide-react";
 import { notificationsApi, type NotificationDto } from "@/apis/notifications.api";
 import { Button } from "@/components/ui/button";
-import { toast } from "sonner";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -11,6 +11,50 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useRealtimeSocket } from "@/providers/RealtimeProvider";
+import {
+  captureAuthSession,
+  isCurrentAuthSession,
+  subscribeAuthSessionChange,
+  type AuthSessionTicket,
+} from "@/utils/auth-session-generation";
+import {
+  verifyNotificationTarget,
+  type NotificationActivationOutcome,
+} from "@/utils/notification-target";
+
+type NotificationMutation =
+  { kind: "read"; id: string } | { kind: "read-all" } | { kind: "delete"; id: string };
+type ActivationFeedback = {
+  notification: NotificationDto;
+  stage: "mark-read" | "target";
+  state: "pending" | "retryable" | "unavailable";
+};
+type NotificationView = {
+  session: AuthSessionTicket;
+  isOpen: boolean;
+  unreadCount: number;
+  notifications: NotificationDto[];
+  isLoading: boolean;
+  countError: boolean;
+  listError: boolean;
+  mutationPending: boolean;
+  mutationError: string | null;
+  feedback: ActivationFeedback | null;
+};
+function emptyView(session: AuthSessionTicket): NotificationView {
+  return {
+    session,
+    isOpen: false,
+    unreadCount: 0,
+    notifications: [],
+    isLoading: false,
+    countError: false,
+    listError: false,
+    mutationPending: false,
+    mutationError: null,
+    feedback: null,
+  };
+}
 
 function relativeTime(value: string) {
   const minutes = Math.max(1, Math.floor((Date.now() - new Date(value).getTime()) / 60_000));
@@ -22,40 +66,150 @@ function relativeTime(value: string) {
 
 export function NotificationCenter() {
   const socket = useRealtimeSocket();
-  const [isOpen, setIsOpen] = React.useState(false);
-  const [unreadCount, setUnreadCount] = React.useState(0);
-  const [notifications, setNotifications] = React.useState<NotificationDto[]>([]);
-  const [isLoading, setIsLoading] = React.useState(false);
+  const navigate = useNavigate();
+  const [view, setView] = React.useState(() => emptyView(captureAuthSession()));
+  const control = React.useRef({
+    session: captureAuthSession(),
+    mounted: false,
+    open: false,
+    epoch: 0,
+    countRequest: 0,
+    listRequest: 0,
+    sequence: 0,
+    intent: 0,
+    pendingMutation: null as number | null,
+    mutationOperation: 0,
+    scheduled: null as number | null,
+    countDirty: true,
+    listDirty: true,
+    rows: [] as NotificationDto[],
+    read: new Set<string>(),
+    activations: new Map<string, number>(),
+  }).current;
+
+  const isSession = React.useCallback(
+    (ticket: AuthSessionTicket) =>
+      control.mounted &&
+      control.session.generation === ticket.generation &&
+      isCurrentAuthSession(ticket),
+    [control]
+  );
+  const commit = React.useCallback((current: () => boolean, patch: Partial<NotificationView>) => {
+    if (current()) setView((previous) => (current() ? { ...previous, ...patch } : previous));
+  }, []);
 
   const refreshUnreadCount = React.useCallback(async () => {
+    const ticket = control.session;
+    if (!isSession(ticket) || !ticket.userId || control.pendingMutation !== null) return;
+    const epoch = control.epoch;
+    const request = ++control.countRequest;
+    control.countDirty = false;
+    const current = () =>
+      isSession(ticket) &&
+      control.epoch === epoch &&
+      control.countRequest === request &&
+      control.pendingMutation === null;
     try {
-      setUnreadCount(await notificationsApi.getUnreadCount());
+      const count = await notificationsApi.getUnreadCount();
+      commit(current, { unreadCount: count, countError: false });
     } catch {
-      // The notification panel remains available when the count endpoint is temporarily offline.
+      commit(current, { countError: true });
     }
-  }, []);
+  }, [commit, control, isSession]);
 
   const loadNotifications = React.useCallback(async () => {
-    setIsLoading(true);
+    const ticket = control.session;
+    if (!isSession(ticket) || !ticket.userId || !control.open || control.pendingMutation !== null)
+      return;
+    const epoch = control.epoch;
+    const request = ++control.listRequest;
+    control.listDirty = false;
+    const current = () =>
+      isSession(ticket) &&
+      control.epoch === epoch &&
+      control.listRequest === request &&
+      control.open &&
+      control.pendingMutation === null;
+    commit(current, { isLoading: true, listError: false });
     try {
       const result = await notificationsApi.list();
-      setNotifications(result.data);
+      if (!current()) return;
+      const rows = result.data.map((row) =>
+        control.read.has(row.id) ? { ...row, isRead: true } : row
+      );
+      control.rows = rows;
+      commit(current, { notifications: rows });
     } catch {
-      toast.error("Unable to load notifications. Try again shortly.");
+      commit(current, { listError: true });
     } finally {
-      setIsLoading(false);
+      commit(current, { isLoading: false });
     }
-  }, []);
+  }, [commit, control, isSession]);
 
-  React.useEffect(() => {
-    void refreshUnreadCount();
-  }, [refreshUnreadCount]);
+  const scheduleRefresh = React.useCallback(() => {
+    if (control.scheduled !== null || control.pendingMutation !== null) return;
+    const ticket = control.session;
+    const scheduled = ++control.sequence;
+    control.scheduled = scheduled;
+    queueMicrotask(() => {
+      if (control.scheduled !== scheduled || !isSession(ticket)) return;
+      control.scheduled = null;
+      if (control.pendingMutation !== null) return;
+      if (control.countDirty) void refreshUnreadCount();
+      if (control.open && control.listDirty) void loadNotifications();
+    });
+  }, [control, isSession, loadNotifications, refreshUnreadCount]);
+
+  // Invalidation is synchronous; only the replacement reads are coalesced.
+  const invalidate = React.useCallback(() => {
+    control.epoch++;
+    control.countRequest++;
+    control.listRequest++;
+    control.countDirty = true;
+    control.listDirty = true;
+    const ticket = control.session;
+    commit(() => isSession(ticket), { isLoading: false });
+    scheduleRefresh();
+  }, [commit, control, isSession, scheduleRefresh]);
+
+  React.useLayoutEffect(() => {
+    control.mounted = true;
+    const resetSession = () => {
+      control.session = captureAuthSession();
+      control.epoch++;
+      control.countRequest++;
+      control.listRequest++;
+      control.intent++;
+      control.open = false;
+      control.pendingMutation = null;
+      control.scheduled = null;
+      control.countDirty = true;
+      control.listDirty = true;
+      control.rows = [];
+      control.read.clear();
+      control.activations.clear();
+      const ticket = control.session;
+      if (isSession(ticket))
+        setView((previous) => (isSession(ticket) ? emptyView(ticket) : previous));
+      if (ticket.userId) scheduleRefresh();
+    };
+    const unsubscribe = subscribeAuthSessionChange(resetSession);
+    resetSession();
+    return () => {
+      unsubscribe();
+      control.mounted = false;
+      control.intent++;
+      control.epoch++;
+      control.scheduled = null;
+      control.activations.clear();
+    };
+  }, [control, isSession, scheduleRefresh]);
 
   React.useEffect(() => {
     if (!socket) return;
+    const ticket = view.session;
     const refreshFromRealtime = () => {
-      void refreshUnreadCount();
-      if (isOpen) void loadNotifications();
+      if (isSession(ticket)) invalidate();
     };
     socket.on("connect", refreshFromRealtime);
     socket.on("notifications:changed", refreshFromRealtime);
@@ -63,39 +217,137 @@ export function NotificationCenter() {
       socket.off("connect", refreshFromRealtime);
       socket.off("notifications:changed", refreshFromRealtime);
     };
-  }, [socket, isOpen, loadNotifications, refreshUnreadCount]);
+  }, [socket, view.session, invalidate, isSession]);
 
   const openPanel = (open: boolean) => {
-    setIsOpen(open);
-    if (open) void loadNotifications();
+    const ticket = view.session;
+    if (!isSession(ticket)) return;
+    control.open = open;
+    control.listRequest++;
+    control.listDirty = true;
+    commit(() => isSession(ticket), { isOpen: open, isLoading: false });
+    if (open) scheduleRefresh();
   };
 
-  const markRead = async (notification: NotificationDto) => {
-    try {
-      if (!notification.isRead) await notificationsApi.markRead(notification.id);
-      await Promise.all([refreshUnreadCount(), loadNotifications()]);
-    } catch {
-      toast.error("Unable to update this notification.");
-    }
-  };
+  const runNotificationMutation = React.useCallback(
+    async (
+      action: NotificationMutation
+    ): Promise<"succeeded" | "failed" | "busy" | "cancelled"> => {
+      const ticket = view.session;
+      if (!isSession(ticket) || !ticket.userId) return "cancelled";
+      if (control.pendingMutation !== null) return "busy";
+      const operation = ++control.sequence;
+      control.pendingMutation = operation;
+      control.mutationOperation = operation;
+      if (action.kind !== "read") {
+        control.intent++;
+        control.activations.clear();
+      }
+      const current = () => isSession(ticket) && control.mutationOperation === operation;
+      // The ref barrier precedes PATCH/DELETE and every possible old completion.
+      invalidate();
+      commit(current, {
+        mutationPending: true,
+        mutationError: null,
+        ...(action.kind !== "read" ? { feedback: null } : {}),
+      });
+      try {
+        if (action.kind === "read") await notificationsApi.markRead(action.id);
+        else if (action.kind === "read-all") await notificationsApi.markAllRead();
+        else await notificationsApi.remove(action.id);
+        if (!current()) return "cancelled";
+        if (action.kind === "read") control.read.add(action.id);
+        if (action.kind === "read-all") control.rows.forEach((row) => control.read.add(row.id));
+        control.rows =
+          action.kind === "delete"
+            ? control.rows.filter((row) => row.id !== action.id)
+            : control.rows.map((row) =>
+                control.read.has(row.id) ? { ...row, isRead: true } : row
+              );
+        commit(current, { notifications: control.rows });
+        return "succeeded";
+      } catch {
+        if (!current()) return "cancelled";
+        if (action.kind !== "read")
+          commit(current, {
+            mutationError:
+              action.kind === "delete"
+                ? "Unable to delete this notification. Try again."
+                : "Unable to mark notifications as read. Try again.",
+          });
+        return "failed";
+      } finally {
+        // Old-session finally must never release the new session's barrier.
+        if (current() && control.pendingMutation === operation) {
+          control.pendingMutation = null;
+          commit(current, { mutationPending: false });
+          invalidate();
+        }
+      }
+    },
+    [commit, control, invalidate, isSession, view.session]
+  );
 
-  const deleteNotification = async (notificationId: string) => {
-    try {
-      await notificationsApi.remove(notificationId);
-      await Promise.all([refreshUnreadCount(), loadNotifications()]);
-    } catch {
-      toast.error("Unable to delete this notification.");
-    }
-  };
+  const activateNotification = React.useCallback(
+    async (
+      notification: NotificationDto,
+      retryTargetOnly = false
+    ): Promise<NotificationActivationOutcome> => {
+      const ticket = view.session;
+      if (
+        !isSession(ticket) ||
+        !ticket.userId ||
+        control.pendingMutation !== null ||
+        control.activations.has(notification.id)
+      )
+        return { kind: "cancelled" };
+      const intent = ++control.intent;
+      control.activations.set(notification.id, intent);
+      const current = () => isSession(ticket) && control.intent === intent;
+      try {
+        if (notification.isRead) control.read.add(notification.id);
+        const needsRead = !control.read.has(notification.id);
+        // A target-only retry is valid only with a confirmed read receipt.
+        if (retryTargetOnly && needsRead) return { kind: "cancelled" };
+        commit(current, {
+          feedback: { notification, stage: needsRead ? "mark-read" : "target", state: "pending" },
+        });
+        if (needsRead) {
+          const outcome = await runNotificationMutation({ kind: "read", id: notification.id });
+          if (!current() || outcome === "cancelled" || outcome === "busy")
+            return { kind: "cancelled" };
+          if (outcome === "failed") {
+            commit(current, { feedback: { notification, stage: "mark-read", state: "retryable" } });
+            return { kind: "retryable", stage: "mark-read" };
+          }
+        }
+        if (!current()) return { kind: "cancelled" };
+        commit(current, { feedback: { notification, stage: "target", state: "pending" } });
+        const target = await verifyNotificationTarget(notification, { isCurrent: current });
+        if (!current() || target.kind === "cancelled") return { kind: "cancelled" };
+        if (target.kind === "unavailable") {
+          commit(current, { feedback: { notification, stage: "target", state: "unavailable" } });
+          return { kind: "unavailable" };
+        }
+        if (target.kind === "retryable") {
+          commit(current, { feedback: { notification, stage: "target", state: "retryable" } });
+          return { kind: "retryable", stage: "target" };
+        }
+        commit(current, { feedback: null });
+        if (target.kind === "none") return { kind: "no-target" };
+        const path = `/boards/${encodeURIComponent(target.boardId)}${target.cardId === null ? "" : `?cardId=${encodeURIComponent(target.cardId)}`}`;
+        if (!current()) return { kind: "cancelled" };
+        navigate(path);
+        return { kind: "navigated", path };
+      } finally {
+        if (isSession(ticket) && control.activations.get(notification.id) === intent)
+          control.activations.delete(notification.id);
+      }
+    },
+    [commit, control, isSession, navigate, runNotificationMutation, view.session]
+  );
 
-  const markAllRead = async () => {
-    try {
-      await notificationsApi.markAllRead();
-      await Promise.all([refreshUnreadCount(), loadNotifications()]);
-    } catch {
-      toast.error("Unable to mark notifications as read.");
-    }
-  };
+  const { isOpen, unreadCount, notifications, isLoading, feedback, mutationPending } = view;
 
   return (
     <DropdownMenu open={isOpen} onOpenChange={openPanel}>
@@ -122,14 +374,84 @@ export function NotificationCenter() {
             <p className="text-xs text-neutral-500">{unreadCount} unread</p>
           </div>
           {unreadCount > 0 && (
-            <Button type="button" variant="ghost" size="sm" onClick={() => void markAllRead()}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={mutationPending}
+              onClick={() => void runNotificationMutation({ kind: "read-all" })}
+            >
               <CheckCheck className="mr-1.5 h-3.5 w-3.5" /> Mark all read
             </Button>
           )}
         </div>
         <DropdownMenuSeparator className="my-0" />
+        {view.countError && (
+          <div role="status" className="px-4 py-2 text-xs text-neutral-600">
+            Unread count is temporarily unavailable.
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                if (!isSession(view.session)) return;
+                control.countRequest++;
+                control.countDirty = true;
+                scheduleRefresh();
+              }}
+            >
+              Retry count
+            </Button>
+          </div>
+        )}
+        {view.listError && (
+          <div role="alert" className="px-4 py-2 text-xs text-neutral-600">
+            Unable to load notifications. Try again shortly.
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                if (!isSession(view.session)) return;
+                control.listRequest++;
+                control.listDirty = true;
+                scheduleRefresh();
+              }}
+            >
+              Retry notifications
+            </Button>
+          </div>
+        )}
+        {view.mutationError && (
+          <p role="alert" className="px-4 py-2 text-xs text-neutral-600">
+            {view.mutationError}
+          </p>
+        )}
+        {feedback && (
+          <div role="status" aria-live="polite" className="px-4 py-2 text-xs text-neutral-600">
+            {feedback.state === "pending"
+              ? feedback.stage === "mark-read"
+                ? "Marking notification as read…"
+                : "Verifying notification…"
+              : feedback.state === "unavailable"
+                ? "This notification’s content has been deleted or is no longer available."
+                : feedback.stage === "mark-read"
+                  ? "Unable to mark this notification as read. Try again."
+                  : "Unable to verify this notification right now. Try again."}
+            {feedback.state === "retryable" && (
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={mutationPending}
+                onClick={() =>
+                  void activateNotification(feedback.notification, feedback.stage === "target")
+                }
+              >
+                {feedback.stage === "target" ? "Retry verification" : "Retry mark as read"}
+              </Button>
+            )}
+          </div>
+        )}
         <div className="max-h-[min(28rem,70vh)] overflow-y-auto p-1">
-          {isLoading ? (
+          {isLoading && notifications.length === 0 ? (
             <p className="px-3 py-8 text-center text-sm text-neutral-500">Loading notifications…</p>
           ) : notifications.length === 0 ? (
             <p className="px-3 py-8 text-center text-sm text-neutral-500">You’re all caught up.</p>
@@ -140,7 +462,14 @@ export function NotificationCenter() {
                 className={`group flex items-start gap-2 rounded-lg px-2 py-2 ${notification.isRead ? "hover:bg-neutral-50" : "bg-blue-50/70 hover:bg-blue-50"}`}
               >
                 <DropdownMenuItem
-                  onSelect={() => void markRead(notification)}
+                  disabled={
+                    mutationPending ||
+                    (feedback?.state === "pending" && feedback.notification.id === notification.id)
+                  }
+                  onSelect={(event) => {
+                    event.preventDefault();
+                    void activateNotification(notification);
+                  }}
                   className="min-w-0 flex-1 items-start whitespace-normal p-1.5 focus:bg-transparent"
                 >
                   <span
@@ -160,8 +489,11 @@ export function NotificationCenter() {
                   variant="ghost"
                   size="sm"
                   aria-label={`Delete notification: ${notification.message}`}
+                  disabled={mutationPending}
                   className="h-7 w-7 shrink-0 text-neutral-400 opacity-0 hover:text-rose-600 focus:opacity-100 group-hover:opacity-100"
-                  onClick={() => void deleteNotification(notification.id)}
+                  onClick={() =>
+                    void runNotificationMutation({ kind: "delete", id: notification.id })
+                  }
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </Button>
