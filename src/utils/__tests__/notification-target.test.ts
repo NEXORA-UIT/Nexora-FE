@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { cardApi, boardApi, listApi } from "@/apis";
 import { ApiError } from "@/apis/client";
+import { useAuthStore } from "@/stores/auth.store";
 import type { Board, KanbanCard, KanbanList } from "@/types";
 import { verifyNotificationTarget } from "../notification-target";
 vi.mock("@/apis", () => ({
@@ -49,6 +50,66 @@ const list = (x: Partial<KanbanList> = {}): KanbanList => ({
 });
 const input = { cardId: "c1", boardId: "old-board" };
 const active = { kind: "active", cardId: "c1", boardId: "b1", listId: "l1" };
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+function concurrentParents(options?: { isCurrent?: () => boolean }) {
+  const boardRead = deferred<Board>();
+  const listsRead = deferred<KanbanList[]>();
+  const started = deferred<void>();
+  vi.mocked(boardApi.getBoard).mockReturnValueOnce(boardRead.promise);
+  vi.mocked(listApi.getBoardLists).mockImplementationOnce(() => {
+    started.resolve();
+    return listsRead.promise;
+  });
+  const result = verifyNotificationTarget(input, options);
+  return { boardRead, listsRead, started: started.promise, result };
+}
+
+async function settleParents(
+  reads: ReturnType<typeof concurrentParents>,
+  first: "board" | "lists",
+  boardOutcome: Board | ApiError,
+  listsOutcome: KanbanList[] | ApiError,
+  afterFirst?: () => void
+) {
+  await reads.started;
+  const settleBoard = () =>
+    boardOutcome instanceof ApiError
+      ? reads.boardRead.reject(boardOutcome)
+      : reads.boardRead.resolve(boardOutcome);
+  const settleLists = () =>
+    listsOutcome instanceof ApiError
+      ? reads.listsRead.reject(listsOutcome)
+      : reads.listsRead.resolve(listsOutcome);
+  if (first === "board") {
+    settleBoard();
+    await reads.boardRead.promise.then(
+      () => undefined,
+      () => undefined
+    );
+    afterFirst?.();
+    settleLists();
+  } else {
+    settleLists();
+    await reads.listsRead.promise.then(
+      () => undefined,
+      () => undefined
+    );
+    afterFirst?.();
+    settleBoard();
+  }
+  return reads.result;
+}
+
 describe("notification target verification", () => {
   beforeEach(() => {
     vi.resetAllMocks();
@@ -271,5 +332,125 @@ describe("notification target verification", () => {
       kind: "retryable",
       reason: "verification-error",
     });
+  });
+
+  describe("QA105 mixed concurrent parent outcomes", () => {
+    it.each(["board", "lists"] as const)(
+      "confirmed matching archived Board wins over Lists 503 (%s first)",
+      async (first) => {
+        const result = await settleParents(
+          concurrentParents(),
+          first,
+          board({ status: "archived" }),
+          new ApiError("temporary Lists", "TEMP", 503)
+        );
+        expect(result).toEqual({ kind: "unavailable", reason: "archived" });
+        expect(cardApi.getCardById).toHaveBeenCalledTimes(1);
+        expect(boardApi.getBoard).toHaveBeenCalledWith("b1");
+        expect(listApi.getBoardLists).toHaveBeenCalledWith("b1", { includeArchived: true });
+      }
+    );
+
+    it.each([
+      [403, "board"],
+      [403, "lists"],
+      [404, "board"],
+      [404, "lists"],
+    ] as const)("Board %i wins over Lists 503 (%s first)", async (status, first) => {
+      const result = await settleParents(
+        concurrentParents(),
+        first,
+        new ApiError("denied Board", "DENIED", status),
+        new ApiError("temporary Lists", "TEMP", 503)
+      );
+      expect(result).toEqual({ kind: "unavailable", reason: "not-found-or-denied" });
+      expect(boardApi.getBoard).toHaveBeenCalledTimes(1);
+      expect(listApi.getBoardLists).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(["board", "lists"] as const)(
+      "active matching Board plus Lists 503 remains retryable (%s first)",
+      async (first) => {
+        const result = await settleParents(
+          concurrentParents(),
+          first,
+          board(),
+          new ApiError("temporary Lists", "TEMP", 503)
+        );
+        expect(result).toEqual({ kind: "retryable", reason: "transport", status: 503 });
+        expect(cardApi.getCardById).toHaveBeenCalledTimes(1);
+      }
+    );
+
+    it.each([
+      ["mismatched", "board"],
+      ["mismatched", "lists"],
+      ["malformed", "board"],
+      ["malformed", "lists"],
+    ] as const)(
+      "does not trust %s archived Board over Lists 503 (%s first)",
+      async (shape, first) => {
+        const untrusted =
+          shape === "mismatched"
+            ? board({ id: "other", status: "archived" })
+            : board({ id: "", status: "archived" });
+        const result = await settleParents(
+          concurrentParents(),
+          first,
+          untrusted,
+          new ApiError("temporary Lists", "TEMP", 503)
+        );
+        expect(result).toEqual({ kind: "retryable", reason: "transport", status: 503 });
+      }
+    );
+
+    it.each([
+      [403, "board"],
+      [403, "lists"],
+      [404, "board"],
+      [404, "lists"],
+    ] as const)(
+      "retains Lists %i priority over transient Board errors (%s first)",
+      async (status, first) => {
+        const result = await settleParents(
+          concurrentParents(),
+          first,
+          new ApiError("temporary Board", "TEMP", 503),
+          new ApiError("denied Lists", "DENIED", status)
+        );
+        expect(result).toEqual({ kind: "unavailable", reason: "not-found-or-denied" });
+      }
+    );
+
+    it.each(["board", "lists"] as const)(
+      "cancellation overrides confirmed archive and transient error (%s first)",
+      async (first) => {
+        let current = true;
+        const result = await settleParents(
+          concurrentParents({ isCurrent: () => current }),
+          first,
+          board({ status: "archived" }),
+          new ApiError("temporary Lists", "TEMP", 503),
+          () => {
+            current = false;
+          }
+        );
+        expect(result).toEqual({ kind: "cancelled" });
+      }
+    );
+
+    it.each(["board", "lists"] as const)(
+      "auth clear overrides mixed denied/transient results (%s first)",
+      async (first) => {
+        const result = await settleParents(
+          concurrentParents(),
+          first,
+          new ApiError("denied Board", "DENIED", 404),
+          new ApiError("temporary Lists", "TEMP", 503),
+          () => useAuthStore.getState().clearAuth()
+        );
+        expect(result).toEqual({ kind: "cancelled" });
+      }
+    );
   });
 });

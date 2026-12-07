@@ -64,11 +64,33 @@ export async function verifyNotificationTarget(
         continue;
       if (card.status === "ARCHIVED") return { kind: "unavailable", reason: "archived" };
 
-      const [board, lists] = await Promise.all([
+      const [boardResult, listsResult] = await Promise.allSettled([
         boardApi.getBoard(card.boardId),
         listApi.getBoardLists(card.boardId, { includeArchived: true }),
       ]);
       if (!isCurrent()) return { kind: "cancelled" };
+
+      // A sibling transport failure must not hide confirmed unavailability.
+      // Both reads retain the API client's timeout; this adds no retry.
+      for (const result of [boardResult, listsResult]) {
+        if (
+          result.status === "rejected" &&
+          result.reason instanceof ApiError &&
+          (result.reason.status === 403 || result.reason.status === 404)
+        )
+          return { kind: "unavailable", reason: "not-found-or-denied" };
+      }
+      if (
+        boardResult.status === "fulfilled" &&
+        boardResult.value?.id === card.boardId &&
+        boardResult.value.status === "archived"
+      )
+        return { kind: "unavailable", reason: "archived" };
+
+      if (boardResult.status === "rejected") throw boardResult.reason;
+      if (listsResult.status === "rejected") throw listsResult.reason;
+      const board = boardResult.value;
+      const lists = listsResult.value;
       if (
         !board ||
         board.id !== card.boardId ||
@@ -91,7 +113,6 @@ export async function verifyNotificationTarget(
           return true;
         });
       if (!coherent) continue;
-      if (board.status === "archived") return { kind: "unavailable", reason: "archived" };
       const parent = lists.find((list) => list.id === card.listId);
       if (!parent) {
         if (missingParent?.boardId === card.boardId && missingParent.listId === card.listId) {
