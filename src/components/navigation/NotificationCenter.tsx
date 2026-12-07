@@ -298,7 +298,7 @@ export function NotificationCenter() {
         !isSession(ticket) ||
         !ticket.userId ||
         control.pendingMutation !== null ||
-        control.activations.has(notification.id)
+        control.activations.get(notification.id) === control.intent
       )
         return { kind: "cancelled" };
       const intent = ++control.intent;
@@ -389,35 +389,39 @@ export function NotificationCenter() {
         {view.countError && (
           <div role="status" className="px-4 py-2 text-xs text-neutral-600">
             Unread count is temporarily unavailable.
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => {
+            <DropdownMenuItem
+              asChild
+              onSelect={(event) => {
+                event.preventDefault();
                 if (!isSession(view.session)) return;
                 control.countRequest++;
                 control.countDirty = true;
                 scheduleRefresh();
               }}
             >
-              Retry count
-            </Button>
+              <Button type="button" size="sm" variant="ghost">
+                Retry count
+              </Button>
+            </DropdownMenuItem>
           </div>
         )}
         {view.listError && (
           <div role="alert" className="px-4 py-2 text-xs text-neutral-600">
             Unable to load notifications. Try again shortly.
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => {
+            <DropdownMenuItem
+              asChild
+              onSelect={(event) => {
+                event.preventDefault();
                 if (!isSession(view.session)) return;
                 control.listRequest++;
                 control.listDirty = true;
                 scheduleRefresh();
               }}
             >
-              Retry notifications
-            </Button>
+              <Button type="button" size="sm" variant="ghost">
+                Retry notifications
+              </Button>
+            </DropdownMenuItem>
           </div>
         )}
         {view.mutationError && (
@@ -437,16 +441,18 @@ export function NotificationCenter() {
                   ? "Unable to mark this notification as read. Try again."
                   : "Unable to verify this notification right now. Try again."}
             {feedback.state === "retryable" && (
-              <Button
-                size="sm"
-                variant="ghost"
+              <DropdownMenuItem
+                asChild
                 disabled={mutationPending}
-                onClick={() =>
-                  void activateNotification(feedback.notification, feedback.stage === "target")
-                }
+                onSelect={(event) => {
+                  event.preventDefault();
+                  void activateNotification(feedback.notification, feedback.stage === "target");
+                }}
               >
-                {feedback.stage === "target" ? "Retry verification" : "Retry mark as read"}
-              </Button>
+                <Button type="button" size="sm" variant="ghost" disabled={mutationPending}>
+                  {feedback.stage === "target" ? "Retry verification" : "Retry mark as read"}
+                </Button>
+              </DropdownMenuItem>
             )}
           </div>
         )}

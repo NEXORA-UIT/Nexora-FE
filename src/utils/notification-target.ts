@@ -87,16 +87,7 @@ export async function verifyNotificationTarget(
       )
         return { kind: "unavailable", reason: "archived" };
 
-      if (boardResult.status === "rejected") throw boardResult.reason;
-      if (listsResult.status === "rejected") throw listsResult.reason;
-      const board = boardResult.value;
-      const lists = listsResult.value;
-      if (
-        !board ||
-        board.id !== card.boardId ||
-        (board.status !== "active" && board.status !== "archived")
-      )
-        continue;
+      const lists = listsResult.status === "fulfilled" ? listsResult.value : undefined;
       const ids = new Set<string>();
       const coherent =
         Array.isArray(lists) &&
@@ -112,8 +103,19 @@ export async function verifyNotificationTarget(
           ids.add(list.id);
           return true;
         });
-      if (!coherent) continue;
-      const parent = lists.find((list) => list.id === card.listId);
+      const parent = coherent ? lists?.find((list) => list.id === card.listId) : undefined;
+      if (parent?.status === "ARCHIVED") return { kind: "unavailable", reason: "archived" };
+
+      if (boardResult.status === "rejected") throw boardResult.reason;
+      if (listsResult.status === "rejected") throw listsResult.reason;
+      const board = boardResult.value;
+      if (
+        !board ||
+        board.id !== card.boardId ||
+        (board.status !== "active" && board.status !== "archived") ||
+        !coherent
+      )
+        continue;
       if (!parent) {
         if (missingParent?.boardId === card.boardId && missingParent.listId === card.listId) {
           return { kind: "unavailable", reason: "missing-parent" };
@@ -121,7 +123,6 @@ export async function verifyNotificationTarget(
         missingParent = { boardId: card.boardId, listId: card.listId };
         continue;
       }
-      if (parent.status === "ARCHIVED") return { kind: "unavailable", reason: "archived" };
       return { kind: "active", boardId: card.boardId, cardId: card.id, listId: card.listId };
     }
     return { kind: "retryable", reason: "inconsistent-data" };

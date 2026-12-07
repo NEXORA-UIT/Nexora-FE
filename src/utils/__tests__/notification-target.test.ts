@@ -334,6 +334,95 @@ describe("notification target verification", () => {
     });
   });
 
+  describe("Reviewer P2 archived List evidence with sibling Board error", () => {
+    it.each(["board", "lists"] as const)(
+      "confirmed canonical archived List wins over Board 503 (%s first)",
+      async (first) => {
+        const result = await settleParents(
+          concurrentParents(),
+          first,
+          new ApiError("temporary Board", "TEMP", 503),
+          [list({ status: "ARCHIVED" }), list({ id: "other" })]
+        );
+        expect(result).toEqual({ kind: "unavailable", reason: "archived" });
+        expect(cardApi.getCardById).toHaveBeenCalledTimes(1);
+        expect(vi.mocked(boardApi.getBoard).mock.calls).toEqual([["b1"]]);
+        expect(vi.mocked(listApi.getBoardLists).mock.calls).toEqual([
+          ["b1", { includeArchived: true }],
+        ]);
+      }
+    );
+    const untrustedResponses: [string, KanbanList[]][] = [
+      ["wrong owner", [list({ boardId: "wrong", status: "ARCHIVED" })]],
+      ["missing canonical parent", [list({ id: "other", status: "ARCHIVED" })]],
+      ["duplicate parent", [list({ status: "ARCHIVED" }), list()]],
+      [
+        "duplicate sibling",
+        [list({ status: "ARCHIVED" }), list({ id: "other" }), list({ id: "other" })],
+      ],
+      ["malformed parent ID", [list({ id: "", status: "ARCHIVED" })]],
+      ["malformed parent status", [list({ status: "archived" as KanbanList["status"] })]],
+      ["malformed sibling", [list({ status: "ARCHIVED" }), null as unknown as KanbanList]],
+      [
+        "wrong sibling owner",
+        [list({ status: "ARCHIVED" }), list({ id: "other", boardId: "wrong" })],
+      ],
+      ["non-array response", null as unknown as KanbanList[]],
+      ["empty response", []],
+      ["active target with archived sibling", [list(), list({ id: "other", status: "ARCHIVED" })]],
+    ];
+    it.each(
+      untrustedResponses.flatMap(([name, rows]) =>
+        (["board", "lists"] as const).map((first) => ({ name, rows, first }))
+      )
+    )("$name remains retryable with Board 503 ($first first)", async ({ rows, first }) => {
+      const result = await settleParents(
+        concurrentParents(),
+        first,
+        new ApiError("temporary Board", "TEMP", 503),
+        rows
+      );
+      expect(result).toEqual({ kind: "retryable", reason: "transport", status: 503 });
+      expect(cardApi.getCardById).toHaveBeenCalledTimes(1);
+    });
+    it.each(["board", "lists"] as const)(
+      "matched active List remains retryable (%s first)",
+      async (first) => {
+        const result = await settleParents(
+          concurrentParents(),
+          first,
+          new ApiError("temporary Board", "TEMP", 503),
+          [list()]
+        );
+        expect(result).toEqual({ kind: "retryable", reason: "transport", status: 503 });
+      }
+    );
+    it.each([403, 404])("current Board %i takes priority over archived List", async (status) => {
+      const result = await settleParents(
+        concurrentParents(),
+        "lists",
+        new ApiError("denied Board", "DENIED", status),
+        [list({ status: "ARCHIVED" })]
+      );
+      expect(result).toEqual({ kind: "unavailable", reason: "not-found-or-denied" });
+    });
+    it.each(["board", "lists"] as const)(
+      "cancellation overrides archived List (%s first)",
+      async (first) => {
+        let current = true;
+        const result = await settleParents(
+          concurrentParents({ isCurrent: () => current }),
+          first,
+          new ApiError("temporary Board", "TEMP", 503),
+          [list({ status: "ARCHIVED" })],
+          () => {
+            current = false;
+          }
+        );
+        expect(result).toEqual({ kind: "cancelled" });
+      }
+    );
+  });
   describe("QA105 mixed concurrent parent outcomes", () => {
     it.each(["board", "lists"] as const)(
       "confirmed matching archived Board wins over Lists 503 (%s first)",

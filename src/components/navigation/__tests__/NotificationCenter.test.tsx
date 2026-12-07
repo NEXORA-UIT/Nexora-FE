@@ -218,7 +218,7 @@ describe("NotificationCenter verify-and-navigation boundary (API mocks; no route
       );
       await mount();
       fireEvent.click(row());
-      const retry = await screen.findByRole("button", { name: "Retry verification" });
+      const retry = await screen.findByRole("menuitem", { name: "Retry verification" });
       expect(screen.queryByText(unavailable)).toBeNull();
       expect(screen.getByText("2 unread")).toBeTruthy();
       vi.mocked(cardApi.getCardById).mockResolvedValue(card({ boardId: "b2", listId: "l2" }));
@@ -243,7 +243,7 @@ describe("NotificationCenter verify-and-navigation boundary (API mocks; no route
     );
     await mount();
     fireEvent.click(row());
-    const retry = await screen.findByRole("button", { name: "Retry mark as read" });
+    const retry = await screen.findByRole("menuitem", { name: "Retry mark as read" });
     expect(cardApi.getCardById).not.toHaveBeenCalled();
     expect(fake.navigate).not.toHaveBeenCalled();
     fireEvent.click(retry);
@@ -276,8 +276,144 @@ describe("NotificationCenter verify-and-navigation boundary (API mocks; no route
     await act(async () => old.reject(new ApiError("old", "DENIED", 404)));
     expect(fake.navigate).toHaveBeenCalledTimes(1);
     expect(screen.queryByText(unavailable)).toBeNull();
-    expect(screen.queryByRole("button", { name: "Retry verification" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Retry verification" })).toBeNull();
   });
+  it.each(["latest-first", "obsolete-first"] as const)(
+    "A→B→A honors latest A with reverse completions (%s) and one read receipt",
+    async (order) => {
+      const oldA = deferred<KanbanCard>();
+      const pendingB = deferred<KanbanCard>();
+      const latestA = deferred<KanbanCard>();
+      vi.mocked(cardApi.getCardById)
+        .mockReturnValueOnce(oldA.promise)
+        .mockReturnValueOnce(pendingB.promise)
+        .mockReturnValueOnce(latestA.promise);
+      await mount([
+        notification(),
+        notification({ id: "n2", cardId: "c2", isRead: true, message: "Second card" }),
+      ]);
+      fireEvent.click(row());
+      await waitFor(() => expect(cardApi.getCardById).toHaveBeenCalledTimes(1));
+      fireEvent.click(row("Second card"));
+      await flush();
+      fireEvent.click(row());
+      await flush();
+      if (order === "latest-first") {
+        await act(async () => latestA.resolve(card()));
+        await act(async () => pendingB.resolve(card({ id: "c2" })));
+        await act(async () => oldA.reject(new ApiError("obsolete", "DENIED", 404)));
+      } else {
+        await act(async () => oldA.resolve(card()));
+        await act(async () => pendingB.resolve(card({ id: "c2" })));
+        expect(fake.navigate).not.toHaveBeenCalled();
+        await act(async () => latestA.resolve(card()));
+      }
+      await waitFor(() => expect(fake.navigate.mock.calls).toEqual([["/boards/b1?cardId=c1"]]));
+      expect(vi.mocked(cardApi.getCardById).mock.calls).toEqual([["c1"], ["c2"], ["c1"]]);
+      expect(vi.mocked(notificationsApi.markRead).mock.calls).toEqual([["n1"]]);
+      expect(screen.getByText("2 unread")).toBeTruthy();
+      expect(screen.queryByText(unavailable)).toBeNull();
+    }
+  );
+  it("old A cleanup cannot unlock a replacement A before same-tick duplicate selection", async () => {
+    const oldA = deferred<KanbanCard>();
+    const pendingB = deferred<KanbanCard>();
+    const latestA = deferred<KanbanCard>();
+    vi.mocked(cardApi.getCardById)
+      .mockReturnValueOnce(oldA.promise)
+      .mockReturnValueOnce(pendingB.promise)
+      .mockReturnValueOnce(latestA.promise);
+    await mount([
+      notification({ isRead: true }),
+      notification({ id: "n2", cardId: "c2", isRead: true, message: "Second card" }),
+    ]);
+    fireEvent.click(row());
+    fireEvent.click(row("Second card"));
+    const enabledA = row();
+    await act(async () => {
+      fireEvent.click(enabledA);
+      expect(cardApi.getCardById).toHaveBeenCalledTimes(3);
+      oldA.resolve(card());
+      await oldA.promise;
+      // Drain verifier cancellation and activation finally before React renders disabled A.
+      await Promise.resolve();
+      await Promise.resolve();
+      fireEvent.click(enabledA);
+    });
+    expect(cardApi.getCardById).toHaveBeenCalledTimes(3);
+    await act(async () => pendingB.resolve(card({ id: "c2" })));
+    expect(fake.navigate).not.toHaveBeenCalled();
+    await act(async () => latestA.resolve(card()));
+    await waitFor(() => expect(fake.navigate.mock.calls).toEqual([["/boards/b1?cardId=c1"]]));
+    expect(notificationsApi.markRead).not.toHaveBeenCalled();
+  });
+  it("keyboard reaches verification Retry then activates it without closing the loaded menu", async () => {
+    const retriedCard = deferred<KanbanCard>();
+    vi.mocked(cardApi.getCardById)
+      .mockRejectedValueOnce(new ApiError("temporary", "TEMP", 503))
+      .mockReturnValueOnce(retriedCard.promise);
+    await mount();
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "ArrowDown" });
+    await waitFor(() => expect(document.activeElement).toBe(row()));
+    fireEvent.keyDown(document.activeElement!, { key: "Enter" });
+    const retry = await screen.findByText("Retry verification");
+    fireEvent.keyDown(document.activeElement!, { key: "Home" });
+    await waitFor(() => expect(document.activeElement).toBe(retry));
+    fireEvent.keyDown(document.activeElement!, { key: "Enter" });
+    await waitFor(() => expect(cardApi.getCardById).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole("menu")).toBeTruthy();
+    expect(screen.getByText("Verifying notification…")).toBeTruthy();
+    expect(fake.navigate).not.toHaveBeenCalled();
+    await act(async () => retriedCard.resolve(card()));
+    await waitFor(() => expect(fake.navigate.mock.calls).toEqual([["/boards/b1?cardId=c1"]]));
+    expect(notificationsApi.markRead).toHaveBeenCalledTimes(1);
+  });
+  it.each(["count", "list"] as const)(
+    "keyboard reaches Retry %s with no rows and can activate a subsequently loaded row",
+    async (channel) => {
+      const retryCount = deferred<number>();
+      const retryList = deferred<ReturnType<typeof page>>();
+      if (channel === "count") {
+        vi.mocked(notificationsApi.getUnreadCount)
+          .mockRejectedValueOnce(new Error("temporary count"))
+          .mockReturnValueOnce(retryCount.promise);
+        vi.mocked(notificationsApi.list).mockResolvedValue(page([]));
+      } else {
+        vi.mocked(notificationsApi.list)
+          .mockRejectedValueOnce(new Error("temporary list"))
+          .mockReturnValueOnce(retryList.promise);
+      }
+      render(<NotificationCenter />);
+      await flush();
+      open();
+      const retry = await screen.findByText(
+        channel === "count" ? "Retry count" : "Retry notifications"
+      );
+      expect(screen.queryByText("Assigned card")).toBeNull();
+      fireEvent.keyDown(screen.getByRole("menu"), { key: "ArrowDown" });
+      await waitFor(() => expect(document.activeElement).toBe(retry));
+      fireEvent.keyDown(document.activeElement!, { key: "Enter" });
+      await flush();
+      expect(screen.getByRole("menu")).toBeTruthy();
+      if (channel === "count") {
+        expect(notificationsApi.getUnreadCount).toHaveBeenCalledTimes(2);
+        await act(async () => retryCount.resolve(4));
+        await screen.findByText("4 unread");
+        vi.mocked(notificationsApi.list).mockResolvedValue(page());
+        emit();
+      } else {
+        expect(notificationsApi.list).toHaveBeenCalledTimes(2);
+        await act(async () => retryList.resolve(page()));
+      }
+      await screen.findByText("Assigned card");
+      // Retry may be removed after success; End enters the loaded row from menu focus.
+      fireEvent.keyDown(document.activeElement!, { key: "End" });
+      await waitFor(() => expect(document.activeElement).toBe(row()));
+      fireEvent.keyDown(document.activeElement!, { key: "Enter" });
+      await waitFor(() => expect(fake.navigate.mock.calls).toEqual([["/boards/b1?cardId=c1"]]));
+      expect(notificationsApi.markRead).toHaveBeenCalledTimes(1);
+    }
+  );
   it.each(["read", "read-all", "delete"] as const)(
     "old_response_cannot_commit_during_pending_mutation: %s",
     async (kind) => {
@@ -405,7 +541,7 @@ describe("NotificationCenter verify-and-navigation boundary (API mocks; no route
     });
     expect(screen.getByText("Newest B")).toBeTruthy();
     expect(screen.getByText("8 unread")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Retry notifications" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Retry notifications" })).toBeNull();
     expect(fake.error).not.toHaveBeenCalled();
   });
   it("invalidates before the replacement GET begins", async () => {
@@ -456,7 +592,7 @@ describe("NotificationCenter verify-and-navigation boundary (API mocks; no route
       const listener = fake.listeners.get("notifications:changed");
       fireEvent.click(row());
       if (stage === "retry")
-        fireEvent.click(await screen.findByRole("button", { name: "Retry verification" }));
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Retry verification" }));
       else await flush();
       act(() => {
         useAuthStore.getState().clearAuth();
@@ -472,7 +608,7 @@ describe("NotificationCenter verify-and-navigation boundary (API mocks; no route
       expect(notificationsApi.getUnreadCount).toHaveBeenCalledTimes(calls);
       expect(fake.navigate).not.toHaveBeenCalled();
       expect(screen.queryByText(unavailable)).toBeNull();
-      expect(screen.queryByRole("button", { name: "Retry verification" })).toBeNull();
+      expect(screen.queryByRole("menuitem", { name: "Retry verification" })).toBeNull();
       expect(fake.error).not.toHaveBeenCalled();
     }
   );
@@ -550,7 +686,7 @@ describe("NotificationCenter verify-and-navigation boundary (API mocks; no route
     expect(screen.getByText("5 unread")).toBeTruthy();
     expect(screen.getByText("New session row")).toBeTruthy();
     expect(screen.queryByText("Assigned card")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Retry notifications" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Retry notifications" })).toBeNull();
   });
   it("account switch suppresses pending target and clears old rows", async () => {
     const pending = deferred<KanbanCard>();
@@ -573,7 +709,7 @@ describe("NotificationCenter verify-and-navigation boundary (API mocks; no route
     await flush();
     expect(fake.navigate).not.toHaveBeenCalled();
     expect(screen.queryByText(unavailable)).toBeNull();
-    expect(screen.queryByRole("button", { name: "Retry verification" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Retry verification" })).toBeNull();
     expect(screen.queryByText("Assigned card")).toBeNull();
   });
   it("read-all records receipts for known rows despite a later stale unread DTO", async () => {
@@ -590,7 +726,7 @@ describe("NotificationCenter verify-and-navigation boundary (API mocks; no route
     vi.mocked(boardApi.getBoard).mockRejectedValueOnce(new ApiError("fixture", "TEMPORARY", 503));
     await mount([notification({ cardId: null, boardId: "b1" })]);
     fireEvent.click(row());
-    fireEvent.click(await screen.findByRole("button", { name: "Retry verification" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Retry verification" }));
     await waitFor(() => expect(fake.navigate).toHaveBeenCalledWith("/boards/b1"));
     expect(boardApi.getBoard).toHaveBeenCalledTimes(2);
     expect(cardApi.getCardById).not.toHaveBeenCalled();
@@ -601,7 +737,7 @@ describe("NotificationCenter verify-and-navigation boundary (API mocks; no route
     vi.mocked(listApi.getBoardLists).mockRejectedValueOnce(new ApiError("fixture", "TEMPORARY", 0));
     await mount();
     fireEvent.click(row());
-    const retry = await screen.findByRole("button", { name: "Retry verification" });
+    const retry = await screen.findByRole("menuitem", { name: "Retry verification" });
     vi.mocked(cardApi.getCardById).mockResolvedValue(card({ listId: "l2" }));
     vi.mocked(listApi.getBoardLists).mockResolvedValue([list({ id: "l2", status: "ARCHIVED" })]);
     fireEvent.click(retry);
@@ -615,12 +751,12 @@ describe("NotificationCenter verify-and-navigation boundary (API mocks; no route
     vi.mocked(notificationsApi.getUnreadCount).mockRejectedValueOnce(new Error("fixture"));
     render(<NotificationCenter />);
     open();
-    const retry = await screen.findByRole("button", { name: "Retry notifications" });
+    const retry = await screen.findByRole("menuitem", { name: "Retry notifications" });
     const items = deferred<ReturnType<typeof page>>();
     vi.mocked(notificationsApi.list).mockReturnValueOnce(items.promise);
     fireEvent.click(retry);
     await flush();
-    fireEvent.click(screen.getByRole("button", { name: "Retry count" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Retry count" }));
     await flush();
     await act(async () => items.resolve(page()));
     expect(screen.getByText("Assigned card")).toBeTruthy();
@@ -669,7 +805,7 @@ describe("NotificationCenter verify-and-navigation boundary (API mocks; no route
     });
     expect(screen.getByText("7 unread")).toBeTruthy();
     expect(screen.queryByText("Old reconcile")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Retry count" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Retry count" })).toBeNull();
   });
   it.each(["read", "read-all", "delete"] as const)(
     "rejects a saved old-render %s action during batched same-user relogin",
