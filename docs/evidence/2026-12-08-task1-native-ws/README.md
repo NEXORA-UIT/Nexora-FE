@@ -1,0 +1,37 @@
+# Task 1 — execution evidence
+
+Approved 2026-12-08. Branch `feat/ws1-fe-native-ws`, base `6130257c8a020ab8bc36f8a309e0e00aa25949d8`.
+Worktree: `C:/Users/ADMIN/.codex/worktrees/nexora-task1/Frontend`.
+Status: implementation in progress. Backend notification event and two-session integration required for final acceptance. No push/PR authorized.
+
+## Baseline before source changes
+
+| Command | Exit | Result |
+| --- | --- | --- |
+| npm run typecheck | 0 | PASS |
+| npm run lint | 1 | 7 existing errors, 4 warnings |
+| npm test -- --run --pool=forks | 0 | 107 files, 905 tests passed |
+| npm run build | 0 | PASS; existing bundle-size warning |
+
+Lint errors: `knowledge-base.api.ts:150`, `DocumentDropzone.tsx:6`, `DocumentTable.tsx:80`, `knowledge-base.store.ts:59,84,101,113`, all `@typescript-eslint/no-explicit-any`.
+Tests include existing stderr diagnostics (React act, React Router future flags, jsdom navigation/network diagnostics); this is not a warning-free run.
+
+Logs `baseline-1.log` through `baseline-4.log` correspond to the commands above. `commands.jsonl` records command, timestamps and exit code. npm installation regenerated only line endings of `public/mockServiceWorker.js`; that generated change was restored.
+
+Existing worktrees inspected: untracked files are prior QA probes/evidence; no uncommitted product source found. Three local notification fixes are retained in the branch base.
+
+## A1 after fixes
+
+The first independent review found three Important auth/session races. Regressions reproduce them and now pass. The second independent review confirmed A1 ready for a local commit; its one minor test gap was strengthened to a server-style 401 and re-reviewed.
+
+| Check | Result |
+| --- | --- |
+| npm test -- --run --pool=forks | 107 files, 925 tests passed |
+| npm run build | PASS |
+| npm run typecheck | PASS |
+| ESLint on five changed source/test files | PASS |
+| Prettier check on five changed source/test files | PASS |
+| Full npm run lint | FAIL at baseline: 7 existing Knowledge Base errors, 4 warnings |
+| npm audit | 23 existing dependency advisories: 12 moderate, 8 high, 3 critical |
+
+Reviewer report: second read-only review found no Critical or Important findings; no new findings after the real 401 test correction. The reviewer supplied verification evidence but did not rerun the gates.
