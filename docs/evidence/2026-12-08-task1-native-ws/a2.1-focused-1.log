@@ -1,0 +1,17 @@
+$ npm.cmd test -- --run --pool=forks src/providers/__tests__/realtime-client.test.ts
+
+> nexora-frontend@0.1.0 test
+> vitest run --run --pool=forks src/providers/__tests__/realtime-client.test.ts
+
+
+ RUN  v2.1.9 C:/Users/ADMIN/.codex/worktrees/nexora-task1/Frontend
+
+ ✓ src/providers/__tests__/realtime-client.test.ts (19 tests) 32ms
+
+ Test Files  1 passed (1)
+      Tests  19 passed (19)
+   Start at  01:14:20
+   Duration  2.91s (transform 90ms, setup 372ms, collect 67ms, tests 32ms, environment 1.11s, prepare 227ms)
+
+
+EXIT_CODE=0

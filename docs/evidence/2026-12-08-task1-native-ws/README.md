@@ -4,6 +4,12 @@ Approved 2026-12-08. Branch `feat/ws1-fe-native-ws`, base `6130257c8a020ab8bc36f
 Worktree: `C:/Users/ADMIN/.codex/worktrees/nexora-task1/Frontend`.
 Status: implementation in progress. Backend notification event and two-session integration required for final acceptance. No push/PR authorized.
 
+## A2.1 — Native WebSocket client
+
+Implemented and independently reviewed on 2026-12-09. The client uses native browser WebSocket, validates backend UUID board IDs, serializes JOIN requests to match the server's boardless ERROR frame, reconciles pending JOIN/LEAVE acknowledgements, retries transient auth validation with backoff, and forwards the two planned user-scoped invalidation events. It ignores stale socket callbacks and cancels timers/auth work on disposal.
+
+Final gates and review are summarized in `a2.1-summary.md` and `a2.1-review.md`. The full Frontend suite passed 944 tests; full lint still has the same 7 existing errors and 4 warnings recorded in the baseline section above. The backend notification event contract and two-session browser integration are still required before Task 1 acceptance.
+
 ## Baseline before source changes
 
 | Command | Exit | Result |
