@@ -81,3 +81,11 @@
 {"label":"c-final-eslint-after-review-note","command":"npm exec -- eslint src/components/navigation/NotificationCenter.tsx src/components/navigation/__tests__/NotificationCenter.test.tsx","recordedAt":"2026-12-09T06:34:19Z","exitCode":0,"log":"c-lint.log"}
 {"label":"c-final-prettier-after-review-note","command":"npm exec -- prettier --check src/components/navigation/NotificationCenter.tsx src/components/navigation/__tests__/NotificationCenter.test.tsx","recordedAt":"2026-12-09T06:34:19Z","exitCode":0,"log":"c-prettier.log"}
 {"label":"c-final-diff-check-after-review-note","command":"git diff --check","recordedAt":"2026-12-09T06:34:19Z","exitCode":0,"log":"c-diff-check.log"}
+{"label":"d-remove-socket-io","command":"npm uninstall --offline socket.io-client","recordedAt":"2026-12-09T06:51:16Z","exitCode":0,"log":"d-uninstall.log"}
+{"label":"d-legacy-reference-search","command":"rg -n 'socket.io-client|/realtime/socket.io|board:join|workspace:join|card:move' src .env.example package.json package-lock.json vite.config.ts","recordedAt":"2026-12-09T06:56:26Z","exitCode":0,"log":"d-legacy-search.log"}
+{"label":"d-typecheck","command":"npm run typecheck","recordedAt":"2026-12-09T06:51:16Z","exitCode":0,"log":"d-typecheck.log"}
+{"label":"d-full-lint","command":"npm run lint","recordedAt":"2026-12-09T06:51:16Z","exitCode":1,"log":"d-lint.log","existingErrors":7,"warnings":4}
+{"label":"d-full-tests","command":"npm test -- --run --pool=forks","recordedAt":"2026-12-09T06:51:16Z","exitCode":0,"log":"d-tests.log","files":111,"tests":992}
+{"label":"d-build","command":"npm run build","recordedAt":"2026-12-09T06:51:16Z","exitCode":0,"log":"d-build.log","modules":2285}
+{"label":"d-npm-audit","command":"npm audit","recordedAt":"2026-12-09T06:51:16Z","exitCode":1,"log":"d-audit.log","vulnerabilities":21,"moderate":12,"high":6,"critical":3}
+{"label":"d-prettier-baseline","command":"npm exec -- prettier --check package.json package-lock.json docs/evidence/2026-12-08-task1-native-ws/README.md","recordedAt":"2026-12-09T06:51:16Z","exitCode":1,"log":"d-prettier-baseline.log","baselineAlsoFails":true}
