@@ -219,7 +219,6 @@ export function useBoardDetail(boardId?: string) {
     reloadBoard: loadBoard,
     selectedCardId,
     setSelectedCardId,
-    moveCardRealtime: realtime.moveCardRealtime,
   });
 
   // Modular Card Sub-Entities (tasks, assignments, labels, comments, attachments, dependencies)

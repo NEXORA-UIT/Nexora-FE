@@ -8,22 +8,25 @@ import { useAuthStore } from "@/stores/auth.store";
 import type { Board, KanbanCard, KanbanList, UserProfile } from "@/types";
 
 const fake = vi.hoisted(() => {
-  const listeners = new Map<string, () => void>();
+  const listeners = new Set<(event: { event: string }) => void>();
   return {
     navigate: vi.fn(),
     error: vi.fn(),
     listeners,
-    socket: {
-      on: (event: string, listener: () => void) => listeners.set(event, listener),
-      off: (event: string, listener: () => void) => {
-        if (listeners.get(event) === listener) listeners.delete(event);
+    status: "idle" as "idle" | "connecting" | "connected" | "reconnecting" | "auth-required",
+    client: {
+      onEvent: (listener: (event: { event: string }) => void) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
       },
     },
   };
 });
 vi.mock("react-router-dom", () => ({ useNavigate: () => fake.navigate }));
 vi.mock("sonner", () => ({ toast: { error: fake.error } }));
-vi.mock("@/providers/RealtimeProvider", () => ({ useRealtimeSocket: () => fake.socket }));
+vi.mock("@/providers/RealtimeProvider", () => ({
+  useRealtime: () => ({ client: fake.client, status: fake.status }),
+}));
 vi.mock("@/apis/notifications.api", () => ({
   notificationsApi: {
     getUnreadCount: vi.fn(),
@@ -116,7 +119,18 @@ const page = (rows = [notification()]) => ({
   totalPages: 1,
 });
 const unavailable = "This notification’s content has been deleted or is no longer available.";
-const emit = (event = "notifications:changed") => act(() => fake.listeners.get(event)?.());
+const emit = (event = "NOTIFICATION_CREATED") =>
+  act(() => fake.listeners.forEach((listener) => listener({ event })));
+const changeTransportStatus = async (
+  view: ReturnType<typeof render>,
+  status: typeof fake.status
+) => {
+  fake.status = status;
+  await act(async () => {
+    view.rerender(<NotificationCenter />);
+    await Promise.resolve();
+  });
+};
 const flush = () =>
   act(async () => {
     await Promise.resolve();
@@ -139,6 +153,7 @@ describe("NotificationCenter verify-and-navigation boundary (API mocks; no route
   beforeEach(() => {
     vi.resetAllMocks();
     fake.listeners.clear();
+    fake.status = "idle";
     useAuthStore.getState().clearAuth();
     login();
     vi.mocked(notificationsApi.getUnreadCount).mockResolvedValue(2);
@@ -151,12 +166,13 @@ describe("NotificationCenter verify-and-navigation boundary (API mocks; no route
     vi.mocked(listApi.getBoardLists).mockResolvedValue([list()]);
   });
   it("refreshes count and open list for invalidation and reconnect", async () => {
-    await mount();
+    const view = await mount();
     vi.mocked(notificationsApi.getUnreadCount).mockResolvedValue(3);
-    emit();
+    emit("NOTIFICATION_CREATED");
     await screen.findByText("3 unread");
     const calls = vi.mocked(notificationsApi.list).mock.calls.length;
-    emit("connect");
+    await changeTransportStatus(view, "reconnecting");
+    await changeTransportStatus(view, "connected");
     await waitFor(() => expect(notificationsApi.list).toHaveBeenCalledTimes(calls + 1));
   });
   it("waits for PATCH before target GET then uses canonical Card route", async () => {
@@ -455,7 +471,7 @@ describe("NotificationCenter verify-and-navigation boundary (API mocks; no route
         true
       );
       emit();
-      emit("connect");
+      emit("NOTIFICATION_CREATED");
       emit();
       await flush();
       expect(notificationsApi.getUnreadCount).toHaveBeenCalledTimes(2);
@@ -589,7 +605,7 @@ describe("NotificationCenter verify-and-navigation boundary (API mocks; no route
           .mockRejectedValueOnce(new ApiError("fixture", "TEMPORARY", 503))
           .mockReturnValueOnce(target.promise);
       await mount();
-      const listener = fake.listeners.get("notifications:changed");
+      const listener = fake.listeners.values().next().value;
       fireEvent.click(row());
       if (stage === "retry")
         fireEvent.click(await screen.findByRole("menuitem", { name: "Retry verification" }));
@@ -601,7 +617,7 @@ describe("NotificationCenter verify-and-navigation boundary (API mocks; no route
       await flush();
       const calls = vi.mocked(notificationsApi.getUnreadCount).mock.calls.length;
       await act(async () => {
-        listener?.();
+        listener?.({ event: "NOTIFICATION_CREATED" });
         if (stage === "patch") patch.resolve();
         else target.reject(new ApiError("old", "DENIED", 404));
       });

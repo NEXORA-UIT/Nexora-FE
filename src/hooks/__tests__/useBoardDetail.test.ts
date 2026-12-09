@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
 import { useBoardDetail } from "../useBoardDetail";
+import { useBoardRealtime } from "@/providers/RealtimeProvider";
 import { ApiError } from "@/apis/client";
 import { boardApi } from "@/apis/board.api";
 import { listApi } from "@/apis/list.api";
@@ -14,6 +15,8 @@ import type {
   CardAssignmentDto,
   BoardLabel,
 } from "@/types";
+
+vi.mock("@/providers/RealtimeProvider", () => ({ useBoardRealtime: vi.fn() }));
 
 describe("useBoardDetail Live Read Integration & State Orchestration", () => {
   const mockBoard: Board = {
@@ -117,6 +120,7 @@ describe("useBoardDetail Live Read Integration & State Orchestration", () => {
 
   beforeEach(() => {
     vi.restoreAllMocks();
+    vi.mocked(useBoardRealtime).mockReturnValue({ isConnected: false, isJoined: false });
     vi.spyOn(boardApi, "getBoard").mockResolvedValue(mockBoard);
     vi.spyOn(listApi, "getBoardLists").mockResolvedValue(mockLists);
     vi.spyOn(cardApi, "getBoardCards").mockResolvedValue(mockCards);
@@ -131,6 +135,15 @@ describe("useBoardDetail Live Read Integration & State Orchestration", () => {
       const card = mockCards.find((c) => c.id === id);
       return card ? { ...card } : mockCards[0];
     });
+  });
+
+  it("does not report a board as live until its JOIN is acknowledged", async () => {
+    vi.mocked(useBoardRealtime).mockReturnValue({ isConnected: true, isJoined: false });
+    const { result } = renderHook(() => useBoardDetail("b-uuid-1"));
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    expect(result.current.realtimeConnected).toBe(false);
   });
 
   it("assembles live BoardDetail from parallel API reads with active lists partition", async () => {

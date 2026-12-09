@@ -10,7 +10,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useRealtimeSocket } from "@/providers/RealtimeProvider";
+import { useRealtime } from "@/providers/RealtimeProvider";
+import type { RealtimeStatus } from "@/types/realtime";
 import {
   captureAuthSession,
   isCurrentAuthSession,
@@ -65,7 +66,7 @@ function relativeTime(value: string) {
 }
 
 export function NotificationCenter() {
-  const socket = useRealtimeSocket();
+  const { client, status } = useRealtime();
   const navigate = useNavigate();
   const [view, setView] = React.useState(() => emptyView(captureAuthSession()));
   const control = React.useRef({
@@ -206,18 +207,21 @@ export function NotificationCenter() {
   }, [control, isSession, scheduleRefresh]);
 
   React.useEffect(() => {
-    if (!socket) return;
+    if (!client) return;
     const ticket = view.session;
-    const refreshFromRealtime = () => {
-      if (isSession(ticket)) invalidate();
-    };
-    socket.on("connect", refreshFromRealtime);
-    socket.on("notifications:changed", refreshFromRealtime);
-    return () => {
-      socket.off("connect", refreshFromRealtime);
-      socket.off("notifications:changed", refreshFromRealtime);
-    };
-  }, [socket, view.session, invalidate, isSession]);
+    const unsubscribe = client.onEvent((event) => {
+      if (event.event === "NOTIFICATION_CREATED" && isSession(ticket)) invalidate();
+    });
+    return unsubscribe;
+  }, [client, view.session, invalidate, isSession]);
+
+  const previousRealtimeStatus = React.useRef<RealtimeStatus>(status);
+  React.useEffect(() => {
+    const becameConnected =
+      status === "connected" && previousRealtimeStatus.current !== "connected";
+    previousRealtimeStatus.current = status;
+    if (becameConnected && isSession(control.session)) invalidate();
+  }, [status, control, invalidate, isSession]);
 
   const openPanel = (open: boolean) => {
     const ticket = view.session;

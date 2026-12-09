@@ -242,14 +242,48 @@ describe("native realtime client", () => {
 
   it("allows a new join after a denied join is left and revisited", () => {
     createClient();
+    const events: RealtimeEvent[] = [];
+    client.onEvent((event) => events.push(event));
     const unsubscribeFirst = client.subscribeBoard("00000000-0000-0000-0000-000000000001", vi.fn());
     sockets[0].open();
     sockets[0].message({ event: "ERROR", error: { code: "FORBIDDEN", message: "denied" } });
+    expect(events).toEqual([
+      {
+        event: "JOIN_ERROR",
+        boardId: "00000000-0000-0000-0000-000000000001",
+        error: { code: "FORBIDDEN", message: "denied" },
+      },
+    ]);
     unsubscribeFirst();
     client.subscribeBoard("00000000-0000-0000-0000-000000000001", vi.fn());
 
     expect(sockets[0].sent).toEqual([
       JSON.stringify({ action: "JOIN_BOARD", boardId: "00000000-0000-0000-0000-000000000001" }),
+      JSON.stringify({ action: "JOIN_BOARD", boardId: "00000000-0000-0000-0000-000000000001" }),
+    ]);
+  });
+
+  it("emits a board-scoped timeout and reconnects after the caller confirms access", async () => {
+    createClient();
+    const events: RealtimeEvent[] = [];
+    client.onEvent((event) => events.push(event));
+    client.subscribeBoard("00000000-0000-0000-0000-000000000001", vi.fn());
+    sockets[0].open();
+
+    await vi.advanceTimersByTimeAsync(7999);
+    expect(events).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(events).toEqual([
+      { event: "JOIN_TIMEOUT", boardId: "00000000-0000-0000-0000-000000000001" },
+    ]);
+
+    client.reconnect();
+    await vi.advanceTimersByTimeAsync(999);
+    expect(sockets).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(sockets).toHaveLength(2);
+    sockets[1].open();
+    expect(sockets[1].sent).toEqual([
       JSON.stringify({ action: "JOIN_BOARD", boardId: "00000000-0000-0000-0000-000000000001" }),
     ]);
   });

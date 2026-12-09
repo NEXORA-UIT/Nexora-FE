@@ -18,5 +18,6 @@ export interface RealtimeClient {
   onStatus(listener: (status: RealtimeStatus) => void): () => void;
   onEvent(listener: (event: RealtimeEvent) => void): () => void;
   subscribeBoard(boardId: string, onJoined: (joined: boolean) => void): () => void;
+  reconnect(): void;
   dispose(): void;
 }

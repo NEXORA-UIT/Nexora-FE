@@ -58,6 +58,32 @@ describe("Modular Board Hooks", () => {
   };
 
   describe("useBoardCardMutations", () => {
+    it("sends a card move through REST instead of a realtime writer", async () => {
+      const card = mockBoardDetail.lists[0].cards[0];
+      const payload = { targetListId: "list-1", position: 2048, updatedAt: card.updatedAt };
+      const realtimeMove = vi.fn().mockResolvedValue({ ...card, position: 999 });
+      vi.spyOn(cardApi, "moveCard").mockResolvedValue({ ...card, position: 2048 });
+
+      const options = {
+        boardId: "b-1",
+        board: mockBoardDetail,
+        setBoard: vi.fn(),
+        reloadBoard: vi.fn().mockResolvedValue(undefined),
+        selectedCardId: null,
+        setSelectedCardId: vi.fn(),
+        moveCardRealtime: realtimeMove,
+      };
+      const { result } = renderHook(() =>
+        useBoardCardMutations(options as Parameters<typeof useBoardCardMutations>[0])
+      );
+
+      await act(async () => result.current.handleCommitMoveCard(card.id, payload));
+
+      expect(cardApi.moveCard).toHaveBeenCalledTimes(1);
+      expect(cardApi.moveCard).toHaveBeenCalledWith(card.id, payload);
+      expect(realtimeMove).not.toHaveBeenCalled();
+    });
+
     it("handles adding a column and updates board state", async () => {
       let currentBoard: BoardDetail | null = mockBoardDetail;
       const setBoard = vi.fn((updater) => {
@@ -193,9 +219,7 @@ describe("Modular Board Hooks", () => {
           return {
             ...prev,
             lists: prev.lists.map((l) =>
-              l.id === "list-1"
-                ? { ...l, cards: [...l.cards, newCard] }
-                : l
+              l.id === "list-1" ? { ...l, cards: [...l.cards, newCard] } : l
             ),
           };
         });
@@ -311,7 +335,9 @@ describe("Modular Board Hooks", () => {
       let currentBoard = mockBoardDetail;
       const setBoard = vi.fn((updater: React.SetStateAction<BoardDetail | null>) => {
         if (typeof updater === "function") {
-          currentBoard = (updater as (prev: BoardDetail | null) => BoardDetail | null)(currentBoard) as BoardDetail;
+          currentBoard = (updater as (prev: BoardDetail | null) => BoardDetail | null)(
+            currentBoard
+          ) as BoardDetail;
         } else {
           currentBoard = updater as BoardDetail;
         }
@@ -322,7 +348,15 @@ describe("Modular Board Hooks", () => {
       // Card with existing assignees, labels, comments, checklist
       const existingAssignee = { id: "u-1", name: "Alice", initials: "A", role: "ADMIN" as const };
       const existingLabel = { id: "lbl-1", boardId: "b-1", name: "Urgent Fix", color: "#ef4444" };
-      const existingComment = { id: "cmt-1", cardId: "c-1", userId: "u-1", author: existingAssignee, content: "Existing comment", createdAt: "", updatedAt: "" };
+      const existingComment = {
+        id: "cmt-1",
+        cardId: "c-1",
+        userId: "u-1",
+        author: existingAssignee,
+        content: "Existing comment",
+        createdAt: "",
+        updatedAt: "",
+      };
 
       currentBoard = {
         ...currentBoard,
@@ -445,7 +479,9 @@ describe("Modular Board Hooks", () => {
       let currentBoard: BoardDetail | null = boardA;
       const setBoard = vi.fn((updater: React.SetStateAction<BoardDetail | null>) => {
         if (typeof updater === "function") {
-          currentBoard = (updater as (prev: BoardDetail | null) => BoardDetail | null)(currentBoard);
+          currentBoard = (updater as (prev: BoardDetail | null) => BoardDetail | null)(
+            currentBoard
+          );
         } else {
           currentBoard = updater;
         }
@@ -543,7 +579,9 @@ describe("Modular Board Hooks", () => {
       let currentBoard: BoardDetail | null = boardA;
       const setBoard = vi.fn((updater: React.SetStateAction<BoardDetail | null>) => {
         if (typeof updater === "function") {
-          currentBoard = (updater as (prev: BoardDetail | null) => BoardDetail | null)(currentBoard);
+          currentBoard = (updater as (prev: BoardDetail | null) => BoardDetail | null)(
+            currentBoard
+          );
         } else {
           currentBoard = updater;
         }
@@ -637,7 +675,9 @@ describe("Modular Board Hooks", () => {
       let currentBoard: BoardDetail | null = boardWithTwoLists;
       const setBoard = vi.fn((updater: React.SetStateAction<BoardDetail | null>) => {
         if (typeof updater === "function") {
-          currentBoard = (updater as (prev: BoardDetail | null) => BoardDetail | null)(currentBoard);
+          currentBoard = (updater as (prev: BoardDetail | null) => BoardDetail | null)(
+            currentBoard
+          );
         } else {
           currentBoard = updater;
         }
@@ -729,7 +769,8 @@ describe("Modular Board Hooks", () => {
 
       // 4. Assertions:
       // - The whole board must have ONLY ONE instance of card X
-      const allCardsOnBoard = currentBoard?.lists.flatMap((l) => l.cards).filter((c) => c.id === "card-x") ?? [];
+      const allCardsOnBoard =
+        currentBoard?.lists.flatMap((l) => l.cards).filter((c) => c.id === "card-x") ?? [];
       expect(allCardsOnBoard).toHaveLength(1);
 
       // - list-1 must NOT contain card X
@@ -737,7 +778,9 @@ describe("Modular Board Hooks", () => {
       expect(list1Cards.some((c) => c.id === "card-x")).toBe(false);
 
       // - list-2 must have card X, and the newer data (title, statusGroup, updatedAt) is preserved
-      const cardOnList2 = currentBoard?.lists.find((l) => l.id === "list-2")?.cards.find((c) => c.id === "card-x");
+      const cardOnList2 = currentBoard?.lists
+        .find((l) => l.id === "list-2")
+        ?.cards.find((c) => c.id === "card-x");
       expect(cardOnList2).toBeDefined();
       expect(cardOnList2?.title).toBe("Realtime Renamed Card X");
       expect(cardOnList2?.statusGroup).toBe("IN_PROGRESS");

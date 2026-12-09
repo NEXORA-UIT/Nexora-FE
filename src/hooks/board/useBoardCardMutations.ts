@@ -19,7 +19,6 @@ export interface UseBoardCardMutationsOptions {
   reloadBoard: () => Promise<void>;
   selectedCardId: string | null;
   setSelectedCardId: React.Dispatch<React.SetStateAction<string | null>>;
-  moveCardRealtime?: (cardId: string, payload: MoveCardInput) => Promise<KanbanCard | null>;
 }
 
 export function useBoardCardMutations({
@@ -29,7 +28,6 @@ export function useBoardCardMutations({
   reloadBoard,
   selectedCardId,
   setSelectedCardId,
-  moveCardRealtime,
 }: UseBoardCardMutationsOptions) {
   // Action: Add Card
   const handleAddCard = React.useCallback(
@@ -111,8 +109,7 @@ export function useBoardCardMutations({
       }
 
       try {
-        const serverMovedCard =
-          (await moveCardRealtime?.(cardId, payload)) ?? (await cardApi.moveCard(cardId, payload));
+        const serverMovedCard = await cardApi.moveCard(cardId, payload);
         // Synchronize persistent board state using the server response
         setBoard((prev) => {
           if (!prev || (boardId && prev.id !== boardId)) return prev;
@@ -164,7 +161,7 @@ export function useBoardCardMutations({
         void reloadBoard(); // Revert on failure
       }
     },
-    [board, boardId, moveCardRealtime, reloadBoard, setBoard]
+    [board, boardId, reloadBoard, setBoard]
   );
 
   // Action: Status Change (moves card across Kanban lists via moveCard)

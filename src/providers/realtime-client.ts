@@ -26,6 +26,7 @@ interface BoardSubscription {
 
 const RECONNECT_DELAYS_MS = [1000, 2000, 4000, 8000, 16000, 30000] as const;
 const MAX_RECONNECT_DELAY_MS = 30000;
+const JOIN_TIMEOUT_MS = 8000;
 const USER_SCOPED_EVENTS = new Set(["NOTIFICATION_CREATED", "AI_PROPOSAL_UPDATED"]);
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -52,6 +53,7 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
   let disposed = false;
   let reconnectAttempt = 0;
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  let joinTimeoutTimer: ReturnType<typeof setTimeout> | null = null;
   let pendingJoinBoardId: string | null = null;
 
   const publishStatus = (nextStatus: RealtimeStatus) => {
@@ -64,6 +66,15 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
     if (subscription.joined === joined) return;
     subscription.joined = joined;
     subscription.listeners.forEach((listener) => listener.onJoined(joined));
+  };
+
+  const publishEvent = (event: RealtimeEvent) => {
+    eventListeners.forEach((listener) => listener(event));
+  };
+
+  const clearJoinTimeout = () => {
+    if (joinTimeoutTimer !== null) clearTimeout(joinTimeoutTimer);
+    joinTimeoutTimer = null;
   };
 
   const send = (payload: unknown) => {
@@ -82,6 +93,26 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
     if (send({ action: "JOIN_BOARD", boardId })) {
       subscription.joinPending = true;
       pendingJoinBoardId = boardId;
+      clearJoinTimeout();
+      joinTimeoutTimer = setTimeout(() => {
+        joinTimeoutTimer = null;
+        if (disposed || pendingJoinBoardId !== boardId) return;
+        const currentSubscription = boardSubscriptions.get(boardId);
+        if (!currentSubscription?.joinPending) return;
+
+        currentSubscription.joinPending = false;
+        currentSubscription.joinBlocked = true;
+        pendingJoinBoardId = null;
+        if (currentSubscription.listeners.size === 0) {
+          sendLeave(boardId, currentSubscription);
+          if (!currentSubscription.leavePending) boardSubscriptions.delete(boardId);
+          requestReconnect();
+          return;
+        }
+
+        publishEvent({ event: "JOIN_TIMEOUT", boardId });
+        ensurePendingJoin();
+      }, JOIN_TIMEOUT_MS);
     }
   };
 
@@ -122,6 +153,15 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
       reconnectTimer = null;
       connect();
     }, nextReconnectDelay());
+  };
+
+  const requestReconnect = () => {
+    if (disposed || !options.token) return;
+    if (socket && socket.readyState < WebSocket.CLOSING) {
+      socket.close(4000, "CLIENT_RECONNECT");
+      return;
+    }
+    scheduleReconnect();
   };
 
   const scheduleAuthValidationRetry = () => {
@@ -169,6 +209,7 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
     if (frame.event === "JOINED_BOARD" && typeof frame.boardId === "string") {
       const subscription = boardSubscriptions.get(frame.boardId);
       if (!subscription?.joinPending || pendingJoinBoardId !== frame.boardId) return;
+      clearJoinTimeout();
       subscription.joinPending = false;
       pendingJoinBoardId = null;
       if (subscription.leavePending || subscription.listeners.size === 0) {
@@ -200,6 +241,7 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
     if (frame.event === "ERROR") {
       if (pendingJoinBoardId === null) return;
       const deniedBoardId = pendingJoinBoardId;
+      clearJoinTimeout();
       pendingJoinBoardId = null;
       const subscription = boardSubscriptions.get(deniedBoardId);
       if (subscription) {
@@ -210,12 +252,13 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
           boardSubscriptions.delete(deniedBoardId);
         }
       }
+      publishEvent({ event: "JOIN_ERROR", boardId: deniedBoardId, error: frame.error });
       ensurePendingJoin();
       return;
     }
 
     if (typeof frame.boardId !== "string" && !USER_SCOPED_EVENTS.has(frame.event)) return;
-    eventListeners.forEach((listener) => listener(frame as RealtimeEvent));
+    publishEvent(frame as RealtimeEvent);
   };
 
   const connect = () => {
@@ -258,6 +301,7 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
       currentSocket.onclose = (event) => {
         if (disposed || socket !== currentSocket) return;
         socket = null;
+        clearJoinTimeout();
         pendingJoinBoardId = null;
         boardSubscriptions.forEach((subscription, boardId) => {
           subscription.joinPending = false;
@@ -336,11 +380,16 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
       };
     },
 
+    reconnect() {
+      requestReconnect();
+    },
+
     dispose() {
       if (disposed) return;
       disposed = true;
       if (reconnectTimer !== null) clearTimeout(reconnectTimer);
       reconnectTimer = null;
+      clearJoinTimeout();
       boardSubscriptions.forEach((subscription) => publishJoined(subscription, false));
       boardSubscriptions.clear();
       eventListeners.clear();
