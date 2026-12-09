@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NotificationCenter } from "../NotificationCenter";
 import { notificationsApi, type NotificationDto } from "@/apis/notifications.api";
 import { cardApi, boardApi, listApi } from "@/apis";
@@ -121,6 +121,10 @@ const page = (rows = [notification()]) => ({
 const unavailable = "This notification’s content has been deleted or is no longer available.";
 const emit = (event = "NOTIFICATION_CREATED") =>
   act(() => fake.listeners.forEach((listener) => listener({ event })));
+const setVisibility = (state: "visible" | "hidden") => {
+  Object.defineProperty(document, "visibilityState", { configurable: true, value: state });
+  act(() => document.dispatchEvent(new Event("visibilitychange")));
+};
 const changeTransportStatus = async (
   view: ReturnType<typeof render>,
   status: typeof fake.status
@@ -150,6 +154,11 @@ async function mount(rows = [notification()]) {
 }
 
 describe("NotificationCenter verify-and-navigation boundary (API mocks; no route/drawer integration)", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+  });
+
   beforeEach(() => {
     vi.resetAllMocks();
     fake.listeners.clear();
@@ -174,6 +183,182 @@ describe("NotificationCenter verify-and-navigation boundary (API mocks; no route
     await changeTransportStatus(view, "reconnecting");
     await changeTransportStatus(view, "connected");
     await waitFor(() => expect(notificationsApi.list).toHaveBeenCalledTimes(calls + 1));
+  });
+  it("polls disconnected notifications at 30 seconds, not earlier", async () => {
+    vi.useFakeTimers();
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+    render(<NotificationCenter />);
+    await flush();
+    await flush();
+    expect(notificationsApi.getUnreadCount).toHaveBeenCalledTimes(1);
+
+    await act(async () => vi.advanceTimersByTimeAsync(29_999));
+    expect(notificationsApi.getUnreadCount).toHaveBeenCalledTimes(1);
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    await flush();
+    expect(notificationsApi.getUnreadCount).toHaveBeenCalledTimes(2);
+    expect(notificationsApi.list).not.toHaveBeenCalled();
+  });
+  it("stops while hidden and immediately refreshes once when visible again", async () => {
+    vi.useFakeTimers();
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+    render(<NotificationCenter />);
+    await flush();
+    await flush();
+    expect(notificationsApi.getUnreadCount).toHaveBeenCalledTimes(1);
+
+    setVisibility("hidden");
+    await act(async () => vi.advanceTimersByTimeAsync(60_000));
+    expect(notificationsApi.getUnreadCount).toHaveBeenCalledTimes(1);
+    setVisibility("visible");
+    await flush();
+    expect(notificationsApi.getUnreadCount).toHaveBeenCalledTimes(2);
+    await act(async () => vi.advanceTimersByTimeAsync(29_999));
+    expect(notificationsApi.getUnreadCount).toHaveBeenCalledTimes(2);
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    await flush();
+    expect(notificationsApi.getUnreadCount).toHaveBeenCalledTimes(3);
+  });
+  it("stops polling after reconnect and refreshes once", async () => {
+    vi.useFakeTimers();
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+    const view = render(<NotificationCenter />);
+    await flush();
+    await flush();
+    await act(async () => vi.advanceTimersByTimeAsync(15_000));
+
+    await changeTransportStatus(view, "connected");
+    await flush();
+    expect(notificationsApi.getUnreadCount).toHaveBeenCalledTimes(2);
+    await act(async () => vi.advanceTimersByTimeAsync(60_000));
+    expect(notificationsApi.getUnreadCount).toHaveBeenCalledTimes(2);
+  });
+  it("coalesces invalidations behind one in-flight count request", async () => {
+    vi.useFakeTimers();
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+    render(<NotificationCenter />);
+    await flush();
+    await flush();
+    const poll = deferred<number>();
+    vi.mocked(notificationsApi.getUnreadCount).mockReturnValueOnce(poll.promise);
+
+    await act(async () => vi.advanceTimersByTimeAsync(30_000));
+    expect(notificationsApi.getUnreadCount).toHaveBeenCalledTimes(2);
+    emit();
+    emit();
+    await flush();
+    expect(notificationsApi.getUnreadCount).toHaveBeenCalledTimes(2);
+
+    await act(async () => poll.resolve(5));
+    await flush();
+    await flush();
+    expect(notificationsApi.getUnreadCount).toHaveBeenCalledTimes(3);
+    open();
+    await flush();
+    expect(screen.getByText("2 unread")).toBeTruthy();
+  });
+  it("coalesces invalidations behind one in-flight notification list request", async () => {
+    await mount();
+    const items = deferred<ReturnType<typeof page>>();
+    vi.mocked(notificationsApi.list).mockReturnValueOnce(items.promise);
+    emit();
+    await flush();
+    expect(notificationsApi.list).toHaveBeenCalledTimes(2);
+    emit();
+    emit();
+    await flush();
+    expect(notificationsApi.list).toHaveBeenCalledTimes(2);
+
+    vi.mocked(notificationsApi.list).mockResolvedValue(
+      page([notification({ message: "Coalesced refresh" })])
+    );
+    await act(async () => items.resolve(page([notification({ message: "Coalesced refresh" })])));
+    await waitFor(() => expect(notificationsApi.list).toHaveBeenCalledTimes(3));
+    expect(await screen.findByText("Coalesced refresh")).toBeTruthy();
+  });
+  it("lets the server response update the badge without optimistic event increments", async () => {
+    render(<NotificationCenter />);
+    await flush();
+    await flush();
+    const refreshed = deferred<number>();
+    vi.mocked(notificationsApi.getUnreadCount).mockReturnValueOnce(refreshed.promise);
+    emit();
+    emit();
+    emit();
+    await flush();
+    expect(notificationsApi.getUnreadCount).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("2")).toBeTruthy();
+
+    await act(async () => refreshed.resolve(7));
+    expect(screen.getByText("7")).toBeTruthy();
+    expect(fake.error).not.toHaveBeenCalled();
+  });
+  it("cleans up notification polling after unmount", async () => {
+    vi.useFakeTimers();
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+    const view = render(<NotificationCenter />);
+    await flush();
+    await flush();
+    view.unmount();
+    await act(async () => vi.advanceTimersByTimeAsync(60_000));
+    expect(notificationsApi.getUnreadCount).toHaveBeenCalledTimes(1);
+  });
+  it("stops notification polling after logout", async () => {
+    vi.useFakeTimers();
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+    render(<NotificationCenter />);
+    await flush();
+    await flush();
+    act(() => useAuthStore.getState().clearAuth());
+    await flush();
+    await act(async () => vi.advanceTimersByTimeAsync(60_000));
+    expect(notificationsApi.getUnreadCount).toHaveBeenCalledTimes(1);
+  });
+  it("preserves the previous unread count when a poll fails", async () => {
+    vi.useFakeTimers();
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+    render(<NotificationCenter />);
+    await flush();
+    await flush();
+    vi.mocked(notificationsApi.getUnreadCount).mockRejectedValueOnce(new Error("offline"));
+
+    await act(async () => vi.advanceTimersByTimeAsync(30_000));
+    await flush();
+    open();
+    await flush();
+    expect(screen.getByText("2 unread")).toBeTruthy();
+    expect(screen.getByText("Unread count is temporarily unavailable.")).toBeTruthy();
+    expect(fake.error).not.toHaveBeenCalled();
+  });
+  it("does not overlap a poll with notification deletion", async () => {
+    vi.useFakeTimers();
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+    render(<NotificationCenter />);
+    await flush();
+    await flush();
+    open();
+    await flush();
+    await flush();
+    expect(row()).toBeTruthy();
+    const poll = deferred<number>();
+    vi.mocked(notificationsApi.getUnreadCount).mockReturnValueOnce(poll.promise);
+    await act(async () => vi.advanceTimersByTimeAsync(30_000));
+    expect(notificationsApi.getUnreadCount).toHaveBeenCalledTimes(2);
+
+    const deletion = deferred<void>();
+    vi.mocked(notificationsApi.remove).mockReturnValueOnce(deletion.promise);
+    fireEvent.click(screen.getByRole("button", { name: "Delete notification: Assigned card" }));
+    await flush();
+    expect(notificationsApi.getUnreadCount).toHaveBeenCalledTimes(2);
+    await act(async () => poll.resolve(99));
+    expect(screen.getByText("2 unread")).toBeTruthy();
+
+    vi.mocked(notificationsApi.getUnreadCount).mockResolvedValue(1);
+    await act(async () => deletion.resolve());
+    await flush();
+    await flush();
+    expect(screen.getByText("1 unread")).toBeTruthy();
+    expect(notificationsApi.getUnreadCount).toHaveBeenCalledTimes(3);
   });
   it("waits for PATCH before target GET then uses canonical Card route", async () => {
     const patch = deferred<void>();
@@ -549,12 +734,15 @@ describe("NotificationCenter verify-and-navigation boundary (API mocks; no route
       page([notification({ message: "Newest B" })])
     );
     emit();
-    await screen.findByText("Newest B");
-    await screen.findByText("8 unread");
+    await flush();
+    expect(notificationsApi.getUnreadCount).toHaveBeenCalledTimes(2);
+    expect(notificationsApi.list).toHaveBeenCalledTimes(2);
     await act(async () => {
       count.resolve(99);
       items.reject(new Error("old"));
     });
+    await screen.findByText("Newest B");
+    await screen.findByText("8 unread");
     expect(screen.getByText("Newest B")).toBeTruthy();
     expect(screen.getByText("8 unread")).toBeTruthy();
     expect(screen.queryByRole("menuitem", { name: "Retry notifications" })).toBeNull();
@@ -695,6 +883,7 @@ describe("NotificationCenter verify-and-navigation boundary (API mocks; no route
     await flush();
     open();
     await screen.findByText("New session row");
+    expect(notificationsApi.getUnreadCount).toHaveBeenCalledTimes(3);
     await act(async () => {
       count.resolve(99);
       items.reject(new Error("old session"));
@@ -785,21 +974,21 @@ describe("NotificationCenter verify-and-navigation boundary (API mocks; no route
     open();
     await screen.findByText("You’re all caught up.");
     const old = deferred<ReturnType<typeof page>>();
-    const current = deferred<ReturnType<typeof page>>();
-    vi.mocked(notificationsApi.list)
-      .mockReturnValueOnce(old.promise)
-      .mockReturnValueOnce(current.promise);
+    vi.mocked(notificationsApi.list).mockReturnValueOnce(old.promise);
     emit();
     await flush();
     fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
     await flush();
     open();
     await flush();
+    expect(notificationsApi.list).toHaveBeenCalledTimes(2);
+    vi.mocked(notificationsApi.list).mockResolvedValue(
+      page([notification({ message: "Current reopened row" })])
+    );
     await act(async () => old.resolve(page([notification({ message: "Closed panel old row" })])));
-    expect(screen.getByText("Loading notifications…")).toBeTruthy();
     expect(screen.queryByText("Closed panel old row")).toBeNull();
-    await act(async () => current.resolve(page()));
-    expect(screen.getByText("Assigned card")).toBeTruthy();
+    expect(await screen.findByText("Current reopened row")).toBeTruthy();
+    expect(notificationsApi.list).toHaveBeenCalledTimes(3);
   });
   it("invalidation during post-mutation reconciliation cancels that entire read epoch", async () => {
     await mount();
@@ -814,11 +1003,14 @@ describe("NotificationCenter verify-and-navigation boundary (API mocks; no route
       page([notification({ message: "Newest reconcile" })])
     );
     emit();
-    await screen.findByText("Newest reconcile");
+    await flush();
+    expect(notificationsApi.getUnreadCount).toHaveBeenCalledTimes(2);
+    expect(notificationsApi.list).toHaveBeenCalledTimes(2);
     await act(async () => {
       count.reject(new Error("old"));
       items.resolve(page([notification({ message: "Old reconcile" })]));
     });
+    await screen.findByText("Newest reconcile");
     expect(screen.getByText("7 unread")).toBeTruthy();
     expect(screen.queryByText("Old reconcile")).toBeNull();
     expect(screen.queryByRole("menuitem", { name: "Retry count" })).toBeNull();

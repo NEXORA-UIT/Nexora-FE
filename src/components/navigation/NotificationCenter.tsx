@@ -83,6 +83,8 @@ export function NotificationCenter() {
     scheduled: null as number | null,
     countDirty: true,
     listDirty: true,
+    countInFlightSession: null as number | null,
+    listInFlightSession: null as number | null,
     rows: [] as NotificationDto[],
     read: new Set<string>(),
     activations: new Map<string, number>(),
@@ -98,13 +100,19 @@ export function NotificationCenter() {
   const commit = React.useCallback((current: () => boolean, patch: Partial<NotificationView>) => {
     if (current()) setView((previous) => (current() ? { ...previous, ...patch } : previous));
   }, []);
+  const scheduleRefreshRef = React.useRef<() => void>(() => undefined);
 
   const refreshUnreadCount = React.useCallback(async () => {
     const ticket = control.session;
-    if (!isSession(ticket) || !ticket.userId || control.pendingMutation !== null) return;
+    if (!isSession(ticket) || !ticket.userId) return;
+    if (control.pendingMutation !== null || control.countInFlightSession === ticket.generation) {
+      control.countDirty = true;
+      return;
+    }
     const epoch = control.epoch;
     const request = ++control.countRequest;
     control.countDirty = false;
+    control.countInFlightSession = ticket.generation;
     const current = () =>
       isSession(ticket) &&
       control.epoch === epoch &&
@@ -115,16 +123,23 @@ export function NotificationCenter() {
       commit(current, { unreadCount: count, countError: false });
     } catch {
       commit(current, { countError: true });
+    } finally {
+      if (control.countInFlightSession === ticket.generation) control.countInFlightSession = null;
+      if (control.countDirty) scheduleRefreshRef.current();
     }
   }, [commit, control, isSession]);
 
   const loadNotifications = React.useCallback(async () => {
     const ticket = control.session;
-    if (!isSession(ticket) || !ticket.userId || !control.open || control.pendingMutation !== null)
+    if (!isSession(ticket) || !ticket.userId || !control.open) return;
+    if (control.pendingMutation !== null || control.listInFlightSession === ticket.generation) {
+      control.listDirty = true;
       return;
+    }
     const epoch = control.epoch;
     const request = ++control.listRequest;
     control.listDirty = false;
+    control.listInFlightSession = ticket.generation;
     const current = () =>
       isSession(ticket) &&
       control.epoch === epoch &&
@@ -144,6 +159,8 @@ export function NotificationCenter() {
       commit(current, { listError: true });
     } finally {
       commit(current, { isLoading: false });
+      if (control.listInFlightSession === ticket.generation) control.listInFlightSession = null;
+      if (control.listDirty && control.open) scheduleRefreshRef.current();
     }
   }, [commit, control, isSession]);
 
@@ -160,6 +177,7 @@ export function NotificationCenter() {
       if (control.open && control.listDirty) void loadNotifications();
     });
   }, [control, isSession, loadNotifications, refreshUnreadCount]);
+  scheduleRefreshRef.current = scheduleRefresh;
 
   // Invalidation is synchronous; only the replacement reads are coalesced.
   const invalidate = React.useCallback(() => {
@@ -222,6 +240,48 @@ export function NotificationCenter() {
     previousRealtimeStatus.current = status;
     if (becameConnected && isSession(control.session)) invalidate();
   }, [status, control, invalidate, isSession]);
+
+  React.useEffect(() => {
+    const ticket = view.session;
+    if (!ticket.userId || status === "connected" || !isSession(ticket)) return;
+
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let disposed = false;
+    const stop = () => {
+      if (timer !== undefined) {
+        clearTimeout(timer);
+        timer = undefined;
+      }
+    };
+    const schedule = () => {
+      if (disposed || document.visibilityState !== "visible" || !isSession(ticket)) return;
+      timer = setTimeout(() => {
+        timer = undefined;
+        if (disposed || document.visibilityState !== "visible" || !isSession(ticket)) return;
+        invalidate();
+        schedule();
+      }, 30_000);
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState !== "visible") {
+        stop();
+        return;
+      }
+      if (!disposed && isSession(ticket)) {
+        stop();
+        invalidate();
+        schedule();
+      }
+    };
+
+    schedule();
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      disposed = true;
+      stop();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [status, view.session, invalidate, isSession]);
 
   const openPanel = (open: boolean) => {
     const ticket = view.session;

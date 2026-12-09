@@ -45,3 +45,9 @@ Reviewer report: second read-only review found no Critical or Important findings
 ## Part B — safe board refresh and title/description conflict handling
 
 Implementation and scoped verification are summarized in `b-summary.md`. After fixing ten independent review findings, the final targeted runs passed: board hook 81/81, edit-conflict hook 10/10, card header/drawer 27/27, and board-page tests 13/13. Typecheck, changed-file ESLint, Prettier and `git diff --check` passed. The final independent review found no remaining concrete issues and marked B2 ready for local commit. Full repository gates and build remain Part D; the backend event and joint integration check with the other owner are still required for Task 1 acceptance.
+
+## Part C — notification invalidation and polling fallback
+
+NotificationCenter now polls the unread count every 30 seconds only while authenticated, visible, and disconnected. Hiding the tab clears the timer; returning while disconnected refreshes immediately and restarts the interval. Reconnect refreshes once and stops polling. Count and list requests coalesce invalidations per auth session, and a new session can load without waiting for an old session's request. Notification events only invalidate REST data; errors retain the previous count and no toast is added.
+
+RED evidence is in c-polling-red.log. Final verification: NotificationCenter and notification-target tests 147/147, npm run typecheck, scoped ESLint, Prettier, and git diff --check all passed. Logs are recorded in commands.jsonl. Independent review found no issues and confirmed the added cross-session count assertion; see c-review.md. Backend NOTIFICATION_CREATED delivery and joint two-session integration remain required for Task 1 acceptance.
