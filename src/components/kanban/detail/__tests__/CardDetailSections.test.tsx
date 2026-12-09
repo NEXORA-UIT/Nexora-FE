@@ -3,7 +3,18 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import { CardDetailDescription } from "../CardDetailDescription";
 import { CardDetailChecklist } from "../CardDetailChecklist";
 import { CardDetailDependencies } from "../CardDetailDependencies";
+import { useCardEditConflict } from "@/hooks/board/useCardEditConflict";
 import { MOCK_BOARD_DETAIL } from "@/mocks/data/kanban.mock";
+import type { KanbanCard, UpdateCardInput } from "@/types";
+import type { FC } from "react";
+
+const DescriptionWithEditModel: FC<{
+  card: KanbanCard;
+  onUpdate: (payload: UpdateCardInput) => Promise<void | KanbanCard>;
+}> = ({ card, onUpdate }) => {
+  const editModel = useCardEditConflict(card, onUpdate);
+  return <CardDetailDescription card={card} editModel={editModel} />;
+};
 
 describe("Card Detail Content Sections", () => {
   const card101 = MOCK_BOARD_DETAIL.lists[0].cards.find((c) => c.id === "card-101")!;
@@ -11,7 +22,7 @@ describe("Card Detail Content Sections", () => {
 
   it("renders Description and handles input change", () => {
     const handleUpdate = vi.fn();
-    render(<CardDetailDescription card={card101} onUpdate={handleUpdate} />);
+    render(<DescriptionWithEditModel card={card101} onUpdate={handleUpdate} />);
 
     const textarea = screen.getByPlaceholderText(/Add a detailed description/i);
     expect(textarea).toBeDefined();
@@ -22,7 +33,7 @@ describe("Card Detail Content Sections", () => {
 
   it("commits description immediately on blur", async () => {
     const handleUpdate = vi.fn().mockResolvedValue(undefined);
-    render(<CardDetailDescription card={card101} onUpdate={handleUpdate} />);
+    render(<DescriptionWithEditModel card={card101} onUpdate={handleUpdate} />);
 
     const textarea = screen.getByPlaceholderText(/Add a detailed description/i);
     fireEvent.change(textarea, { target: { value: "Immediate blur save test" } });
@@ -34,9 +45,9 @@ describe("Card Detail Content Sections", () => {
     });
   });
 
-  it("handles description save failure and retries on button click", async () => {
-    const handleUpdate = vi.fn().mockRejectedValueOnce(new Error("Network error")).mockResolvedValueOnce(undefined);
-    render(<CardDetailDescription card={card101} onUpdate={handleUpdate} />);
+  it("keeps a failed description draft and does not retry it automatically", async () => {
+    const handleUpdate = vi.fn().mockRejectedValueOnce(new Error("Network error"));
+    render(<DescriptionWithEditModel card={card101} onUpdate={handleUpdate} />);
 
     const textarea = screen.getByPlaceholderText(/Add a detailed description/i);
     fireEvent.change(textarea, { target: { value: "Failing text" } });
@@ -46,11 +57,9 @@ describe("Card Detail Content Sections", () => {
     const errorText = await screen.findByText(/Unable to save changes/i);
     expect(errorText).toBeDefined();
 
-    // Click retry
-    const retryBtn = screen.getByRole("button", { name: /Retry/i });
-    fireEvent.click(retryBtn);
-
-    expect(handleUpdate).toHaveBeenCalledTimes(2);
+    expect((textarea as HTMLTextAreaElement).value).toBe("Failing text");
+    expect(screen.queryByRole("button", { name: /Retry/i })).toBeNull();
+    expect(handleUpdate).toHaveBeenCalledTimes(1);
   });
 
   it("renders Checklist progress and tasks", () => {
@@ -150,7 +159,9 @@ describe("Card Detail Content Sections", () => {
       />
     );
 
-    expect(screen.getByText("Unable to sync latest card timestamp. Click Retry to sync.")).toBeDefined();
+    expect(
+      screen.getByText("Unable to sync latest card timestamp. Click Retry to sync.")
+    ).toBeDefined();
     expect(screen.getByRole("button", { name: "Retry" })).toBeDefined();
     // Existing checklist item should still be rendered
     expect(screen.getByText("Draft quotes")).toBeDefined();

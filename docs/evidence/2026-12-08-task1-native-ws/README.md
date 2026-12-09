@@ -41,3 +41,7 @@ The first independent review found three Important auth/session races. Regressio
 | npm audit | 23 existing dependency advisories: 12 moderate, 8 high, 3 critical |
 
 Reviewer report: second read-only review found no Critical or Important findings; no new findings after the real 401 test correction. The reviewer supplied verification evidence but did not rerun the gates.
+
+## Part B — safe board refresh and title/description conflict handling
+
+Implementation and scoped verification are summarized in `b-summary.md`. After fixing ten independent review findings, the final targeted runs passed: board hook 81/81, edit-conflict hook 10/10, card header/drawer 27/27, and board-page tests 13/13. Typecheck, changed-file ESLint, Prettier and `git diff --check` passed. The final independent review found no remaining concrete issues and marked B2 ready for local commit. Full repository gates and build remain Part D; the backend event and joint integration check with the other owner are still required for Task 1 acceptance.
