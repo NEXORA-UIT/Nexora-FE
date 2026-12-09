@@ -6,14 +6,40 @@ import { filterCards, filterCardsByQuery, getUserFacingApiError } from "@/utils"
 import type { BoardCardFilters, BoardDetail, KanbanCard, KanbanList } from "@/types";
 import { useBoardCardMutations, useCardSubEntities } from "./board";
 import { useBoardRealtime } from "@/providers/RealtimeProvider";
+import { getAuthSessionGeneration } from "@/apis/client";
+import { useAuthStore } from "@/stores/auth.store";
+
+const subscribeToAuthSession = (onChange: () => void) => useAuthStore.subscribe(() => onChange());
+
+const getHttpStatus = (error: unknown): number | undefined =>
+  typeof error === "object" && error !== null && "status" in error
+    ? (error as { status?: number }).status
+    : undefined;
 
 export function useBoardDetail(boardId?: string) {
+  const sessionGeneration = React.useSyncExternalStore(
+    subscribeToAuthSession,
+    getAuthSessionGeneration,
+    getAuthSessionGeneration
+  );
   const [board, setBoard] = React.useState<BoardDetail | null>(null);
   const [isLoading, setIsLoading] = React.useState<boolean>(true);
   const [error, setError] = React.useState<string | null>(null);
+  const [refreshError, setRefreshError] = React.useState<string | null>(null);
   const [boardRefreshVersion, setBoardRefreshVersion] = React.useState(0);
-  const requestIdRef = React.useRef(0);
+  const loadRequestIdRef = React.useRef(0);
+  const refreshRequestIdRef = React.useRef(0);
+  const snapshotRequestSequenceRef = React.useRef(0);
+  const lastAppliedSnapshotRequestSequenceRef = React.useRef(0);
+  const snapshotBarrierGenerationRef = React.useRef(0);
   const loadedBoardIdRef = React.useRef<string | undefined>(undefined);
+  const loadedSessionGenerationRef = React.useRef(sessionGeneration);
+  const boardIdRef = React.useRef(boardId);
+  const boardMutationVersionRef = React.useRef(0);
+  const boardMutationCountRef = React.useRef(0);
+  const pendingRefreshAfterMutationRef = React.useRef(false);
+  const refreshBoardRef = React.useRef<() => Promise<void>>(async () => undefined);
+  boardIdRef.current = boardId;
 
   // Search & View tab state
   const [searchQuery, setSearchQuery] = React.useState<string>("");
@@ -37,87 +63,228 @@ export function useBoardDetail(boardId?: string) {
   boardRef.current = board;
   selectedCardIdRef.current = selectedCardId;
 
-  const loadBoard = React.useCallback(async () => {
-    const requestId = ++requestIdRef.current;
-    if (!boardId) {
+  const fetchBoardSnapshot = React.useCallback(async (targetBoardId: string) => {
+    const [boardData, allLists, members, boardLabels] = await Promise.all([
+      boardApi.getBoard(targetBoardId),
+      listApi.getBoardLists(targetBoardId, { includeArchived: true }),
+      boardApi.getBoardMembers(targetBoardId),
+      cardApi.getBoardLabels(targetBoardId),
+    ]);
+    const allCards = await cardApi.getBoardCards(targetBoardId, undefined, members);
+    const activeLists = allLists.filter((list) => list.status === "ACTIVE");
+    const archivedListsCount = allLists.filter((list) => list.status === "ARCHIVED").length;
+    const { lists: populatedLists } = associateCardsWithLists(activeLists, allCards);
+    const selectedId = selectedCardIdRef.current;
+    const previousSelectedCard =
+      selectedId && boardRef.current?.id === targetBoardId
+        ? boardRef.current.lists
+            .flatMap((list) => list.cards)
+            .find((card) => card.id === selectedId)
+        : undefined;
+    const refreshedLists = previousSelectedCard
+      ? populatedLists.map((list) => ({
+          ...list,
+          cards: list.cards.map((card) =>
+            card.id === previousSelectedCard.id
+              ? {
+                  ...card,
+                  checklist: previousSelectedCard.checklist,
+                  dependencies: previousSelectedCard.dependencies,
+                  attachments: previousSelectedCard.attachments,
+                  comments: previousSelectedCard.comments,
+                }
+              : card
+          ),
+        }))
+      : populatedLists;
+
+    return {
+      id: boardData.id,
+      workspaceId: boardData.workspaceId,
+      name: boardData.name || boardData.title,
+      description: boardData.description,
+      status: boardData.status === "active" ? "ACTIVE" : "ARCHIVED",
+      members,
+      labels: boardLabels,
+      lists: refreshedLists,
+      archivedListsCount,
+      createdAt: boardData.createdAt,
+      updatedAt: boardData.updatedAt,
+    } satisfies BoardDetail;
+  }, []);
+
+  const isCurrentBoardContext = React.useCallback(
+    (requestedBoardId: string, requestedSessionGeneration: number) =>
+      requestedBoardId === boardIdRef.current &&
+      requestedSessionGeneration === getAuthSessionGeneration(),
+    []
+  );
+
+  const finishBoardMutation = React.useCallback(() => {
+    boardMutationCountRef.current = Math.max(0, boardMutationCountRef.current - 1);
+    if (boardMutationCountRef.current === 0 && pendingRefreshAfterMutationRef.current) {
+      pendingRefreshAfterMutationRef.current = false;
+      void refreshBoardRef.current();
+    }
+  }, []);
+
+  const beginBoardMutation = React.useCallback(() => {
+    boardMutationVersionRef.current += 1;
+    boardMutationCountRef.current += 1;
+  }, []);
+
+  const setBoardFromMutation = React.useCallback<
+    React.Dispatch<React.SetStateAction<BoardDetail | null>>
+  >((nextBoard) => {
+    boardMutationVersionRef.current += 1;
+    setBoard(nextBoard);
+  }, []);
+
+  const refreshBoard = React.useCallback(async () => {
+    const targetBoardId = boardId;
+    const requestedSessionGeneration = sessionGeneration;
+    if (!targetBoardId) {
+      setRefreshError(null);
       setBoard(null);
+      setSelectedCardId(null);
       setError("Board ID is required");
       setIsLoading(false);
       return;
     }
 
-    if (loadedBoardIdRef.current !== boardId) {
+    if (boardMutationCountRef.current > 0) {
+      pendingRefreshAfterMutationRef.current = true;
+      setRefreshError(null);
+      return;
+    }
+
+    const requestId = ++refreshRequestIdRef.current;
+    const snapshotRequestSequence = ++snapshotRequestSequenceRef.current;
+    const snapshotBarrierGeneration = snapshotBarrierGenerationRef.current;
+    const mutationVersion = boardMutationVersionRef.current;
+    setRefreshError(null);
+    try {
+      const refreshedBoard = await fetchBoardSnapshot(targetBoardId);
+      if (
+        requestId !== refreshRequestIdRef.current ||
+        snapshotBarrierGeneration !== snapshotBarrierGenerationRef.current ||
+        !isCurrentBoardContext(targetBoardId, requestedSessionGeneration)
+      ) {
+        return;
+      }
+      if (mutationVersion !== boardMutationVersionRef.current) {
+        pendingRefreshAfterMutationRef.current = true;
+        if (boardMutationCountRef.current === 0) {
+          pendingRefreshAfterMutationRef.current = false;
+          void refreshBoardRef.current();
+        }
+        return;
+      }
+      if (snapshotRequestSequence < lastAppliedSnapshotRequestSequenceRef.current) return;
+      if (refreshedBoard.id !== targetBoardId) return;
+      lastAppliedSnapshotRequestSequenceRef.current = snapshotRequestSequence;
+      setBoard(refreshedBoard);
+      setBoardRefreshVersion((version) => version + 1);
+      setError(null);
+      setRefreshError(null);
+    } catch (err) {
+      if (
+        requestId !== refreshRequestIdRef.current ||
+        snapshotBarrierGeneration !== snapshotBarrierGenerationRef.current ||
+        !isCurrentBoardContext(targetBoardId, requestedSessionGeneration)
+      ) {
+        return;
+      }
+      const status = getHttpStatus(err);
+      const message = getUserFacingApiError(err, "Could not refresh this board.");
+      if (status === 401 || status === 403 || status === 404) {
+        snapshotBarrierGenerationRef.current += 1;
+        setBoard(null);
+        setSelectedCardId(null);
+        setError(message);
+        setRefreshError(null);
+      } else if (boardRef.current?.id === targetBoardId) {
+        setError(null);
+        setRefreshError(message);
+      } else {
+        setRefreshError(message);
+      }
+    }
+  }, [boardId, fetchBoardSnapshot, isCurrentBoardContext, sessionGeneration]);
+  refreshBoardRef.current = refreshBoard;
+
+  const loadBoard = React.useCallback(async () => {
+    const requestId = ++loadRequestIdRef.current;
+    const snapshotRequestSequence = ++snapshotRequestSequenceRef.current;
+    const snapshotBarrierGeneration = snapshotBarrierGenerationRef.current;
+    if (!boardId) {
+      setBoard(null);
+      setSelectedCardId(null);
+      setError("Board ID is required");
+      setRefreshError(null);
+      setIsLoading(false);
+      return;
+    }
+
+    if (
+      loadedBoardIdRef.current !== boardId ||
+      loadedSessionGenerationRef.current !== sessionGeneration
+    ) {
       loadedBoardIdRef.current = boardId;
+      loadedSessionGenerationRef.current = sessionGeneration;
       setBoard(null);
       setSelectedCardId(null);
     }
     setIsLoading(true);
     setError(null);
+    setRefreshError(null);
     try {
-      const [boardData, allLists, members, boardLabels] = await Promise.all([
-        boardApi.getBoard(boardId),
-        listApi.getBoardLists(boardId, { includeArchived: true }),
-        boardApi.getBoardMembers(boardId),
-        cardApi.getBoardLabels(boardId),
-      ]);
-      const allCards = await cardApi.getBoardCards(boardId, undefined, members);
-      if (requestId !== requestIdRef.current) return;
-
-      const activeLists = allLists.filter((l) => l.status === "ACTIVE");
-      const archivedListsCount = allLists.filter((l) => l.status === "ARCHIVED").length;
-
-      const { lists: populatedLists } = associateCardsWithLists(activeLists, allCards);
-      const selectedCardId = selectedCardIdRef.current;
-      const previousSelectedCard = selectedCardId
-        ? boardRef.current?.lists
-            .flatMap((list) => list.cards)
-            .find((card) => card.id === selectedCardId)
-        : undefined;
-      const refreshedLists = previousSelectedCard
-        ? populatedLists.map((list) => ({
-            ...list,
-            cards: list.cards.map((card) =>
-              card.id === previousSelectedCard.id
-                ? {
-                    ...card,
-                    checklist: previousSelectedCard.checklist,
-                    dependencies: previousSelectedCard.dependencies,
-                    attachments: previousSelectedCard.attachments,
-                    comments: previousSelectedCard.comments,
-                  }
-                : card
-            ),
-          }))
-        : populatedLists;
-
-      setBoard({
-        id: boardData.id,
-        workspaceId: boardData.workspaceId,
-        name: boardData.name || boardData.title,
-        description: boardData.description,
-        status: boardData.status === "active" ? "ACTIVE" : "ARCHIVED",
-        members,
-        labels: boardLabels,
-        lists: refreshedLists,
-        archivedListsCount,
-        createdAt: boardData.createdAt,
-        updatedAt: boardData.updatedAt,
-      });
+      const loadedBoard = await fetchBoardSnapshot(boardId);
+      if (
+        requestId !== loadRequestIdRef.current ||
+        snapshotBarrierGeneration !== snapshotBarrierGenerationRef.current ||
+        !isCurrentBoardContext(boardId, sessionGeneration)
+      ) {
+        return;
+      }
+      if (snapshotRequestSequence < lastAppliedSnapshotRequestSequenceRef.current) return;
+      if (loadedBoard.id !== boardId) return;
+      lastAppliedSnapshotRequestSequenceRef.current = snapshotRequestSequence;
+      setBoard(loadedBoard);
       setBoardRefreshVersion((version) => version + 1);
+      setError(null);
+      setRefreshError(null);
     } catch (err) {
-      if (requestId !== requestIdRef.current) return;
+      if (
+        requestId !== loadRequestIdRef.current ||
+        snapshotBarrierGeneration !== snapshotBarrierGenerationRef.current ||
+        !isCurrentBoardContext(boardId, sessionGeneration) ||
+        snapshotRequestSequence < lastAppliedSnapshotRequestSequenceRef.current
+      ) {
+        return;
+      }
+      const status = getHttpStatus(err);
+      if (status === 401 || status === 403 || status === 404) {
+        snapshotBarrierGenerationRef.current += 1;
+      }
       setBoard(null);
+      setSelectedCardId(null);
       setError(getUserFacingApiError(err, "Failed to load board"));
     } finally {
-      if (requestId === requestIdRef.current) setIsLoading(false);
+      if (
+        requestId === loadRequestIdRef.current &&
+        isCurrentBoardContext(boardId, sessionGeneration)
+      ) {
+        setIsLoading(false);
+      }
     }
-  }, [boardId]);
+  }, [boardId, fetchBoardSnapshot, isCurrentBoardContext, sessionGeneration]);
 
   React.useEffect(() => {
     void loadBoard();
   }, [loadBoard]);
 
-  const realtime = useBoardRealtime(boardId, loadBoard);
+  const realtime = useBoardRealtime(boardId, refreshBoard);
 
   React.useEffect(() => {
     if (!board || !boardId) return;
@@ -215,8 +382,10 @@ export function useBoardDetail(boardId?: string) {
   const mutations = useBoardCardMutations({
     boardId,
     board,
-    setBoard,
-    reloadBoard: loadBoard,
+    setBoard: setBoardFromMutation,
+    reloadBoard: refreshBoard,
+    onMutationStart: beginBoardMutation,
+    onMutationEnd: finishBoardMutation,
     selectedCardId,
     setSelectedCardId,
   });
@@ -225,25 +394,32 @@ export function useBoardDetail(boardId?: string) {
   const subEntities = useCardSubEntities({
     selectedCardId,
     board,
-    setBoard,
+    setBoard: setBoardFromMutation,
     refreshVersion: boardRefreshVersion,
   });
 
   const handleUpdateBoard = React.useCallback(
     async (payload: { name: string; description?: string | null }) => {
       if (!boardId) return;
-      const updated = await boardApi.updateBoard(boardId, payload);
-      setBoard((prev) =>
-        prev
-          ? {
-              ...prev,
-              name: updated.name,
-              description: updated.description ?? null,
-            }
-          : null
-      );
+      const requestSessionGeneration = getAuthSessionGeneration();
+      beginBoardMutation();
+      try {
+        const updated = await boardApi.updateBoard(boardId, payload);
+        if (requestSessionGeneration !== getAuthSessionGeneration()) return;
+        setBoardFromMutation((prev) =>
+          prev
+            ? {
+                ...prev,
+                name: updated.name,
+                description: updated.description ?? null,
+              }
+            : null
+        );
+      } finally {
+        finishBoardMutation();
+      }
     },
-    [boardId]
+    [beginBoardMutation, boardId, finishBoardMutation, setBoardFromMutation]
   );
 
   return {
@@ -253,9 +429,10 @@ export function useBoardDetail(boardId?: string) {
     allBoardCards,
     isLoading,
     error,
-    reload: loadBoard,
+    reload: board ? refreshBoard : loadBoard,
     realtimeConnected: realtime.isJoined,
     realtime,
+    refreshError,
 
     // Controls
     searchQuery,

@@ -6,6 +6,7 @@ import { ApiError } from "@/apis/client";
 import { boardApi } from "@/apis/board.api";
 import { listApi } from "@/apis/list.api";
 import { cardApi } from "@/apis/card.api";
+import { useAuthStore } from "@/stores/auth.store";
 import type {
   Board,
   KanbanList,
@@ -120,7 +121,11 @@ describe("useBoardDetail Live Read Integration & State Orchestration", () => {
 
   beforeEach(() => {
     vi.restoreAllMocks();
-    vi.mocked(useBoardRealtime).mockReturnValue({ isConnected: false, isJoined: false });
+    vi.mocked(useBoardRealtime).mockReturnValue({
+      isConnected: false,
+      isJoined: false,
+      status: "idle",
+    });
     vi.spyOn(boardApi, "getBoard").mockResolvedValue(mockBoard);
     vi.spyOn(listApi, "getBoardLists").mockResolvedValue(mockLists);
     vi.spyOn(cardApi, "getBoardCards").mockResolvedValue(mockCards);
@@ -138,12 +143,272 @@ describe("useBoardDetail Live Read Integration & State Orchestration", () => {
   });
 
   it("does not report a board as live until its JOIN is acknowledged", async () => {
-    vi.mocked(useBoardRealtime).mockReturnValue({ isConnected: true, isJoined: false });
+    vi.mocked(useBoardRealtime).mockReturnValue({
+      isConnected: true,
+      isJoined: false,
+      status: "connected",
+    });
     const { result } = renderHook(() => useBoardDetail("b-uuid-1"));
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
     expect(result.current.realtimeConnected).toBe(false);
+  });
+
+  it.each([
+    ["network failure", new Error("Network Error")],
+    ["server failure", new ApiError("Temporary server error", "INTERNAL_SERVER_ERROR", 503)],
+  ])("keeps the current board and selected card after a transient %s", async (_label, failure) => {
+    const { result } = renderHook(() => useBoardDetail("b-uuid-1"));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    act(() => result.current.handleSelectCard("card-uuid-101"));
+    vi.mocked(boardApi.getBoard).mockRejectedValueOnce(failure);
+
+    await act(async () => result.current.reload());
+
+    expect(result.current.board?.id).toBe("b-uuid-1");
+    expect(result.current.selectedCardId).toBe("card-uuid-101");
+    expect(result.current.isLoading).toBe(false);
+    expect(result.current.error).toBeNull();
+    expect(result.current.refreshError).toBeTruthy();
+  });
+
+  it.each([
+    [403, "FORBIDDEN"],
+    [404, "BOARD_NOT_FOUND"],
+  ])(
+    "clears the board after a background refresh confirms access is gone (%i)",
+    async (status, code) => {
+      const { result } = renderHook(() => useBoardDetail("b-uuid-1"));
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+      act(() => result.current.handleSelectCard("card-uuid-101"));
+      vi.mocked(boardApi.getBoard).mockRejectedValueOnce(
+        new ApiError("Board is no longer available", code, status)
+      );
+
+      await act(async () => result.current.reload());
+
+      expect(result.current.board).toBeNull();
+      expect(result.current.selectedCardId).toBeNull();
+      expect(result.current.error).toBeTruthy();
+      expect(result.current.refreshError).toBeNull();
+    }
+  );
+
+  it("does not let a background refresh snapshot overwrite a successful card mutation", async () => {
+    let resolveStaleBoard!: (board: Board) => void;
+    const { result } = renderHook(() => useBoardDetail("b-uuid-1"));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    act(() => result.current.handleSelectCard("card-uuid-101"));
+    vi.mocked(boardApi.getBoard).mockImplementationOnce(
+      () => new Promise<Board>((resolve) => (resolveStaleBoard = resolve))
+    );
+    let refresh!: Promise<void>;
+    act(() => {
+      refresh = result.current.reload();
+    });
+    const savedCard = {
+      ...mockCards[0],
+      title: "Saved title",
+      updatedAt: "2026-10-09T02:00:00.000Z",
+    };
+    vi.mocked(cardApi.getBoardCards)
+      .mockResolvedValueOnce(mockCards)
+      .mockResolvedValueOnce([savedCard, mockCards[1]]);
+    vi.spyOn(cardApi, "updateCard").mockResolvedValueOnce(savedCard);
+
+    await act(async () =>
+      result.current.handleUpdateCard("card-uuid-101", {
+        title: savedCard.title,
+        updatedAt: mockCards[0].updatedAt,
+      })
+    );
+    await act(async () => {
+      resolveStaleBoard(mockBoard);
+      await refresh;
+    });
+
+    expect(result.current.selectedCard?.title).toBe("Saved title");
+    expect(result.current.selectedCard?.updatedAt).toBe(savedCard.updatedAt);
+  });
+
+  it("waits for an in-flight mutation before starting a requested background refresh", async () => {
+    let resolveUpdate!: (card: KanbanCard) => void;
+    const { result } = renderHook(() => useBoardDetail("b-uuid-1"));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    act(() => result.current.handleSelectCard("card-uuid-101"));
+    const boardReadCount = vi.mocked(boardApi.getBoard).mock.calls.length;
+    const savedCard = {
+      ...mockCards[0],
+      title: "Saved while refresh was queued",
+      updatedAt: "2026-10-09T02:30:00.000Z",
+    };
+    vi.spyOn(cardApi, "updateCard").mockImplementationOnce(
+      () => new Promise<KanbanCard>((resolve) => (resolveUpdate = resolve))
+    );
+    vi.mocked(cardApi.getBoardCards).mockResolvedValueOnce([savedCard, mockCards[1]]);
+
+    let mutation!: Promise<KanbanCard>;
+    act(() => {
+      mutation = result.current.handleUpdateCard("card-uuid-101", {
+        title: savedCard.title,
+        updatedAt: mockCards[0].updatedAt,
+      });
+    });
+    await act(async () => result.current.reload());
+
+    expect(boardApi.getBoard).toHaveBeenCalledTimes(boardReadCount);
+
+    await act(async () => {
+      resolveUpdate(savedCard);
+      await mutation;
+    });
+    await waitFor(() => expect(boardApi.getBoard).toHaveBeenCalledTimes(boardReadCount + 1));
+    expect(result.current.selectedCard?.title).toBe(savedCard.title);
+  });
+
+  it("does not let a transient realtime refresh cancel an in-flight initial board load", async () => {
+    let resolveInitialBoard!: (board: Board) => void;
+    let realtimeRefresh!: () => Promise<void>;
+    vi.mocked(boardApi.getBoard)
+      .mockImplementationOnce(
+        () => new Promise<Board>((resolve) => (resolveInitialBoard = resolve))
+      )
+      .mockRejectedValueOnce(new Error("Network Error"));
+    vi.mocked(useBoardRealtime).mockImplementationOnce((_boardId, refreshBoard) => {
+      realtimeRefresh = refreshBoard;
+      return { isConnected: true, isJoined: true, status: "connected" };
+    });
+
+    const { result } = renderHook(() => useBoardDetail("b-uuid-1"));
+    await act(async () => realtimeRefresh());
+
+    await act(async () => {
+      resolveInitialBoard(mockBoard);
+    });
+
+    await waitFor(() => expect(result.current.board?.id).toBe("b-uuid-1"));
+    expect(result.current.error).toBeNull();
+    expect(result.current.refreshError).toBeNull();
+  });
+
+  it("does not restore an old initial snapshot after a refresh confirms access was denied", async () => {
+    let resolveInitialBoard!: (board: Board) => void;
+    let realtimeRefresh!: () => Promise<void>;
+    vi.mocked(boardApi.getBoard)
+      .mockImplementationOnce(
+        () => new Promise<Board>((resolve) => (resolveInitialBoard = resolve))
+      )
+      .mockRejectedValueOnce(new ApiError("Board is no longer available", "FORBIDDEN", 403));
+    vi.mocked(useBoardRealtime).mockImplementationOnce((_boardId, refreshBoard) => {
+      realtimeRefresh = refreshBoard;
+      return { isConnected: true, isJoined: true, status: "connected" };
+    });
+
+    const { result } = renderHook(() => useBoardDetail("b-uuid-1"));
+    await act(async () => realtimeRefresh());
+    await act(async () => {
+      resolveInitialBoard(mockBoard);
+    });
+
+    expect(result.current.board).toBeNull();
+    expect(result.current.error).toBeTruthy();
+    expect(result.current.refreshError).toBeNull();
+
+    await act(async () => result.current.reload());
+    expect(result.current.board?.id).toBe("b-uuid-1");
+    expect(result.current.error).toBeNull();
+  });
+
+  it("does not apply an older refresh after the initial load confirms access was denied", async () => {
+    let rejectInitialBoard!: (error: Error) => void;
+    let resolveRefreshBoard!: (board: Board) => void;
+    let realtimeRefresh!: () => Promise<void>;
+    vi.mocked(boardApi.getBoard)
+      .mockImplementationOnce(
+        () => new Promise<Board>((_resolve, reject) => (rejectInitialBoard = reject))
+      )
+      .mockImplementationOnce(
+        () => new Promise<Board>((resolve) => (resolveRefreshBoard = resolve))
+      );
+    vi.mocked(useBoardRealtime).mockImplementationOnce((_boardId, refreshBoard) => {
+      realtimeRefresh = refreshBoard;
+      return { isConnected: true, isJoined: true, status: "connected" };
+    });
+
+    const { result } = renderHook(() => useBoardDetail("b-uuid-1"));
+    let refresh!: Promise<void>;
+    act(() => {
+      refresh = realtimeRefresh();
+    });
+    await act(async () => {
+      rejectInitialBoard(new ApiError("Board is no longer available", "FORBIDDEN", 403));
+    });
+    await waitFor(() => expect(result.current.error).toBeTruthy());
+
+    await act(async () => {
+      resolveRefreshBoard(mockBoard);
+      await refresh;
+    });
+
+    expect(result.current.board).toBeNull();
+    expect(result.current.error).toBeTruthy();
+  });
+
+  it("does not apply a card update response from the previous signed-in session", async () => {
+    const sessionUser = {
+      id: "user-session-1",
+      email: "session@nexora.app",
+      fullName: "Session User",
+      avatarUrl: null,
+      status: "ACTIVE" as const,
+      createdAt: "2026-10-09T00:00:00.000Z",
+      updatedAt: "2026-10-09T00:00:00.000Z",
+    };
+    useAuthStore.getState().setAuth({
+      accessToken: "session-one-access",
+      refreshToken: "session-one-refresh",
+      expiresIn: 900,
+      user: sessionUser,
+    });
+
+    let resolveOldUpdate!: (card: KanbanCard) => void;
+    const { result } = renderHook(() => useBoardDetail("b-uuid-1"));
+    await waitFor(() => expect(result.current.board?.id).toBe("b-uuid-1"));
+    vi.spyOn(cardApi, "updateCard").mockImplementationOnce(
+      () => new Promise<KanbanCard>((resolve) => (resolveOldUpdate = resolve))
+    );
+    let oldMutation!: Promise<KanbanCard>;
+    act(() => {
+      oldMutation = result.current.handleUpdateCard("card-uuid-101", {
+        title: "Old session title",
+        updatedAt: mockCards[0].updatedAt,
+      });
+    });
+
+    const nextSessionCard = { ...mockCards[0], title: "New session title" };
+    vi.mocked(boardApi.getBoard).mockResolvedValueOnce({
+      ...mockBoard,
+      name: "New session board",
+      title: "New session board",
+    });
+    vi.mocked(cardApi.getBoardCards).mockResolvedValueOnce([nextSessionCard, mockCards[1]]);
+    act(() => {
+      useAuthStore.getState().setAuth({
+        accessToken: "session-two-access",
+        refreshToken: "session-two-refresh",
+        expiresIn: 900,
+        user: { ...sessionUser, id: "user-session-2", email: "other@nexora.app" },
+      });
+    });
+    await waitFor(() => expect(result.current.board?.name).toBe("New session board"));
+
+    await act(async () => {
+      resolveOldUpdate({ ...mockCards[0], title: "Old session title" });
+      await oldMutation;
+    });
+
+    expect(result.current.board?.lists[0].cards[0].title).toBe("New session title");
   });
 
   it("assembles live BoardDetail from parallel API reads with active lists partition", async () => {
@@ -194,6 +459,58 @@ describe("useBoardDetail Live Read Integration & State Orchestration", () => {
 
     await act(async () => resolveOldRequest(mockBoard));
     expect(result.current.board?.id).toBe("b-uuid-2");
+  });
+
+  it("does not apply a refresh response after the signed-in session changes", async () => {
+    const sessionUser = {
+      id: "user-session-1",
+      email: "session@nexora.app",
+      fullName: "Session User",
+      avatarUrl: null,
+      status: "ACTIVE" as const,
+      createdAt: "2026-10-09T00:00:00.000Z",
+      updatedAt: "2026-10-09T00:00:00.000Z",
+    };
+    useAuthStore.getState().setAuth({
+      accessToken: "session-one-access",
+      refreshToken: "session-one-refresh",
+      expiresIn: 900,
+      user: sessionUser,
+    });
+
+    let resolveOldSession!: (board: Board) => void;
+    const { result } = renderHook(() => useBoardDetail("b-uuid-1"));
+    await waitFor(() => expect(result.current.board?.id).toBe("b-uuid-1"));
+    vi.mocked(boardApi.getBoard).mockImplementationOnce(
+      () => new Promise<Board>((resolve) => (resolveOldSession = resolve))
+    );
+    const nextSessionBoard = {
+      ...mockBoard,
+      name: "New session board",
+      title: "New session board",
+    };
+    vi.mocked(boardApi.getBoard).mockResolvedValueOnce(nextSessionBoard);
+    let refresh!: Promise<void>;
+    act(() => {
+      refresh = result.current.reload();
+    });
+
+    act(() => {
+      useAuthStore.getState().setAuth({
+        accessToken: "session-two-access",
+        refreshToken: "session-two-refresh",
+        expiresIn: 900,
+        user: { ...sessionUser, id: "user-session-2", email: "other@nexora.app" },
+      });
+    });
+    await waitFor(() => expect(result.current.board?.name).toBe("New session board"));
+
+    await act(async () => {
+      resolveOldSession(mockBoard);
+      await refresh;
+    });
+
+    expect(result.current.board?.name).toBe("New session board");
   });
 
   it("sends supported search, status, assignee, label, and overdue filters to the Board cards API", async () => {

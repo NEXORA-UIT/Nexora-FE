@@ -43,6 +43,10 @@ let sessionGeneration = 0;
 let expectedRotation: { previous: string; next: string } | null = null;
 let refreshFlight: { session: number; promise: Promise<void> } | null = null;
 
+export function getAuthSessionGeneration(): number {
+  return sessionGeneration;
+}
+
 // A successful refresh rotates credentials inside the same login session.
 // Login/logout outside this refresh path starts a new request generation.
 useAuthStore.subscribe((state, previous) => {

@@ -170,7 +170,7 @@ export function useBoardRealtime(boardId: string | undefined, reloadBoard: () =>
     };
   }, [client, boardId]);
 
-  return { isConnected: status === "connected", isJoined };
+  return { isConnected: status === "connected", isJoined, status };
 }
 
 export function useWorkspaceRealtime(

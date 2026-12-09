@@ -5,7 +5,12 @@ import { BoardDetailPage } from "../BoardDetailPage";
 import { useAuthStore } from "@/stores/auth.store";
 import { workspaceApi } from "@/apis/workspace.api";
 import * as hooksModule from "@/hooks";
-import type { BoardDetail, KanbanCard, ListWorkspaceMembersResponse, WorkspaceMemberDto } from "@/types";
+import type {
+  BoardDetail,
+  KanbanCard,
+  ListWorkspaceMembersResponse,
+  WorkspaceMemberDto,
+} from "@/types";
 
 // Mock kanban sub-views to keep test focused on BoardDetailPage permissions & drawer
 vi.mock("@/components/kanban/BoardDetailHeader", () => ({
@@ -57,7 +62,10 @@ describe("BoardDetailPage Workspace Owner Permission & Dependency Access Suite",
     updatedAt: "2026-10-10T00:00:00.000Z",
   };
 
-  const createMockBoard = (workspaceId = "ws-alpha", userRoleOnBoard: "PM" | "MEMBER" = "MEMBER"): BoardDetail => ({
+  const createMockBoard = (
+    workspaceId = "ws-alpha",
+    userRoleOnBoard: "PM" | "MEMBER" = "MEMBER"
+  ): BoardDetail => ({
     id: "board-101",
     workspaceId,
     name: "Core Platform",
@@ -88,7 +96,10 @@ describe("BoardDetailPage Workspace Owner Permission & Dependency Access Suite",
     updatedAt: "2026-10-10T00:00:00.000Z",
   });
 
-  const createMockMemberDto = (workspaceId: string, role: "OWNER" | "MEMBER"): WorkspaceMemberDto => ({
+  const createMockMemberDto = (
+    workspaceId: string,
+    role: "OWNER" | "MEMBER"
+  ): WorkspaceMemberDto => ({
     id: `wm-${workspaceId}-${role}`,
     workspaceId,
     userId: "user-target-1",
@@ -104,16 +115,15 @@ describe("BoardDetailPage Workspace Owner Permission & Dependency Access Suite",
     },
   });
 
-  const setupMockHook = (
-    board: BoardDetail,
-    selectedCard: KanbanCard = mockCardWithAttachment
-  ) => {
+  const setupMockHook = (board: BoardDetail, selectedCard: KanbanCard = mockCardWithAttachment) => {
     vi.spyOn(hooksModule, "useBoardDetail").mockReturnValue({
       board,
       filteredLists: board.lists,
       isLoading: false,
       realtimeConnected: false,
+      realtime: { isConnected: false, isJoined: false, status: "idle" },
       error: null,
+      refreshError: null,
       reload: vi.fn(),
       searchQuery: "",
       setSearchQuery: vi.fn(),
@@ -178,18 +188,6 @@ describe("BoardDetailPage Workspace Owner Permission & Dependency Access Suite",
       handleDeleteDependency: vi.fn(),
       handleCreateBoardLabel: vi.fn(),
       handleUpdateBoard: vi.fn(),
-      realtime: {
-        wsStatus: "CONNECTED",
-        isLive: true,
-        beginSnapshot: vi.fn().mockReturnValue(1),
-        commitSnapshot: vi.fn().mockReturnValue(true),
-        cancelSnapshot: vi.fn(),
-        isCurrentGeneration: vi.fn().mockReturnValue(true),
-        isCardDeleted: vi.fn().mockReturnValue(false),
-        getBufferedEventsCount: vi.fn().mockReturnValue(0),
-        getTombstoneCount: vi.fn().mockReturnValue(0),
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      } as any,
     });
   };
 
