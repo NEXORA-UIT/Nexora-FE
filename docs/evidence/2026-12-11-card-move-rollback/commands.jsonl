@@ -1,0 +1,14 @@
+{"command":"npm run lint","exitCode":1,"recordedAt":"2026-12-11T02:48:31.4541111Z","log":"lint.log"}
+{"command":"npm audit","exitCode":1,"recordedAt":"2026-12-11T02:48:32.0710587Z","log":"audit.log"}
+{"command":"npm run typecheck","exitCode":2,"recordedAt":"2026-12-11T02:48:45.4078438Z","log":"typecheck.log"}
+{"command":"npm test -- --run --pool=forks","exitCode":0,"recordedAt":"2026-12-11T02:49:59.8249625Z","log":"tests.log"}
+{"command":"npm run typecheck","exitCode":0,"recordedAt":"2026-12-11T02:50:04.8461594Z","log":"typecheck-final.log"}
+{"command":"npm run build","exitCode":0,"recordedAt":"2026-12-11T02:50:32.7808969Z","log":"build.log"}
+{"command":"npm test -- --run --pool=forks src/hooks/__tests__/useKanbanDnd.test.tsx","exitCode":1,"phase":"before implementation","log":"red.log"}
+{"command":"npm test -- --run --pool=forks src/components/kanban/__tests__/KanbanCard.moveFailure.test.tsx","exitCode":1,"phase":"before UI implementation","log":"ui-red.log"}
+{"command":"npm test -- --run --pool=forks src/hooks/__tests__/useKanbanDnd.test.tsx","exitCode":1,"phase":"review regressions before fix","log":"review-red.log"}
+{"command":"npm test -- --run --pool=forks src/hooks/__tests__/useKanbanDnd.test.tsx src/components/kanban/__tests__/KanbanCard.moveFailure.test.tsx","exitCode":0,"tests":8,"log":"review-green.log"}
+{"command":"Playwright via control.cjs rollback-verify.js","exitCode":0,"result":"happySaved, offlineRestored, noReplay, manualRetryStatus 200, no JS errors","log":"playwright-results.json"}
+{"command":"Prettier write changed source/docs","exitCode":0,"log":"format.log"}
+{"command":"ESLint changed source/tests","exitCode":0,"log":"scoped-lint.log"}
+{"command":"Prettier check changed source/docs","exitCode":0,"log":"prettier.log"}

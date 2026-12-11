@@ -8,6 +8,7 @@ import type {
   KanbanCard,
   ListCategory,
   MoveCardInput,
+  CardMoveResult,
   UpdateCardInput,
   CardActivity,
   PaginatedActivitiesResult,
@@ -110,8 +111,8 @@ export function useBoardCardMutations({
 
   // Action: Commit card move after drag end
   const handleCommitMoveCard = React.useCallback(
-    async (cardId: string, payload: MoveCardInput) => {
-      if (!board) return;
+    async (cardId: string, payload: MoveCardInput): Promise<CardMoveResult> => {
+      if (!board) return { status: "cancelled" };
 
       const currentCard = board.lists.flatMap((l) => l.cards).find((c) => c.id === cardId);
 
@@ -124,7 +125,7 @@ export function useBoardCardMutations({
           toast.error(check.reason);
           // Force state update to reset optimistic DnD preview lists
           setBoard((prev) => (prev ? { ...prev, lists: [...prev.lists] } : prev));
-          return;
+          return { status: "failed" };
         }
       }
 
@@ -132,7 +133,7 @@ export function useBoardCardMutations({
       beginMutation();
       try {
         const serverMovedCard = await cardApi.moveCard(cardId, payload);
-        if (requestSessionGeneration !== getAuthSessionGeneration()) return;
+        if (requestSessionGeneration !== getAuthSessionGeneration()) return { status: "cancelled" };
         // Synchronize persistent board state using the server response
         setBoard((prev) => {
           if (!prev || (boardId && prev.id !== boardId)) return prev;
@@ -179,10 +180,12 @@ export function useBoardCardMutations({
             lists: updatedLists,
           };
         });
+        return { status: "saved", card: serverMovedCard };
       } catch (err) {
-        if (requestSessionGeneration !== getAuthSessionGeneration()) return;
+        if (requestSessionGeneration !== getAuthSessionGeneration()) return { status: "cancelled" };
         toast.error(getUserFacingApiError(err, "Failed to move card."));
-        void reloadBoard(); // Revert on failure
+        void reloadBoard().catch(() => undefined); // Local rollback does not depend on this GET.
+        return { status: "failed" };
       } finally {
         finishMutation();
       }
@@ -213,12 +216,12 @@ export function useBoardCardMutations({
       const maxPos = targetList.cards.reduce((max, c) => Math.max(max, c.position), 0);
       const position = maxPos + 1024;
 
-      await handleCommitMoveCard(card.id, {
+      const result = await handleCommitMoveCard(card.id, {
         targetListId: targetList.id,
         position,
         updatedAt: card.updatedAt,
       });
-      return true;
+      return result.status === "saved";
     },
     [board, handleCommitMoveCard]
   );

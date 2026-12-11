@@ -56,6 +56,7 @@ export const BoardDetailPage: React.FC = () => {
     realtimeConnected,
     realtime,
     refreshError,
+    boardRefreshVersion,
     searchQuery,
     setSearchQuery,
     cardFilters,
@@ -417,7 +418,11 @@ export const BoardDetailPage: React.FC = () => {
             ) : (
               <div className="min-h-0 flex-1">
                 <KanbanBoard
+                  key={board.id}
                   lists={filteredLists}
+                  confirmedLists={board.lists}
+                  refreshVersion={boardRefreshVersion}
+                  onCheckMove={reload}
                   backgroundPreset={backgroundPreset}
                   onCommitMoveCard={handleCommitMoveCard}
                   onAddCard={handleAddCard}

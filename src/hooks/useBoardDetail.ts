@@ -433,6 +433,7 @@ export function useBoardDetail(boardId?: string) {
     realtimeConnected: realtime.isJoined,
     realtime,
     refreshError,
+    boardRefreshVersion,
 
     // Controls
     searchQuery,

@@ -9,12 +9,22 @@ export interface KanbanCardProps {
   card: KanbanCardType;
   onClick?: (card: KanbanCardType) => void;
   isDragging?: boolean;
+  isMovePending?: boolean;
+  moveError?: string;
+  isCheckingMove?: boolean;
+  onDismissMoveError?: () => void;
+  onCheckMove?: () => void;
 }
 
 export const KanbanCard: React.FC<KanbanCardProps> = ({
   card,
   onClick,
   isDragging,
+  isMovePending,
+  moveError,
+  isCheckingMove,
+  onDismissMoveError,
+  onCheckMove,
 }) => {
   const primaryTag = card.labels[0]?.name;
   const primaryAssignee = card.assignees[0];
@@ -29,8 +39,7 @@ export const KanbanCard: React.FC<KanbanCardProps> = ({
   }, [card.dueDate]);
 
   const hasChecklist = card.tasksCount > 0;
-  const isChecklistComplete =
-    hasChecklist && card.completedTasksCount === card.tasksCount;
+  const isChecklistComplete = hasChecklist && card.completedTasksCount === card.tasksCount;
 
   return (
     <div
@@ -38,48 +47,78 @@ export const KanbanCard: React.FC<KanbanCardProps> = ({
       tabIndex={0}
       onClick={() => onClick?.(card)}
       onKeyDown={(e) => {
+        if (e.target !== e.currentTarget) return;
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
           onClick?.(card);
         }
       }}
-      className={`group relative flex flex-col justify-between rounded-xl border bg-white p-3.5 shadow-2xs transition-all cursor-pointer select-none focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-500 ${
+      className={`shadow-2xs focus-visible:outline-hidden group relative flex cursor-pointer select-none flex-col justify-between rounded-xl border bg-white p-3.5 transition-all focus-visible:ring-2 focus-visible:ring-primary-500 ${
         isDragging
-          ? "opacity-40 border-primary-400 shadow-md"
-          : "border-neutral-200/80 hover:border-neutral-300 hover:shadow-xs"
+          ? "border-primary-400 opacity-40 shadow-md"
+          : "hover:shadow-xs border-neutral-200/80 hover:border-neutral-300"
       }`}
     >
+      {isMovePending && (
+        <p role="status" className="text-primary-600 mb-2 text-xs">
+          Saving move…
+        </p>
+      )}
+      {moveError && (
+        <div
+          className="mb-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-900"
+          onPointerDown={(e) => e.stopPropagation()}
+          onKeyDown={(e) => e.stopPropagation()}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <p role="status">{moveError}</p>
+          <div className="mt-1 flex gap-3">
+            <button
+              type="button"
+              disabled={isCheckingMove}
+              onClick={onCheckMove}
+              className="underline disabled:opacity-50"
+            >
+              {isCheckingMove ? "Checking…" : "Check again"}
+            </button>
+            <button
+              type="button"
+              aria-label="Dismiss move error"
+              onClick={onDismissMoveError}
+              className="underline"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
       <div className="space-y-2">
         {/* Top Tag & Priority Row */}
         <div className="flex items-center justify-between gap-2">
           {primaryTag ? (
             <CardTagBadge label={primaryTag} />
           ) : (
-            <span className="text-[11px] font-mono text-neutral-400">
-              {card.code}
-            </span>
+            <span className="font-mono text-[11px] text-neutral-400">{card.code}</span>
           )}
           <CardPriorityBadge priority={card.priority} />
         </div>
 
         {/* Warning Banner if blocked by prerequisite */}
         {card.isBlocked && (
-          <div className="flex items-center gap-1.5 rounded-lg border border-error-100 bg-error-50 px-2 py-1 text-[11px] font-medium text-error-700">
+          <div className="border-error-100 text-error-700 flex items-center gap-1.5 rounded-lg border bg-error-50 px-2 py-1 text-[11px] font-medium">
             <Lock className="h-3 w-3 shrink-0 text-error-600" />
-            <span className="truncate">
-              {card.blockReason || "Blocked by Prerequisite"}
-            </span>
+            <span className="truncate">{card.blockReason || "Blocked by Prerequisite"}</span>
           </div>
         )}
 
         {/* Issue Code & Title */}
         <div>
           {primaryTag && (
-            <span className="block text-[11px] font-mono font-medium text-neutral-400 uppercase tracking-wider mb-0.5">
+            <span className="mb-0.5 block font-mono text-[11px] font-medium uppercase tracking-wider text-neutral-400">
               {card.code}
             </span>
           )}
-          <h4 className="text-sm font-semibold text-neutral-900 group-hover:text-primary-600 transition-colors leading-snug line-clamp-2">
+          <h4 className="group-hover:text-primary-600 line-clamp-2 text-sm font-semibold leading-snug text-neutral-900 transition-colors">
             {card.title}
           </h4>
         </div>
@@ -118,13 +157,19 @@ export const KanbanCard: React.FC<KanbanCardProps> = ({
           )}
 
           {(card.commentsCount ?? 0) > 0 && (
-            <div title={`${card.commentsCount} comments`} className="flex items-center gap-1 text-[11px] font-medium text-neutral-500">
+            <div
+              title={`${card.commentsCount} comments`}
+              className="flex items-center gap-1 text-[11px] font-medium text-neutral-500"
+            >
               <MessageCircle className="h-3.5 w-3.5 text-neutral-400" />
               <span>{card.commentsCount}</span>
             </div>
           )}
           {(card.attachmentsCount ?? 0) > 0 && (
-            <div title={`${card.attachmentsCount} attachments`} className="flex items-center gap-1 text-[11px] font-medium text-neutral-500">
+            <div
+              title={`${card.attachmentsCount} attachments`}
+              className="flex items-center gap-1 text-[11px] font-medium text-neutral-500"
+            >
               <Paperclip className="h-3.5 w-3.5 text-neutral-400" />
               <span>{card.attachmentsCount}</span>
             </div>
@@ -136,7 +181,7 @@ export const KanbanCard: React.FC<KanbanCardProps> = ({
           <div
             title={primaryAssignee.name}
             aria-label={primaryAssignee.name}
-            className="flex h-5.5 w-5.5 items-center justify-center rounded-full bg-primary-600 text-[10px] font-bold text-white shadow-2xs shrink-0 cursor-default"
+            className="h-5.5 w-5.5 shadow-2xs flex shrink-0 cursor-default items-center justify-center rounded-full bg-primary-600 text-[10px] font-bold text-white"
           >
             {primaryAssignee.initials}
           </div>
