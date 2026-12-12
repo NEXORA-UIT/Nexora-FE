@@ -99,6 +99,7 @@ export interface UpdateCardInput {
 
 export interface MoveCardInput {
   targetListId: string;
+  /** Zero-based insertion index in the destination list, excluding this card. */
   position: number;
   updatedAt: string;
 }

@@ -157,7 +157,7 @@ export function useBoardCardMutations({
             commentsCount: foundCard.commentsCount,
             attachmentsCount: foundCard.attachmentsCount,
             listId: serverMovedCard.listId || payload.targetListId,
-            position: serverMovedCard.position ?? payload.position,
+            position: serverMovedCard.position,
             statusGroup:
               targetList?.category ?? serverMovedCard.statusGroup ?? foundCard.statusGroup,
             updatedAt: serverMovedCard.updatedAt,
@@ -166,8 +166,8 @@ export function useBoardCardMutations({
           const updatedLists = prev.lists.map((list) => {
             if (list.id === payload.targetListId) {
               const cardsWithout = list.cards.filter((c) => c.id !== cardId);
-              const newCards = [...cardsWithout, movedCard].sort((a, b) => a.position - b.position);
-              return { ...list, cards: newCards };
+              cardsWithout.splice(Math.min(payload.position, cardsWithout.length), 0, movedCard);
+              return { ...list, cards: cardsWithout };
             }
             return {
               ...list,
@@ -180,6 +180,9 @@ export function useBoardCardMutations({
             lists: updatedLists,
           };
         });
+        // The server renumbers sibling positions/versions as well as the moved card.
+        // The existing mutation barrier defers this GET until local state is applied.
+        void reloadBoard().catch(() => undefined);
         return { status: "saved", card: serverMovedCard };
       } catch (err) {
         if (requestSessionGeneration !== getAuthSessionGeneration()) return { status: "cancelled" };
@@ -213,8 +216,7 @@ export function useBoardCardMutations({
         return false;
       }
 
-      const maxPos = targetList.cards.reduce((max, c) => Math.max(max, c.position), 0);
-      const position = maxPos + 1024;
+      const position = targetList.cards.filter((c) => c.id !== card.id).length;
 
       const result = await handleCommitMoveCard(card.id, {
         targetListId: targetList.id,

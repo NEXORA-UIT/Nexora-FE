@@ -11,7 +11,6 @@ import {
   type ClientRect,
 } from "@dnd-kit/core";
 import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
-import { calculateMidpointPosition } from "@/utils";
 import type { KanbanList, KanbanCard, MoveCardInput } from "@/types";
 import type { CardMoveResult } from "@/types";
 import { useCardMoveFeedback } from "./useCardMoveFeedback";
@@ -225,14 +224,19 @@ export function useKanbanDnd({
 
     const activeId = String(active.id);
     const overId = String(over.id);
-    const finalLists = moveCardInPreview(
-      previewLists,
-      activeId,
-      overId,
-      currentActiveCard,
-      getRect(active.rect),
-      over.rect
-    );
+    // Recompute from confirmed order, not an already-reordered preview. Otherwise
+    // a same-list drop applies its insertion twice and can move back one slot.
+    const finalLists =
+      overId === activeId
+        ? previewLists
+        : moveCardInPreview(
+            lists,
+            activeId,
+            overId,
+            currentActiveCard,
+            getRect(active.rect),
+            over.rect
+          );
     const targetListId = getTargetListId(finalLists, overId);
     const targetList = finalLists.find((list) => list.id === targetListId);
     const sourceList = lists.find((list) => list.cards.some((card) => card.id === activeId));
@@ -252,10 +256,7 @@ export function useKanbanDnd({
     }
 
     const targetCardsExcludingActive = targetList.cards.filter((card) => card.id !== activeId);
-    const position = calculateMidpointPosition(
-      targetCardsExcludingActive,
-      finalIndex >= 0 ? finalIndex : targetCardsExcludingActive.length
-    );
+    const position = finalIndex >= 0 ? finalIndex : targetCardsExcludingActive.length;
 
     if (feedback.isPending(activeId)) return;
     pendingPlacements.current.set(activeId, { listId: targetList.id, index: finalIndex });
@@ -274,8 +275,8 @@ export function useKanbanDnd({
         applyPendingPlacements(restoreCard(current, activeId), pendingPlacements.current)
       );
     } else {
-      // The canonical lists update normally follows the response. Remove stale preview
-      // even when a normalized server position differs from the requested midpoint.
+      // Siblings still have pre-normalization positions until the full GET arrives.
+      // Preserve the requested insertion order rather than sorting those stale numbers.
       setPreviewLists((current) => {
         const enriched =
           listsRef.current.flatMap((l) => l.cards).find((c) => c.id === activeId) ??
@@ -289,15 +290,11 @@ export function useKanbanDnd({
           statusGroup: result.card.statusGroup ?? enriched.statusGroup,
         };
         return applyPendingPlacements(
-          current.map((l) => ({
-            ...l,
-            cards:
-              l.id === saved.listId
-                ? [...l.cards.filter((c) => c.id !== activeId), saved].sort(
-                    (a, b) => a.position - b.position
-                  )
-                : l.cards.filter((c) => c.id !== activeId),
-          })),
+          current.map((l) => {
+            const cards = l.cards.filter((c) => c.id !== activeId);
+            if (l.id === saved.listId) cards.splice(Math.min(position, cards.length), 0, saved);
+            return { ...l, cards };
+          }),
           pendingPlacements.current
         );
       });

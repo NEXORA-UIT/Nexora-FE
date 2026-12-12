@@ -1,7 +1,9 @@
 # Task riêng — Thứ tự kéo card và contract position
 
-**Trạng thái:** Đã tái hiện bằng Playwright; chưa chốt spec/plan sửa, chưa duyệt triển khai.
+**Trạng thái:** Đã sửa theo spec/plan được duyệt; code review và automated checks hoàn tất. Ngày 2026-12-12 người dùng miễn Playwright bổ sung, chưa có ảnh acceptance mới; chốt local commit, issue #12 còn chờ tích hợp.
 **Quyết định người dùng:** Tách khỏi task rollback. Không tự sửa Frontend/Backend cho lỗi này.
+
+Đề xuất sửa Frontend theo contract index hiện có: [spec](../specs/2026-12-11-card-move-order-design.md), [plan](../plans/2026-12-11-card-move-order.md). Chưa triển khai.
 
 ## Bằng chứng 2026-12-11
 

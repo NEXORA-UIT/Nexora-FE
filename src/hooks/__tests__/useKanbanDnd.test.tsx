@@ -51,6 +51,73 @@ const overEvent = (id: string) =>
   }) as never;
 
 describe("useKanbanDnd", () => {
+  it.each([
+    ["first", "card-a", 0, ["card-c", "card-a", "card-b"]],
+    ["middle", "card-b", 1, ["card-a", "card-c", "card-b"]],
+    ["last", "list-drop:todo", 2, ["card-a", "card-b", "card-c"]],
+  ] as const)(
+    "sends a zero-based index for cross-list insertion at %s",
+    async (_, overId, index, expected) => {
+      const lists = [
+        makeList("todo", [makeCard("card-a", "todo", 1024), makeCard("card-b", "todo", 2048)]),
+        makeList("doing", [makeCard("card-c", "doing", 1024)]),
+      ];
+      const onCommitMoveCard = vi.fn().mockResolvedValue({
+        status: "saved",
+        card: makeCard("card-c", "todo", (index + 1) * 1024),
+      });
+      const { result } = renderHook(() => useKanbanDnd({ lists, onCommitMoveCard }));
+      act(() => result.current.handleDragStart({ active: activeEvent("card-c") } as never));
+      act(() =>
+        result.current.handleDragOver({
+          active: activeEvent("card-c"),
+          over: overEvent(overId),
+        } as never)
+      );
+      await act(async () =>
+        result.current.handleDragEnd({
+          active: activeEvent("card-c"),
+          over: overEvent(overId),
+        } as never)
+      );
+      expect(onCommitMoveCard).toHaveBeenCalledWith("card-c", {
+        targetListId: "todo",
+        position: index,
+        updatedAt: "2026-10-17T00:00:00.000Z",
+      });
+      expect(result.current.previewLists[0].cards.map((c) => c.id)).toEqual([...expected]);
+    }
+  );
+
+  it.each([
+    ["card-c", "card-a", 0, ["card-c", "card-a", "card-b"]],
+    ["card-a", "card-c", 2, ["card-b", "card-c", "card-a"]],
+  ] as const)("persists same-list reorder %s over %s", async (id, overId, index, expected) => {
+    const lists = [
+      makeList("todo", [
+        makeCard("card-a", "todo", 1024),
+        makeCard("card-b", "todo", 2048),
+        makeCard("card-c", "todo", 3072),
+      ]),
+    ];
+    const onCommitMoveCard = vi
+      .fn()
+      .mockResolvedValue({ status: "saved", card: makeCard(id, "todo", (index + 1) * 1024) });
+    const { result } = renderHook(() => useKanbanDnd({ lists, onCommitMoveCard }));
+    act(() => result.current.handleDragStart({ active: activeEvent(id) } as never));
+    act(() =>
+      result.current.handleDragOver({ active: activeEvent(id), over: overEvent(overId) } as never)
+    );
+    await act(async () =>
+      result.current.handleDragEnd({ active: activeEvent(id), over: overEvent(overId) } as never)
+    );
+    expect(onCommitMoveCard).toHaveBeenCalledWith(id, {
+      targetListId: "todo",
+      position: index,
+      updatedAt: "2026-10-17T00:00:00.000Z",
+    });
+    expect(result.current.previewLists[0].cards.map((c) => c.id)).toEqual([...expected]);
+  });
   it("locks only the pending card and lets another card start dragging", async () => {
     const lists = [
       makeList("todo", [makeCard("card-a", "todo", 1024), makeCard("card-b", "todo", 2048)]),
@@ -233,7 +300,7 @@ describe("useKanbanDnd", () => {
 
     expect(onCommitMoveCard).toHaveBeenCalledWith("card-a", {
       targetListId: "doing",
-      position: 1024,
+      position: 0,
       updatedAt: "2026-10-17T00:00:00.000Z",
     });
   });

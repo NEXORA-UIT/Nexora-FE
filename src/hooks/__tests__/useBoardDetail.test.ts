@@ -649,6 +649,9 @@ describe("useBoardDetail Live Read Integration & State Orchestration", () => {
       updatedAt: "2026-10-09T02:00:00.000Z",
     };
     vi.spyOn(cardApi, "moveCard").mockResolvedValueOnce(serverResponseCard);
+    vi.mocked(cardApi.getBoardCards).mockResolvedValue(
+      mockCards.map((card) => (card.id === serverResponseCard.id ? serverResponseCard : card))
+    );
 
     await act(async () => {
       moved = await result.current.handleStatusChange(activeCard!, "DONE");
@@ -687,13 +690,17 @@ describe("useBoardDetail Live Read Integration & State Orchestration", () => {
 
     const card = result.current.board?.lists[0].cards.find((item) => item.id === "card-uuid-101");
     expect(card).toBeDefined();
-    vi.spyOn(cardApi, "moveCard").mockResolvedValueOnce({
+    const serverResponseCard: KanbanCard = {
       ...card!,
       listId: "list-uuid-done",
       position: 1024,
       statusGroup: "DONE",
       updatedAt: "2026-10-09T02:30:00.000Z",
-    });
+    };
+    vi.spyOn(cardApi, "moveCard").mockResolvedValueOnce(serverResponseCard);
+    vi.mocked(cardApi.getBoardCards).mockResolvedValue(
+      mockCards.map((item) => (item.id === serverResponseCard.id ? serverResponseCard : item))
+    );
 
     await act(async () => {
       await result.current.handleCommitMoveCard(card!.id, {

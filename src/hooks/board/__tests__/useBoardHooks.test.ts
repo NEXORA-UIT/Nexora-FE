@@ -58,6 +58,67 @@ describe("Modular Board Hooks", () => {
   };
 
   describe("useBoardCardMutations", () => {
+    it("inserts by request index and refreshes normalized sibling positions after success", async () => {
+      const first = mockBoardDetail.lists[0].cards[0];
+      const second = { ...first, id: "c-2", position: 2048 };
+      const third = { ...first, id: "c-3", position: 3072 };
+      let currentBoard: BoardDetail | null = {
+        ...mockBoardDetail,
+        lists: [{ ...mockBoardDetail.lists[0], cards: [first, second, third] }],
+      };
+      const setBoard = vi.fn((updater: React.SetStateAction<BoardDetail | null>) => {
+        currentBoard = typeof updater === "function" ? updater(currentBoard) : updater;
+      });
+      const reloadBoard = vi.fn().mockResolvedValue(undefined);
+      vi.spyOn(cardApi, "moveCard").mockResolvedValue({ ...third, position: 1024 });
+      const { result } = renderHook(() =>
+        useBoardCardMutations({
+          boardId: "b-1",
+          board: currentBoard,
+          setBoard,
+          reloadBoard,
+          selectedCardId: null,
+          setSelectedCardId: vi.fn(),
+        })
+      );
+      await act(async () =>
+        result.current.handleCommitMoveCard(third.id, {
+          targetListId: "list-1",
+          position: 0,
+          updatedAt: third.updatedAt,
+        })
+      );
+      expect(currentBoard!.lists[0].cards.map((c) => c.id)).toEqual(["c-3", "c-1", "c-2"]);
+      expect(reloadBoard).toHaveBeenCalledTimes(1);
+    });
+
+    it("appends a status move using the destination card count", async () => {
+      const card = mockBoardDetail.lists[0].cards[0];
+      const doing: KanbanList = {
+        ...mockBoardDetail.lists[0],
+        id: "doing",
+        category: "IN_PROGRESS",
+        cards: [{ ...card, id: "other", listId: "doing" }],
+      };
+      const board = { ...mockBoardDetail, lists: [...mockBoardDetail.lists, doing] };
+      vi.spyOn(cardApi, "moveCard").mockResolvedValue({ ...card, listId: "doing", position: 2048 });
+      const { result } = renderHook(() =>
+        useBoardCardMutations({
+          boardId: "b-1",
+          board,
+          setBoard: vi.fn(),
+          reloadBoard: vi.fn().mockResolvedValue(undefined),
+          selectedCardId: null,
+          setSelectedCardId: vi.fn(),
+        })
+      );
+      await act(async () => result.current.handleStatusChange(card, "IN_PROGRESS"));
+      expect(cardApi.moveCard).toHaveBeenCalledWith(card.id, {
+        targetListId: "doing",
+        position: 1,
+        updatedAt: card.updatedAt,
+      });
+    });
     it("sends a card move through REST instead of a realtime writer", async () => {
       const card = mockBoardDetail.lists[0].cards[0];
       const payload = { targetListId: "list-1", position: 2048, updatedAt: card.updatedAt };

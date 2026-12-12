@@ -12,10 +12,7 @@ import type {
   ApiSuccessResponse,
 } from "@/types";
 import { apiClient } from "../client";
-import {
-  mapCardDtoToKanbanCard,
-  mapCardDtosToKanbanCards,
-} from "@/mappers/card.mapper";
+import { mapCardDtoToKanbanCard, mapCardDtosToKanbanCards } from "@/mappers/card.mapper";
 
 export const cardCoreApi = {
   /**
@@ -25,7 +22,7 @@ export const cardCoreApi = {
   async getBoardCards(
     boardId: string,
     options?: ListCardsQuery,
-    membersPool?: BoardMember[],
+    membersPool?: BoardMember[]
   ): Promise<KanbanCard[]> {
     const params: Record<string, string | string[]> = {};
     if (options?.includeArchived !== undefined) {
@@ -103,16 +100,14 @@ export const cardCoreApi = {
       body.dueDate = payload.dueDate ? payload.dueDate : null;
     }
 
-    const response = await apiClient.patch<ApiSuccessResponse<CardDto>>(
-      `/cards/${cardId}`,
-      body
-    );
+    const response = await apiClient.patch<ApiSuccessResponse<CardDto>>(`/cards/${cardId}`, body);
 
     return mapCardDtoToKanbanCard(response.data.data);
   },
 
   /**
    * Moves a card position or transfers to another list with OCC
+   * Request position is a zero-based insertion index, not the response storage position.
    * PATCH /api/v1/cards/:id/move
    */
   async moveCard(cardId: string, payload: MoveCardInput): Promise<KanbanCard> {
@@ -135,9 +130,7 @@ export const cardCoreApi = {
    * GET /api/v1/cards/:id
    */
   async getCardById(cardId: string): Promise<KanbanCard> {
-    const response = await apiClient.get<ApiSuccessResponse<CardDto>>(
-      `/cards/${cardId}`
-    );
+    const response = await apiClient.get<ApiSuccessResponse<CardDto>>(`/cards/${cardId}`);
     return mapCardDtoToKanbanCard(response.data.data);
   },
 
@@ -146,9 +139,7 @@ export const cardCoreApi = {
    * PATCH /api/v1/cards/:id/archive
    */
   async archiveCard(cardId: string): Promise<void> {
-    await apiClient.patch<ApiSuccessResponse<Record<string, never>>>(
-      `/cards/${cardId}/archive`
-    );
+    await apiClient.patch<ApiSuccessResponse<Record<string, never>>>(`/cards/${cardId}/archive`);
   },
 
   /**
@@ -156,9 +147,7 @@ export const cardCoreApi = {
    * PATCH /api/v1/cards/:id/restore
    */
   async restoreCard(cardId: string): Promise<void> {
-    await apiClient.patch<ApiSuccessResponse<Record<string, never>>>(
-      `/cards/${cardId}/restore`
-    );
+    await apiClient.patch<ApiSuccessResponse<Record<string, never>>>(`/cards/${cardId}/restore`);
   },
 
   /**
@@ -166,8 +155,6 @@ export const cardCoreApi = {
    * DELETE /api/v1/cards/:id
    */
   async deleteCard(cardId: string): Promise<void> {
-    await apiClient.delete<ApiSuccessResponse<Record<string, never>>>(
-      `/cards/${cardId}`
-    );
+    await apiClient.delete<ApiSuccessResponse<Record<string, never>>>(`/cards/${cardId}`);
   },
 };
