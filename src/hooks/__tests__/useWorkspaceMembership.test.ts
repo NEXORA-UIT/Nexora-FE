@@ -15,10 +15,14 @@ vi.mock("@/apis/workspace.api", () => ({
     transferWorkspaceOwner: vi.fn(),
   },
 }));
-vi.mock("@/stores/auth.store", () => ({
-  useAuthStore: (selector: (state: { user: { id: string } }) => unknown) =>
-    selector({ user: { id: "member-1" } }),
-}));
+vi.mock("@/stores/auth.store", () => {
+  const store = Object.assign(
+    (selector: (state: { user: { id: string } }) => unknown) =>
+      selector({ user: { id: "member-1" } }),
+    { subscribe: vi.fn(() => () => undefined) }
+  );
+  return { useAuthStore: store };
+});
 
 describe("useWorkspaceMembership", () => {
   beforeEach(() => vi.clearAllMocks());

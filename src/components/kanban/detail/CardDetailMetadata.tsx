@@ -55,14 +55,10 @@ export const CardDetailMetadata: React.FC<CardDetailMetadataProps> = ({
   onRetryLabels,
 }) => {
   return (
-    <div className="grid grid-cols-1 gap-y-3 py-4 text-xs sm:grid-cols-2 sm:gap-x-8 border-b border-neutral-200">
+    <div className="grid grid-cols-1 gap-y-3 border-b border-neutral-200 py-4 text-xs sm:grid-cols-2 sm:gap-x-8">
       {/* Column 1 */}
       <div className="space-y-3">
-        <CardStatusSelector
-          card={card}
-          lists={lists}
-          onStatusChange={onStatusChange}
-        />
+        <CardStatusSelector card={card} lists={lists} onStatusChange={onStatusChange} />
         <CardPrioritySelector
           priority={card.priority}
           cardUpdatedAt={card.updatedAt}

@@ -1,0 +1,7 @@
+{"command":"npm audit","exitCode":1,"recordedAt":"2026-12-12T03:28:21.4871014Z","log":"audit.log"}
+{"command":"npm run lint","exitCode":1,"recordedAt":"2026-12-12T03:28:43.4888476Z","log":"lint.log"}
+{"command":"npm run typecheck","exitCode":0,"recordedAt":"2026-12-12T03:28:46.2779136Z","log":"typecheck.log"}
+{"command":"npm test -- --run --pool=forks","exitCode":0,"recordedAt":"2026-12-12T03:30:11.8193496Z","log":"tests.log"}
+{"command":"npm run build","exitCode":0,"recordedAt":"2026-12-12T03:30:23.9338083Z","log":"build.log"}
+{"command":"ESLint changed source/tests","exitCode":0,"log":"scoped-lint.log"}
+{"command":"Prettier check changed source/tests","exitCode":0,"log":"prettier-final.log"}

@@ -11,7 +11,7 @@ import type {
 } from "@/types";
 
 export interface CardOperationsSectionProps {
-  onUpdate: (payload: UpdateCardInput) => Promise<void>;
+  onUpdate: (payload: UpdateCardInput) => Promise<void | KanbanCard>;
   onDelete: (cardId: string) => Promise<void>;
 }
 

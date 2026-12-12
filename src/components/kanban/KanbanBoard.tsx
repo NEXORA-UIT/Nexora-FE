@@ -19,8 +19,13 @@ import type {
   KanbanCard as KanbanCardType,
   ListCategory,
   MoveCardInput,
+  CardMoveResult,
 } from "@/types";
-import { BOARD_BACKGROUNDS, DEFAULT_BOARD_BACKGROUND, type BoardBackgroundPreset } from "./board-background";
+import {
+  BOARD_BACKGROUNDS,
+  DEFAULT_BOARD_BACKGROUND,
+  type BoardBackgroundPreset,
+} from "./board-background";
 
 const kanbanCollisionDetection: CollisionDetection = (args) => {
   const pointerCollisions = pointerWithin(args);
@@ -35,7 +40,13 @@ const kanbanCollisionDetection: CollisionDetection = (args) => {
 
 export interface KanbanBoardProps {
   lists: KanbanList[];
-  onCommitMoveCard: (cardId: string, payload: MoveCardInput) => Promise<void> | void;
+  onCommitMoveCard: (
+    cardId: string,
+    payload: MoveCardInput
+  ) => Promise<CardMoveResult> | CardMoveResult;
+  confirmedLists?: KanbanList[];
+  refreshVersion?: number;
+  onCheckMove?: () => Promise<void>;
   onAddCard: (listId: string, title: string) => Promise<void> | void;
   onAddColumn: (name: string, category: ListCategory) => Promise<void> | void;
   onCardClick?: (card: KanbanCardType) => void;
@@ -46,9 +57,15 @@ export interface KanbanBoardProps {
 const SortableCardItem: React.FC<{
   card: KanbanCardType;
   onClick?: (card: KanbanCardType) => void;
-}> = ({ card, onClick }) => {
+  isMovePending?: boolean;
+  moveError?: string;
+  isCheckingMove?: boolean;
+  onDismissMoveError?: () => void;
+  onCheckMove?: () => void;
+}> = ({ card, onClick, isMovePending, ...feedback }) => {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: card.id,
+    disabled: isMovePending,
   });
 
   const style: React.CSSProperties = {
@@ -58,7 +75,13 @@ const SortableCardItem: React.FC<{
 
   return (
     <div ref={setNodeRef} style={style} {...attributes} {...listeners}>
-      <KanbanCard card={card} onClick={onClick} isDragging={isDragging} />
+      <KanbanCard
+        card={card}
+        onClick={onClick}
+        isDragging={isDragging}
+        isMovePending={isMovePending}
+        {...feedback}
+      />
     </div>
   );
 };
@@ -66,6 +89,9 @@ const SortableCardItem: React.FC<{
 export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   lists,
   onCommitMoveCard,
+  confirmedLists,
+  refreshVersion,
+  onCheckMove,
   onAddCard,
   onAddColumn,
   onCardClick,
@@ -73,9 +99,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   backgroundPreset = DEFAULT_BOARD_BACKGROUND,
 }) => {
   const [addingCardListId, setAddingCardListId] = React.useState<string | null>(null);
-  const [activeColumnId, setActiveColumnId] = React.useState<string | null>(
-    lists[0]?.id || null
-  );
+  const [activeColumnId, setActiveColumnId] = React.useState<string | null>(lists[0]?.id || null);
 
   React.useEffect(() => {
     if (!activeColumnId && lists[0]?.id) {
@@ -109,9 +133,15 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
     handleDragOver,
     handleDragEnd,
     handleDragCancel,
+    moveFeedback,
+    dismissMoveError,
+    checkMove,
   } = useKanbanDnd({
     lists,
     onCommitMoveCard,
+    confirmedLists,
+    refreshVersion,
+    onCheckMove,
   });
 
   const handleCanvasPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -185,62 +215,77 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
       />
 
       <DndContext
-      sensors={sensors}
-      collisionDetection={kanbanCollisionDetection}
-      onDragStart={handleDragStart}
-      onDragOver={handleDragOver}
-      onDragEnd={handleDragEnd}
-      onDragCancel={handleDragCancel}
-    >
-      <div
-        ref={scrollContainerRef}
-        onPointerDown={handleCanvasPointerDown}
-        onPointerMove={handleCanvasPointerMove}
-        onPointerUp={handleCanvasPointerUp}
-        onPointerCancel={handleCanvasPointerUp}
-        className={`scrollbar-thin flex min-h-[calc(100vh-230px)] items-start gap-4 sm:gap-5 overflow-x-auto rounded-3xl border border-white/70 p-3 pb-6 pr-6 sm:p-4 sm:pb-6 sm:pr-10 shadow-inner snap-x snap-mandatory sm:snap-none ${
-          isPanning ? "cursor-grabbing select-none" : "cursor-grab"
-        }`}
-        style={{
-          ...BOARD_BACKGROUNDS[backgroundPreset].style,
-          backgroundSize: "cover",
-          backgroundAttachment: "fixed",
-        }}
-        role="region"
-        aria-label="Board canvas"
+        sensors={sensors}
+        collisionDetection={kanbanCollisionDetection}
+        onDragStart={handleDragStart}
+        onDragOver={handleDragOver}
+        onDragEnd={handleDragEnd}
+        onDragCancel={handleDragCancel}
       >
-        {previewLists.map((list) => (
-          <KanbanColumn
-            key={list.id}
-            list={list}
-            isAddingCard={addingCardListId === list.id}
-            onSetAddingCard={(isAdding) => setAddingCardListId(isAdding ? list.id : null)}
-            onAddCard={(title) => onAddCard(list.id, title)}
-            onColumnOptionsClick={onColumnOptionsClick}
-          >
-            <SortableContext
-              items={list.cards.map((c) => c.id)}
-              strategy={verticalListSortingStrategy}
+        <div
+          ref={scrollContainerRef}
+          onPointerDown={handleCanvasPointerDown}
+          onPointerMove={handleCanvasPointerMove}
+          onPointerUp={handleCanvasPointerUp}
+          onPointerCancel={handleCanvasPointerUp}
+          className={`scrollbar-thin flex min-h-[calc(100vh-230px)] snap-x snap-mandatory items-start gap-4 overflow-x-auto rounded-3xl border border-white/70 p-3 pb-6 pr-6 shadow-inner sm:snap-none sm:gap-5 sm:p-4 sm:pb-6 sm:pr-10 ${
+            isPanning ? "cursor-grabbing select-none" : "cursor-grab"
+          }`}
+          style={{
+            ...BOARD_BACKGROUNDS[backgroundPreset].style,
+            backgroundSize: "cover",
+            backgroundAttachment: "fixed",
+          }}
+          role="region"
+          aria-label="Board canvas"
+        >
+          {previewLists.map((list) => (
+            <KanbanColumn
+              key={list.id}
+              list={list}
+              isAddingCard={addingCardListId === list.id}
+              onSetAddingCard={(isAdding) => setAddingCardListId(isAdding ? list.id : null)}
+              onAddCard={(title) => onAddCard(list.id, title)}
+              onColumnOptionsClick={onColumnOptionsClick}
             >
-              {list.cards.map((card) => (
-                <SortableCardItem key={card.id} card={card} onClick={onCardClick} />
-              ))}
-            </SortableContext>
-          </KanbanColumn>
-        ))}
+              <SortableContext
+                items={list.cards.map((c) => c.id)}
+                strategy={verticalListSortingStrategy}
+              >
+                {list.cards.map((card) => (
+                  <SortableCardItem
+                    key={card.id}
+                    card={card}
+                    onClick={onCardClick}
+                    isMovePending={moveFeedback[card.id]?.state === "pending"}
+                    moveError={
+                      moveFeedback[card.id]?.state === "failed" ? "Move not saved" : undefined
+                    }
+                    isCheckingMove={moveFeedback[card.id]?.checking}
+                    onDismissMoveError={() => dismissMoveError(card.id)}
+                    onCheckMove={() => {
+                      void checkMove(card.id);
+                    }}
+                  />
+                ))}
+              </SortableContext>
+            </KanbanColumn>
+          ))}
 
-        {/* Far Right: Add Column Button */}
-        <AddColumnInline onAdd={onAddColumn} />
+          {/* Far Right: Add Column Button */}
+          <AddColumnInline onAdd={onAddColumn} />
 
-        {/* Rightmost padding spacer to guarantee full visibility without clipping */}
-        <div className="pointer-events-none w-8 shrink-0" aria-hidden="true" />
-      </div>
+          {/* Rightmost padding spacer to guarantee full visibility without clipping */}
+          <div className="pointer-events-none w-8 shrink-0" aria-hidden="true" />
+        </div>
 
-      {/* Floating Drag Overlay */}
-      <DragOverlay dropAnimation={{ duration: 150, easing: "cubic-bezier(0.18, 0.67, 0.6, 1.22)" }}>
-        {activeCard ? <KanbanCard card={activeCard} isDragging /> : null}
-      </DragOverlay>
-    </DndContext>
+        {/* Floating Drag Overlay */}
+        <DragOverlay
+          dropAnimation={{ duration: 150, easing: "cubic-bezier(0.18, 0.67, 0.6, 1.22)" }}
+        >
+          {activeCard ? <KanbanCard card={activeCard} isDragging /> : null}
+        </DragOverlay>
+      </DndContext>
     </div>
   );
 };

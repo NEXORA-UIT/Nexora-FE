@@ -1,10 +1,5 @@
 import type { BoardMember } from "./board";
-import type {
-  ChecklistItem,
-  CardDependency,
-  CardAttachment,
-  CardComment,
-} from "./task";
+import type { ChecklistItem, CardDependency, CardAttachment, CardComment } from "./task";
 
 export type CardPriority = "LOW" | "MEDIUM" | "HIGH" | "URGENT";
 export type ListCategory = "TODO" | "IN_PROGRESS" | "DONE";
@@ -104,9 +99,13 @@ export interface UpdateCardInput {
 
 export interface MoveCardInput {
   targetListId: string;
+  /** Zero-based insertion index in the destination list, excluding this card. */
   position: number;
   updatedAt: string;
 }
+
+export type CardMoveResult =
+  { status: "saved"; card: KanbanCard } | { status: "failed" } | { status: "cancelled" };
 
 export interface CreateListInput {
   name: string;

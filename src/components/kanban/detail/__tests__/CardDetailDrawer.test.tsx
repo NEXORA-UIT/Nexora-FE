@@ -156,6 +156,48 @@ describe("CardDetailDrawer Component", () => {
     expect(container.firstChild).toBeNull();
   });
 
+  it("keeps a typed description and stops autosave when a newer server version arrives", async () => {
+    vi.useFakeTimers();
+    const handleUpdate = vi.fn().mockResolvedValue(undefined);
+    const props = createTestProps({ operations: { onUpdate: handleUpdate } });
+    const { rerender } = render(<CardDetailDrawer {...props} />);
+    fireEvent.click(screen.getByTitle("Click to edit title"));
+    const titleInput = screen.getByRole("textbox", { name: "Card title" });
+    fireEvent.change(titleInput, { target: { value: "My title draft" } });
+    const description = screen.getByRole("textbox", { name: "Card description" });
+    fireEvent.change(description, { target: { value: "My description draft" } });
+
+    const latestCard = {
+      ...card101,
+      title: "The latest server title",
+      description: "The latest server description",
+      updatedAt: "2026-12-09T11:30:00.000Z",
+    };
+    rerender(<CardDetailDrawer {...props} card={latestCard} />);
+
+    expect((screen.getByRole("textbox", { name: "Your title" }) as HTMLInputElement).value).toBe(
+      "My title draft"
+    );
+    expect(
+      (screen.getByRole("textbox", { name: "Your description" }) as HTMLTextAreaElement).value
+    ).toBe("My description draft");
+    expect(
+      (screen.getByRole("textbox", { name: "Latest server title" }) as HTMLInputElement).value
+    ).toBe("The latest server title");
+    expect(
+      (screen.getByRole("textbox", { name: "Latest server description" }) as HTMLTextAreaElement)
+        .value
+    ).toBe("The latest server description");
+
+    fireEvent.blur(titleInput);
+    fireEvent.blur(description);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1500);
+    });
+    expect(handleUpdate).not.toHaveBeenCalled();
+    vi.useRealTimers();
+  });
+
   it("defaults canManageDependencies to false (deny-by-default) when prop is omitted or explicitly false", () => {
     // 1. When canManage is omitted/undefined
     const { rerender } = render(

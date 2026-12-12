@@ -59,6 +59,7 @@ export interface UpdateCardRequest {
 
 export interface MoveCardRequest {
   targetListId: string;
+  /** Zero-based insertion index; response CardDto.position is a storage ordering value. */
   position: number;
   updatedAt: string;
 }
@@ -195,4 +196,3 @@ export interface GetCardActivityQuery {
   limit?: number;
   cursor?: string;
 }
-

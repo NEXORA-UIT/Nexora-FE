@@ -9,11 +9,13 @@ function createAxiosError(
   data?: unknown,
   requestConfig?: InternalAxiosRequestConfig
 ): AxiosError {
-  const config = requestConfig || ({
-    headers: new axios.AxiosHeaders(),
-    url: "/api/v1/test-resource",
-    method: "get",
-  } as InternalAxiosRequestConfig);
+  const config =
+    requestConfig ||
+    ({
+      headers: new axios.AxiosHeaders(),
+      url: "/api/v1/test-resource",
+      method: "get",
+    } as InternalAxiosRequestConfig);
 
   const response: AxiosResponse = {
     data: data ?? { error: { code: "UNAUTHORIZED", message } },
@@ -162,6 +164,11 @@ describe("apiClient Interceptors & Refresh Queue Suite", () => {
       const response = await apiClient.get("/test-resource");
 
       expect(spyRefreshPost).toHaveBeenCalledTimes(1);
+      expect(spyRefreshPost).toHaveBeenCalledWith(
+        "/api/v1/auth/refresh",
+        { refreshToken: "valid-refresh-token" },
+        { timeout: 15000 }
+      );
       expect(attempts).toBe(2);
       expect(response.data.message).toBe("Retried successfully");
       expect(useAuthStore.getState().accessToken).toBe("new-fresh-access-token");
@@ -261,10 +268,7 @@ describe("apiClient Interceptors & Refresh Queue Suite", () => {
       });
 
       // Fire 2 concurrent requests that will be queued
-      const results = await Promise.allSettled([
-        apiClient.get("/res-1"),
-        apiClient.get("/res-2"),
-      ]);
+      const results = await Promise.allSettled([apiClient.get("/res-1"), apiClient.get("/res-2")]);
 
       expect(results[0].status).toBe("rejected");
       expect(results[1].status).toBe("rejected");
@@ -342,7 +346,7 @@ describe("apiClient Interceptors & Refresh Queue Suite", () => {
       expect(failError.status).toBe(403);
     });
 
-    it("handles non-Axios runtime errors during refresh by wrapping in ApiError", async () => {
+    it("keeps the session when refresh fails without a server response", async () => {
       useAuthStore.getState().setAuth({
         accessToken: "expired-token",
         refreshToken: "valid-refresh-token",
@@ -359,8 +363,261 @@ describe("apiClient Interceptors & Refresh Queue Suite", () => {
       );
 
       await expect(apiClient.get("/res-network-drop")).rejects.toThrow(ApiError);
-      expect(useAuthStore.getState().isAuthenticated).toBe(false);
-      expect(useAuthStore.getState().accessToken).toBeNull();
+      expect(useAuthStore.getState().isAuthenticated).toBe(true);
+      expect(useAuthStore.getState().accessToken).toBe("expired-token");
     });
+
+    it.each([0, 408, 429, 500, 503])(
+      "keeps auth and rejects every waiting mutation without replay when refresh fails with %s",
+      async (status) => {
+        useAuthStore.setState({
+          accessToken: "access-a",
+          refreshToken: "refresh-a",
+          isAuthenticated: true,
+        });
+        let rejectRefresh!: (reason: unknown) => void;
+        const refresh = vi.spyOn(axios, "post").mockImplementation(
+          () =>
+            new Promise((_resolve, reject) => {
+              rejectRefresh = reject;
+            })
+        );
+        const requests: string[] = [];
+        apiClient.defaults.adapter = async (config) => {
+          requests.push(config.url!);
+          throw createAxiosError(401, "Expired", undefined, config);
+        };
+        const result = Promise.allSettled([
+          apiClient.post("/cards", { title: "Draft" }),
+          apiClient.patch("/cards/one", { title: "Edited" }),
+        ]);
+        await vi.waitFor(() => expect(requests).toHaveLength(2));
+        const failure =
+          status === 0
+            ? new AxiosError("Network Error", "ERR_NETWORK")
+            : status === 408
+              ? new AxiosError("timeout", "ECONNABORTED")
+              : createAxiosError(status, "Temporary failure");
+        rejectRefresh(failure);
+        const settled = await result;
+        expect(settled.map((item) => item.status)).toEqual(["rejected", "rejected"]);
+        for (const item of settled)
+          expect((item as PromiseRejectedResult).reason).toMatchObject({ status });
+        expect(refresh).toHaveBeenCalledTimes(1);
+        expect(requests).toEqual(["/cards", "/cards/one"]);
+        expect(useAuthStore.getState()).toMatchObject({
+          accessToken: "access-a",
+          refreshToken: "refresh-a",
+          isAuthenticated: true,
+        });
+      }
+    );
+
+    it("retries a delayed same-session 401 with the rotated token without refreshing twice", async () => {
+      useAuthStore.setState({
+        accessToken: "access-a",
+        refreshToken: "refresh-a",
+        isAuthenticated: true,
+      });
+      let rejectLate!: (reason: unknown) => void;
+      let lateConfig!: InternalAxiosRequestConfig;
+      const attempts: string[] = [];
+      const refresh = vi.spyOn(axios, "post").mockResolvedValue({
+        data: {
+          data: {
+            accessToken: "new-a",
+            refreshToken: "new-refresh-a",
+            user: null,
+            expiresIn: 900,
+          },
+        },
+      });
+      apiClient.defaults.adapter = async (config) => {
+        attempts.push(`${config.url}:${config.headers.Authorization}`);
+        if (config.headers.Authorization === "Bearer new-a")
+          return { data: {}, status: 200, statusText: "OK", headers: {}, config };
+        if (config.url === "/late")
+          return new Promise((_resolve, reject) => {
+            rejectLate = reject;
+            lateConfig = config;
+          });
+        throw createAxiosError(401, "Expired", undefined, config);
+      };
+      const late = Promise.allSettled([apiClient.post("/late", { title: "Draft" })]);
+      await apiClient.get("/fast");
+      rejectLate(createAxiosError(401, "Delayed expired token", undefined, lateConfig));
+      expect((await late)[0].status).toBe("fulfilled");
+      expect(refresh).toHaveBeenCalledTimes(1);
+      expect(attempts.filter((item) => item.startsWith("/late"))).toEqual([
+        "/late:Bearer access-a",
+        "/late:Bearer new-a",
+      ]);
+    });
+
+    it.each([
+      { aFirst: true, aSuccess: false },
+      { aFirst: true, aSuccess: true },
+      { aFirst: false, aSuccess: false },
+      { aFirst: false, aSuccess: true },
+    ])(
+      "isolates overlapping refresh flights (A first=$aFirst, A success=$aSuccess)",
+      async ({ aFirst, aSuccess }) => {
+        useAuthStore.setState({
+          accessToken: "access-a",
+          refreshToken: "refresh-a",
+          isAuthenticated: true,
+        });
+        let rejectA!: (reason: unknown) => void;
+        let resolveA!: (value: unknown) => void;
+        let resolveB!: (value: unknown) => void;
+        const refresh = vi.spyOn(axios, "post").mockImplementation((_url, data) => {
+          if ((data as { refreshToken: string }).refreshToken === "refresh-a")
+            return new Promise((resolve, reject) => {
+              resolveA = resolve;
+              rejectA = reject;
+            });
+          return new Promise((resolve) => {
+            resolveB = resolve;
+          });
+        });
+        apiClient.defaults.adapter = async (config) => {
+          if (config.headers.Authorization === "Bearer new-b")
+            return { data: {}, status: 200, statusText: "OK", headers: {}, config };
+          throw createAxiosError(401, "Expired", undefined, config);
+        };
+        const old = Promise.allSettled([apiClient.get("/old")]);
+        await vi.waitFor(() => expect(rejectA).toBeDefined());
+        useAuthStore.getState().clearAuth();
+        useAuthStore.setState({
+          accessToken: "access-b",
+          refreshToken: "refresh-b",
+          isAuthenticated: true,
+        });
+        const current = Promise.allSettled([apiClient.get("/auth/me")]);
+        await vi.waitFor(() => expect(resolveB).toBeDefined());
+        const finishA = () =>
+          aSuccess
+            ? resolveA({
+                data: {
+                  data: {
+                    accessToken: "new-a",
+                    refreshToken: "new-refresh-a",
+                    user: null,
+                    expiresIn: 900,
+                  },
+                },
+              })
+            : rejectA(createAxiosError(401, "A revoked"));
+        const finishB = () =>
+          resolveB({
+            data: {
+              data: {
+                accessToken: "new-b",
+                refreshToken: "new-refresh-b",
+                user: null,
+                expiresIn: 900,
+              },
+            },
+          });
+        if (aFirst) {
+          finishA();
+          await old;
+        } else {
+          finishB();
+          await current;
+        }
+        // A's cleanup must not release B's still-pending refresh flight.
+        const extra = Promise.allSettled([apiClient.get("/another-b-read")]);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(refresh).toHaveBeenCalledTimes(2);
+        if (aFirst) finishB();
+        else finishA();
+        expect((await old)[0].status).toBe("rejected");
+        expect((await current)[0].status).toBe("fulfilled");
+        expect((await extra)[0].status).toBe("fulfilled");
+        expect(refresh).toHaveBeenCalledTimes(2);
+        expect(useAuthStore.getState().accessToken).toBe("new-b");
+      }
+    );
+
+    it("does not refresh or replay a previous account's delayed 401", async () => {
+      useAuthStore.setState({
+        accessToken: "access-a",
+        refreshToken: "refresh-a",
+        isAuthenticated: true,
+      });
+      let rejectRequest!: (reason: unknown) => void;
+      let originalConfig!: InternalAxiosRequestConfig;
+      const refresh = vi.spyOn(axios, "post");
+      apiClient.defaults.adapter = (config) =>
+        new Promise((_resolve, reject) => {
+          originalConfig = config;
+          rejectRequest = reject;
+        });
+      const result = Promise.allSettled([apiClient.post("/cards", { title: "Account A draft" })]);
+      await vi.waitFor(() => expect(rejectRequest).toBeDefined());
+      useAuthStore.setState({ accessToken: "access-b", refreshToken: "refresh-b" });
+      refresh.mockRejectedValue(createAxiosError(401, "must not reach refresh"));
+      rejectRequest(createAxiosError(401, "Delayed 401", undefined, originalConfig));
+      expect((await result)[0].status).toBe("rejected");
+      expect(refresh).not.toHaveBeenCalled();
+      expect(useAuthStore.getState().accessToken).toBe("access-b");
+    });
+
+    it.each(["success", "invalid"])(
+      "does not change a replacement session when old refresh returns %s",
+      async (outcome) => {
+        useAuthStore.setState({
+          accessToken: "access-a",
+          refreshToken: "refresh-a",
+          isAuthenticated: true,
+        });
+        let resolveRefresh!: (value: unknown) => void;
+        let rejectRefresh!: (reason: unknown) => void;
+        vi.spyOn(axios, "post").mockImplementation(
+          () =>
+            new Promise((resolve, reject) => {
+              resolveRefresh = resolve;
+              rejectRefresh = reject;
+            })
+        );
+        let attempts = 0;
+        apiClient.defaults.adapter = async (config) => {
+          attempts++;
+          throw createAxiosError(401, "Expired", undefined, config);
+        };
+        const result = Promise.allSettled([
+          apiClient.post("/cards", { title: "Account A draft" }),
+          apiClient.get("/boards"),
+        ]);
+        await vi.waitFor(() => expect(attempts).toBe(2));
+        useAuthStore.getState().clearAuth();
+        useAuthStore.setState({
+          accessToken: "access-b",
+          refreshToken: "refresh-b",
+          isAuthenticated: true,
+        });
+        if (outcome === "success")
+          resolveRefresh({
+            data: {
+              success: true,
+              data: {
+                accessToken: "new-a",
+                refreshToken: "new-refresh-a",
+                expiresIn: 900,
+                user: null,
+              },
+            },
+          });
+        else rejectRefresh(createAxiosError(401, "Old refresh revoked"));
+        expect((await result).map((item) => item.status)).toEqual(["rejected", "rejected"]);
+        expect(attempts).toBe(2);
+        expect(useAuthStore.getState()).toMatchObject({
+          accessToken: "access-b",
+          refreshToken: "refresh-b",
+          isAuthenticated: true,
+        });
+      }
+    );
   });
 });
