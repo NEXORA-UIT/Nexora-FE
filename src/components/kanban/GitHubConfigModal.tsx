@@ -1,7 +1,22 @@
 import * as React from "react";
-import { Copy, Github, Loader2, Unplug, X } from "lucide-react";
+import { format, parseISO } from "date-fns";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Clock,
+  Copy,
+  ExternalLink,
+  Github,
+  KeyRound,
+  Loader2,
+  Plus,
+  RefreshCw,
+  Unplug,
+  X,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   DialogBody,
   DialogClose,
@@ -12,9 +27,10 @@ import {
   DialogRoot,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { authApi } from "@/apis/auth.api";
 import { GITHUB_WEBHOOK_URL, githubApi } from "@/apis/github.api";
 import { getUserFacingApiError } from "@/utils/api-error-message";
-import type { BoardDetail, GitHubConfig } from "@/types";
+import type { BoardDetail, GitHubConnection, GitHubWebhookStatus } from "@/types";
 
 interface GitHubConfigModalProps {
   board: BoardDetail;
@@ -22,84 +38,200 @@ interface GitHubConfigModalProps {
   onClose: () => void;
 }
 
-export const GitHubConfigModal: React.FC<GitHubConfigModalProps> = ({ board, isOpen, onClose }) => {
-  const [config, setConfig] = React.useState<GitHubConfig | null>(null);
-  const [repositoryName, setRepositoryName] = React.useState("");
-  const [webhookSecret, setWebhookSecret] = React.useState("");
+const REPO_PATTERN = /^[^/\s]+\/[^/\s]+$/;
+
+function formatSyncTimestamp(value: string | null): string {
+  if (!value) return "Never synced";
+  try {
+    return `Last synced ${format(parseISO(value), "MMM d, yyyy · h:mm a")}`;
+  } catch {
+    return `Last synced ${value}`;
+  }
+}
+
+function getWebhookStatusMeta(status: GitHubWebhookStatus): {
+  label: string;
+  className: string;
+  icon: "active" | "local" | "failed" | "pending";
+} {
+  const normalized = status.toUpperCase();
+  if (normalized === "ACTIVE" || normalized === "REGISTERED") {
+    return {
+      label: "Webhook Active",
+      className: "border-emerald-200 bg-emerald-50 text-emerald-700",
+      icon: "active",
+    };
+  }
+  if (normalized === "LOCAL_SKIPPED") {
+    return {
+      label: "Local Mode — Webhook not registered",
+      className: "border-amber-200 bg-amber-50 text-amber-800",
+      icon: "local",
+    };
+  }
+  if (normalized === "FAILED" || normalized === "REVOKED") {
+    return {
+      label: normalized === "REVOKED" ? "Webhook Revoked" : "Webhook Failed",
+      className: "border-rose-200 bg-rose-50 text-rose-700",
+      icon: "failed",
+    };
+  }
+  return {
+    label: normalized === "PENDING" ? "Webhook Pending" : status,
+    className: "border-neutral-200 bg-neutral-100 text-neutral-700",
+    icon: "pending",
+  };
+}
+
+export const GitHubConfigModal: React.FC<GitHubConfigModalProps> = ({
+  board,
+  isOpen,
+  onClose,
+}) => {
+  const [connections, setConnections] = React.useState<GitHubConnection[]>([]);
+  const [repoFullName, setRepoFullName] = React.useState("");
+  const [usePatFallback, setUsePatFallback] = React.useState(false);
+  const [personalAccessToken, setPersonalAccessToken] = React.useState("");
   const [isLoading, setIsLoading] = React.useState(false);
-  const [isSaving, setIsSaving] = React.useState(false);
-  const [backendError, setBackendError] = React.useState<string | null>(null);
+  const [isConnectingRepo, setIsConnectingRepo] = React.useState(false);
+  const [isStartingOAuth, setIsStartingOAuth] = React.useState(false);
+  const [syncingId, setSyncingId] = React.useState<string | null>(null);
+  const [pendingDisconnect, setPendingDisconnect] = React.useState<GitHubConnection | null>(null);
+  const [isDisconnecting, setIsDisconnecting] = React.useState(false);
+  const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
+
+  const isBusy = isConnectingRepo || isStartingOAuth || isDisconnecting || syncingId !== null;
+
+  const loadConnections = React.useCallback(async () => {
+    setIsLoading(true);
+    setErrorMessage(null);
+    try {
+      const data = await githubApi.listConnections(board.id);
+      setConnections(data);
+    } catch (cause) {
+      setConnections([]);
+      setErrorMessage(
+        getUserFacingApiError(cause, "Could not load connected GitHub repositories.")
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  }, [board.id]);
 
   React.useEffect(() => {
     if (!isOpen) return;
-    let isActive = true;
-    setIsLoading(true);
-    setBackendError(null);
-    void githubApi
-      .getGitHubConfig(board.id)
-      .then((data) => {
-        if (!isActive) return;
-        setConfig(data);
-        setRepositoryName(data.repositoryName);
-      })
-      .catch(() => {
-        if (!isActive) return;
-        setConfig(null);
-        setBackendError(
-          "GitHub configuration is not available yet. The backend route has not been implemented."
-        );
-      })
-      .finally(() => {
-        if (isActive) setIsLoading(false);
-      });
-    return () => {
-      isActive = false;
-    };
-  }, [board.id, isOpen]);
+    void loadConnections();
+  }, [isOpen, loadConnections]);
 
-  const handleConfigure = async (event: React.FormEvent) => {
-    event.preventDefault();
-    setIsSaving(true);
-    setBackendError(null);
+  const handleStartGitHubOAuth = async () => {
+    setErrorMessage(null);
+    setIsStartingOAuth(true);
     try {
-      const savedConfig = await githubApi.configureGitHub(board.id, {
-        repositoryName: repositoryName.trim(),
-        webhookSecret,
+      const { authorizationUrl, loginToken } = await authApi.startGitHubOAuth({
+        mode: "connect_repo",
+        boardId: board.id,
+        returnTo: `/boards/${board.id}`,
       });
-      setConfig(savedConfig);
-      setRepositoryName(savedConfig.repositoryName);
-      setWebhookSecret("");
-      toast.success("GitHub connected to this Board.");
+      sessionStorage.setItem("nexora_oauth_state_github", loginToken);
+      window.location.assign(authorizationUrl);
     } catch (cause) {
-      setBackendError(
-        getUserFacingApiError(
-          cause,
-          "GitHub configuration is not available yet. The backend route has not been implemented."
-        )
+      setIsStartingOAuth(false);
+      setErrorMessage(
+        getUserFacingApiError(cause, "Could not start GitHub OAuth authorization.")
+      );
+    }
+  };
+
+  const handleAttachRepository = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const trimmedRepo = repoFullName.trim();
+    if (!REPO_PATTERN.test(trimmedRepo)) {
+      setErrorMessage("Enter a valid repository in owner/repo format (for example, nexora/backend).");
+      return;
+    }
+
+    const trimmedPat = usePatFallback ? personalAccessToken.trim() : "";
+    if (usePatFallback && !trimmedPat) {
+      setErrorMessage("Enter a Fine-grained Personal Access Token or switch back to GitHub OAuth.");
+      return;
+    }
+
+    setIsConnectingRepo(true);
+    setErrorMessage(null);
+    try {
+      const created = await githubApi.connectRepository(board.id, {
+        repoFullName: trimmedRepo,
+        ...(trimmedPat ? { personalAccessToken: trimmedPat } : {}),
+      });
+      setConnections((prev) => {
+        const withoutExisting = prev.filter((item) => item.id !== created.id);
+        return [created, ...withoutExisting];
+      });
+      setRepoFullName("");
+      setPersonalAccessToken("");
+      toast.success(`Connected ${created.repoFullName} to this Board.`);
+    } catch (cause) {
+      setErrorMessage(
+        getUserFacingApiError(cause, "Could not connect the repository to this Board.")
       );
     } finally {
-      setIsSaving(false);
+      setIsConnectingRepo(false);
     }
   };
 
-  const handleDisconnect = async () => {
-    setIsSaving(true);
-    setBackendError(null);
+  const handleSyncNow = async (connection: GitHubConnection) => {
+    setSyncingId(connection.id);
+    setErrorMessage(null);
     try {
-      await githubApi.disconnectGitHub(board.id);
-      setConfig(null);
-      setRepositoryName("");
-      toast.success("GitHub disconnected from this Board.");
+      const result = await githubApi.syncConnection(board.id, connection.id);
+      setConnections((prev) =>
+        prev.map((item) =>
+          item.id === connection.id
+            ? { ...item, lastSyncedAt: result.lastSyncedAt || new Date().toISOString() }
+            : item
+        )
+      );
+      toast.success(
+        `Synced ${connection.repoFullName}: ${result.commitsSynced} commit(s), ${result.pullRequestsSynced} PR(s) processed.`
+      );
     } catch (cause) {
-      setBackendError(getUserFacingApiError(cause, "Could not disconnect GitHub from this Board."));
+      const message = getUserFacingApiError(
+        cause,
+        `Could not sync ${connection.repoFullName}.`
+      );
+      setErrorMessage(message);
+      toast.error(message);
     } finally {
-      setIsSaving(false);
+      setSyncingId(null);
     }
   };
+
+  const handleConfirmDisconnect = async () => {
+    if (!pendingDisconnect) return;
+    setIsDisconnecting(true);
+    setErrorMessage(null);
+    try {
+      await githubApi.disconnectConnection(board.id, pendingDisconnect.id);
+      setConnections((prev) => prev.filter((item) => item.id !== pendingDisconnect.id));
+      toast.success(`Disconnected ${pendingDisconnect.repoFullName}.`);
+    } catch (cause) {
+      const message = getUserFacingApiError(
+        cause,
+        `Could not disconnect ${pendingDisconnect.repoFullName}.`
+      );
+      setErrorMessage(message);
+      toast.error(message);
+    } finally {
+      setIsDisconnecting(false);
+    }
+  };
+
+  const webhookUrlToDisplay =
+    connections.find((item) => item.webhookUrl)?.webhookUrl || GITHUB_WEBHOOK_URL;
 
   const handleCopyWebhookUrl = async () => {
     try {
-      await navigator.clipboard.writeText(config?.webhookUrl || GITHUB_WEBHOOK_URL);
+      await navigator.clipboard.writeText(webhookUrlToDisplay);
       toast.success("Webhook URL copied.");
     } catch {
       toast.error("Could not copy the webhook URL.");
@@ -109,151 +241,333 @@ export const GitHubConfigModal: React.FC<GitHubConfigModalProps> = ({ board, isO
   if (!isOpen) return null;
 
   return (
-    <DialogRoot
-      open={isOpen}
-      onOpenChange={(open) => {
-        if (!open && !isSaving) onClose();
-      }}
-    >
-      <DialogContent
-        size="md"
-        aria-labelledby="github-config-title"
-        onEscapeKeyDown={(event) => {
-          if (isSaving) event.preventDefault();
-        }}
-        onInteractOutside={(event) => {
-          if (isSaving) event.preventDefault();
+    <>
+      <DialogRoot
+        open={isOpen}
+        onOpenChange={(open) => {
+          if (!open && !isBusy) onClose();
         }}
       >
-        <DialogHeader>
-          <div className="flex min-w-0 flex-1 items-center gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-neutral-900 text-white">
-              <Github className="h-5 w-5" aria-hidden="true" />
-            </span>
-            <div className="min-w-0">
-              <DialogTitle
-                id="github-config-title"
-                className="text-base font-bold text-neutral-900"
-              >
-                GitHub Connector
-              </DialogTitle>
-              <DialogDescription className="mt-1 text-xs text-neutral-500">
-                Connect a repository to Board {board.name}.
-              </DialogDescription>
+        <DialogContent
+          size="lg"
+          aria-labelledby="github-config-title"
+          onEscapeKeyDown={(event) => {
+            if (isBusy) event.preventDefault();
+          }}
+          onInteractOutside={(event) => {
+            if (isBusy) event.preventDefault();
+          }}
+        >
+          <DialogHeader>
+            <div className="flex min-w-0 flex-1 items-center gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-neutral-900 text-white">
+                <Github className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <DialogTitle
+                  id="github-config-title"
+                  className="text-base font-bold text-neutral-900"
+                >
+                  GitHub Repositories
+                </DialogTitle>
+                <DialogDescription className="mt-0.5 text-xs text-neutral-500">
+                  Attach one or more repositories to Board {board.name} to track commits and pull
+                  requests on cards.
+                </DialogDescription>
+              </div>
             </div>
-          </div>
-          <DialogClose asChild>
-            <button
-              type="button"
-              aria-label="Close GitHub connector"
-              disabled={isSaving}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-900 disabled:opacity-50"
-            >
-              <X className="h-4 w-4" aria-hidden="true" />
-            </button>
-          </DialogClose>
-        </DialogHeader>
-
-        <DialogBody className="space-y-4">
-          {config?.isActive ? (
-            <div className="border-success-200 text-success-800 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-success-50 px-4 py-3 text-sm">
-              <span className="min-w-0 truncate">Connected · {config.repositoryName}</span>
-              <Button
+            <DialogClose asChild>
+              <button
                 type="button"
-                variant="outline"
-                size="sm"
-                disabled={isSaving}
-                onClick={() => void handleDisconnect()}
+                aria-label="Close GitHub connector"
+                disabled={isBusy}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-900 disabled:opacity-50"
               >
-                {isSaving ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Unplug className="h-4 w-4" />
-                )}
-                Disconnect
-              </Button>
-            </div>
-          ) : (
-            <form onSubmit={(event) => void handleConfigure(event)} className="space-y-4">
-              <label className="block space-y-1.5 text-xs font-semibold text-neutral-700">
-                <span>Repository (owner/repo)</span>
-                <input
-                  aria-label="Repository (owner/repo)"
-                  required
-                  pattern="[^/]+/[^/]+"
-                  placeholder="nexora-org/nexora-backend"
-                  value={repositoryName}
-                  onChange={(event) => setRepositoryName(event.target.value)}
-                  disabled={isLoading || isSaving}
-                  className="h-10 w-full rounded-lg border border-neutral-300 bg-white px-3 text-sm font-normal text-neutral-900 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
-                />
-              </label>
-              <label className="block space-y-1.5 text-xs font-semibold text-neutral-700">
-                <span>Webhook secret</span>
-                <input
-                  aria-label="Webhook Secret"
-                  type="password"
-                  required
-                  value={webhookSecret}
-                  onChange={(event) => setWebhookSecret(event.target.value)}
-                  disabled={isLoading || isSaving}
-                  className="h-10 w-full rounded-lg border border-neutral-300 bg-white px-3 text-sm font-normal text-neutral-900 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
-                />
-              </label>
-              <Button type="submit" disabled={isLoading || isSaving}>
-                {isSaving || isLoading ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Github className="h-4 w-4" />
-                )}
-                Connect
-              </Button>
-            </form>
-          )}
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </DialogClose>
+          </DialogHeader>
 
-          <div className="space-y-2 rounded-xl bg-neutral-50 p-4">
-            <label
-              htmlFor="github-webhook-url"
-              className="block text-xs font-semibold text-neutral-700"
+          <DialogBody className="max-h-[70vh] space-y-5 overflow-y-auto">
+            {/* 1. Connected Repositories List */}
+            <section aria-label="Connected repositories" className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-neutral-500">
+                  Connected Repositories ({connections.length})
+                </h3>
+                {!isLoading && (
+                  <button
+                    type="button"
+                    onClick={() => void loadConnections()}
+                    disabled={isBusy}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-neutral-500 transition-colors hover:text-neutral-900 disabled:opacity-50"
+                  >
+                    <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                    Refresh
+                  </button>
+                )}
+              </div>
+
+              {isLoading ? (
+                <div
+                  role="status"
+                  className="flex items-center justify-center gap-2 rounded-xl border border-neutral-200 bg-neutral-50 py-6 text-xs text-neutral-500"
+                >
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  <span>Loading connected repositories...</span>
+                </div>
+              ) : connections.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-neutral-300 bg-neutral-50/70 px-4 py-5 text-center text-xs text-neutral-500">
+                  No repositories connected yet. Authorize with GitHub OAuth or enter a repository
+                  below to get started.
+                </div>
+              ) : (
+                <ul className="space-y-2.5">
+                  {connections.map((connection) => {
+                    const statusMeta = getWebhookStatusMeta(connection.webhookStatus);
+                    const isSyncingThis = syncingId === connection.id;
+                    return (
+                      <li
+                        key={connection.id}
+                        className="rounded-xl border border-neutral-200 bg-white p-3.5 shadow-2xs"
+                      >
+                        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                          <div className="min-w-0 space-y-1.5">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <a
+                                href={`https://github.com/${connection.repoFullName}`}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1.5 text-sm font-semibold text-neutral-900 hover:text-primary-700"
+                              >
+                                <Github className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                <span className="truncate">{connection.repoFullName}</span>
+                                <ExternalLink
+                                  className="h-3 w-3 shrink-0 text-neutral-400"
+                                  aria-hidden="true"
+                                />
+                              </a>
+                              <span
+                                className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${statusMeta.className}`}
+                              >
+                                {statusMeta.icon === "active" && (
+                                  <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                )}
+                                {statusMeta.icon === "local" && (
+                                  <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                )}
+                                {statusMeta.icon === "failed" && (
+                                  <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                )}
+                                {statusMeta.icon === "pending" && (
+                                  <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                )}
+                                <span>{statusMeta.label}</span>
+                              </span>
+                            </div>
+
+                            <p className="text-[11px] text-neutral-500">
+                              {formatSyncTimestamp(connection.lastSyncedAt)}
+                              {connection.authMode ? ` · Auth: ${connection.authMode}` : ""}
+                            </p>
+                          </div>
+
+                          <div className="flex shrink-0 items-center gap-2">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={isBusy}
+                              onClick={() => void handleSyncNow(connection)}
+                              aria-label={`Sync now ${connection.repoFullName}`}
+                              className="h-8 gap-1.5 text-xs"
+                            >
+                              {isSyncingThis ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                              ) : (
+                                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                              )}
+                              <span>{isSyncingThis ? "Syncing..." : "Sync Now"}</span>
+                            </Button>
+
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={isBusy}
+                              onClick={() => setPendingDisconnect(connection)}
+                              aria-label={`Disconnect ${connection.repoFullName}`}
+                              className="h-8 gap-1.5 border-rose-200 text-xs text-rose-700 hover:bg-rose-50 hover:text-rose-800"
+                            >
+                              <Unplug className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>Disconnect</span>
+                            </Button>
+                          </div>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
+
+            {/* 2. Attach Repository Form (OAuth + Fallback Fine-grained PAT) */}
+            <section
+              aria-label="Attach repository"
+              className="space-y-3.5 rounded-xl border border-neutral-200 bg-neutral-50/60 p-4"
             >
-              Webhook URL
-            </label>
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <input
-                id="github-webhook-url"
-                readOnly
-                value={config?.webhookUrl || GITHUB_WEBHOOK_URL}
-                className="h-10 min-w-0 flex-1 rounded-lg border border-neutral-300 bg-white px-3 text-xs text-neutral-600"
-              />
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => void handleCopyWebhookUrl()}
-                className="shrink-0"
+              <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <h3 className="text-xs font-semibold text-neutral-900">Attach a Repository</h3>
+                  <p className="mt-0.5 text-[11px] text-neutral-500">
+                    Connect via GitHub OAuth for automatic access, or provide a Fine-grained PAT as
+                    a fallback.
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={isBusy}
+                  onClick={() => void handleStartGitHubOAuth()}
+                  className="h-8 shrink-0 gap-1.5 bg-white text-xs font-semibold"
+                >
+                  {isStartingOAuth ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Github className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  <span>
+                    {isStartingOAuth ? "Redirecting..." : "Connect GitHub Account"}
+                  </span>
+                </Button>
+              </div>
+
+              <form onSubmit={(event) => void handleAttachRepository(event)} className="space-y-3">
+                <label className="block space-y-1.5 text-xs font-semibold text-neutral-700">
+                  <span>Repository (owner/repo)</span>
+                  <input
+                    aria-label="Repository (owner/repo)"
+                    required
+                    pattern="[^/\s]+/[^/\s]+"
+                    placeholder="NEXORA-UIT/be"
+                    value={repoFullName}
+                    onChange={(event) => setRepoFullName(event.target.value)}
+                    disabled={isBusy}
+                    className="h-9 w-full rounded-lg border border-neutral-300 bg-white px-3 text-sm font-normal text-neutral-900 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                  />
+                </label>
+
+                <div className="space-y-2">
+                  <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-neutral-700">
+                    <input
+                      type="checkbox"
+                      checked={usePatFallback}
+                      onChange={(event) => {
+                        setUsePatFallback(event.target.checked);
+                        if (!event.target.checked) setPersonalAccessToken("");
+                      }}
+                      disabled={isBusy}
+                      className="h-3.5 w-3.5 rounded border-neutral-300 text-primary-600 focus:ring-primary-500"
+                    />
+                    <KeyRound className="h-3.5 w-3.5 text-neutral-500" aria-hidden="true" />
+                    <span>Use Fine-grained Personal Access Token (fallback)</span>
+                  </label>
+
+                  {usePatFallback && (
+                    <label className="block space-y-1 text-xs font-semibold text-neutral-700">
+                      <span>Fine-grained PAT</span>
+                      <input
+                        aria-label="Fine-grained PAT"
+                        type="password"
+                        autoComplete="off"
+                        placeholder="github_pat_..."
+                        value={personalAccessToken}
+                        onChange={(event) => setPersonalAccessToken(event.target.value)}
+                        disabled={isBusy}
+                        className="h-9 w-full rounded-lg border border-neutral-300 bg-white px-3 text-sm font-normal text-neutral-900 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                      />
+                      <span className="block text-[11px] font-normal text-neutral-500">
+                        Encrypted at rest on the server and never displayed again after saving.
+                      </span>
+                    </label>
+                  )}
+                </div>
+
+                <Button type="submit" size="sm" disabled={isBusy} className="gap-1.5">
+                  {isConnectingRepo ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  <span>{isConnectingRepo ? "Attaching..." : "Attach Repository"}</span>
+                </Button>
+              </form>
+            </section>
+
+            {/* 3. Webhook URL Reference */}
+            <div className="space-y-2 rounded-xl bg-neutral-50 p-3.5">
+              <label
+                htmlFor="github-webhook-url"
+                className="block text-xs font-semibold text-neutral-700"
               >
-                <Copy className="h-4 w-4" />
-                Copy URL
-              </Button>
+                Webhook Endpoint URL
+              </label>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <input
+                  id="github-webhook-url"
+                  readOnly
+                  value={webhookUrlToDisplay}
+                  className="h-9 min-w-0 flex-1 rounded-lg border border-neutral-300 bg-white px-3 font-mono text-xs text-neutral-600"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void handleCopyWebhookUrl()}
+                  className="h-9 shrink-0 gap-1.5 text-xs"
+                >
+                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                  Copy URL
+                </Button>
+              </div>
             </div>
-          </div>
 
-          {backendError && (
-            <p
-              role="alert"
-              className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800"
-            >
-              {backendError}
-            </p>
-          )}
-        </DialogBody>
+            {errorMessage && (
+              <p
+                role="alert"
+                className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800"
+              >
+                {errorMessage}
+              </p>
+            )}
+          </DialogBody>
 
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={onClose} disabled={isSaving}>
-            Close
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </DialogRoot>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose} disabled={isBusy}>
+              Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </DialogRoot>
+
+      {/* Radix ConfirmDialog for repo disconnect */}
+      <ConfirmDialog
+        open={pendingDisconnect !== null}
+        onOpenChange={(open) => {
+          if (!open && !isDisconnecting) setPendingDisconnect(null);
+        }}
+        title={
+          pendingDisconnect
+            ? `Disconnect "${pendingDisconnect.repoFullName}"?`
+            : "Disconnect repository?"
+        }
+        description={`This repository will be detached from "${board.name}". Previously linked commits and pull requests on cards will remain visible, but new activity will stop syncing.`}
+        confirmLabel="Disconnect"
+        variant="destructive"
+        isLoading={isDisconnecting}
+        onConfirm={handleConfirmDisconnect}
+      />
+    </>
   );
 };

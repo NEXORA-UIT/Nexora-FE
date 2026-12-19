@@ -1,5 +1,5 @@
 import * as React from "react";
-import { useNavigate, useParams, Link, useSearchParams } from "react-router-dom";
+import { useNavigate, useParams, Link, useSearchParams, useLocation } from "react-router-dom";
 import { ArrowLeft, AlertCircle, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { ROUTES } from "@/constants/routes";
@@ -9,6 +9,7 @@ import {
   BoardDetailHeader,
   BoardDetailToolbar,
   BoardMembersDialog,
+  GitHubConfigModal,
   KanbanBoard,
   KanbanColumnSkeleton,
   CardDetailDrawer,
@@ -44,6 +45,7 @@ import {
 export const BoardDetailPage: React.FC = () => {
   const { boardId } = useParams<{ boardId: string }>();
   const navigate = useNavigate();
+  const location = useLocation();
   const { fetchGitActivity } = useGitHubCardActivity();
   const boardContainerRef = React.useRef<HTMLDivElement>(null);
   const { toggleDrawer: toggleAiCopilot } = useAiCopilotStore();
@@ -166,6 +168,7 @@ export const BoardDetailPage: React.FC = () => {
   );
 
   const [isMembersDialogOpen, setIsMembersDialogOpen] = React.useState(false);
+  const [isGitHubConfigOpen, setIsGitHubConfigOpen] = React.useState(false);
   const [isEditBoardModalOpen, setIsEditBoardModalOpen] = React.useState(false);
   const [isArchivedListsOpen, setIsArchivedListsOpen] = React.useState(false);
   const [confirmBoardAction, setConfirmBoardAction] = React.useState<
@@ -176,6 +179,19 @@ export const BoardDetailPage: React.FC = () => {
   React.useEffect(() => {
     if (board?.id) setBackgroundPreset(getBoardBackgroundPreference(board.id));
   }, [board?.id]);
+
+  // Auto-open GitHub config modal after completing GitHub OAuth connect_repo flow
+  React.useEffect(() => {
+    const state = location.state as
+      | { githubConnected?: boolean; providerUsername?: string }
+      | null;
+    if (state?.githubConnected) {
+      setIsGitHubConfigOpen(true);
+      const handle = state.providerUsername ? ` (@${state.providerUsername})` : "";
+      toast.success(`GitHub account${handle} connected. You can now attach repositories.`);
+      navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
+    }
+  }, [location.pathname, location.search, location.state, navigate]);
 
   const handleBackgroundChange = (preset: BoardBackgroundPreset) => {
     setBackgroundPreset(preset);
@@ -422,6 +438,7 @@ export const BoardDetailPage: React.FC = () => {
             }
             leaveBoardDisabledReason={leaveBoardDisabledReason}
             onManageMembers={() => setIsMembersDialogOpen(true)}
+            onOpenGitHubConfig={() => setIsGitHubConfigOpen(true)}
             onEditBoard={handleEditBoardClick}
             onArchiveBoard={() => void handleArchiveOrRestoreBoard()}
             onLeaveBoard={() => void handleLeaveBoard()}
@@ -558,6 +575,15 @@ export const BoardDetailPage: React.FC = () => {
               currentUserId={currentUser?.id}
               onClose={() => setIsMembersDialogOpen(false)}
               onMembersChange={() => void reload()}
+            />
+          )}
+
+          {/* GitHub Multi-Repo Configuration Modal */}
+          {isGitHubConfigOpen && (
+            <GitHubConfigModal
+              board={board}
+              isOpen={isGitHubConfigOpen}
+              onClose={() => setIsGitHubConfigOpen(false)}
             />
           )}
 
