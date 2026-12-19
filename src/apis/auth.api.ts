@@ -13,6 +13,8 @@ import type {
   ApiSuccessResponse,
   OAuthStartResponse,
   OAuthCallbackRequest,
+  GitHubOAuthStartRequest,
+  GitHubOAuthCallbackResponse,
 } from "@/types";
 
 export const authApi = {
@@ -149,28 +151,48 @@ export const authApi = {
   },
 
   /**
-   * Initiate GitHub OAuth sign-in flow
-   * POST /api/v1/auth/oauth/github/start
+   * Upload authenticated user avatar image
+   * POST /api/v1/auth/me/avatar
    */
-  async startGitHubOAuth(): Promise<OAuthStartResponse> {
-    const response = await apiClient.post<ApiSuccessResponse<OAuthStartResponse>>(
-      "/auth/oauth/github/start",
-      {}
+  async uploadAvatar(file: File): Promise<UserProfile> {
+    const formData = new FormData();
+    formData.append("avatar", file);
+    const response = await apiClient.post<ApiSuccessResponse<UserProfile>>(
+      "/auth/me/avatar",
+      formData,
+      {
+        headers: {
+          "Content-Type": "multipart/form-data",
+        },
+      }
     );
     return response.data.data;
   },
 
   /**
-   * Exchange GitHub authorization code & state token for Nexora session tokens
+   * Initiate GitHub OAuth sign-in or repo-connect flow
+   * POST /api/v1/auth/oauth/github/start
+   */
+  async startGitHubOAuth(
+    payload: GitHubOAuthStartRequest = {}
+  ): Promise<OAuthStartResponse> {
+    const response = await apiClient.post<ApiSuccessResponse<OAuthStartResponse>>(
+      "/auth/oauth/github/start",
+      payload
+    );
+    return response.data.data;
+  },
+
+  /**
+   * Exchange GitHub authorization code & state token
    * POST /api/v1/auth/oauth/github/callback
    */
   async handleGitHubOAuthCallback(
     payload: OAuthCallbackRequest
-  ): Promise<AuthTokens> {
-    const response = await apiClient.post<ApiSuccessResponse<AuthTokens>>(
-      "/auth/oauth/github/callback",
-      payload
-    );
+  ): Promise<GitHubOAuthCallbackResponse> {
+    const response = await apiClient.post<
+      ApiSuccessResponse<GitHubOAuthCallbackResponse>
+    >("/auth/oauth/github/callback", payload);
     return response.data.data;
   },
 };

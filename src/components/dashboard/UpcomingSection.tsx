@@ -45,7 +45,7 @@ export const UpcomingSection: React.FC<UpcomingSectionProps> = ({ tasks, isLoadi
         <ul className="mt-4 space-y-2">
           {upcomingTasks.map((task) => (
             <li key={task.id}>
-              <Link to={getBoardDetailRoute(task.boardId)} className="flex items-start gap-3 rounded-xl p-2 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+              <Link to={getBoardDetailRoute(task.boardId, task.id)} className="flex items-start gap-3 rounded-xl p-2 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
                 <span className="flex h-10 w-10 shrink-0 flex-col items-center justify-center rounded-xl bg-blue-50 text-blue-800">
                   <Clock3 aria-hidden="true" className="h-3.5 w-3.5" />
                   <span className="mt-0.5 text-[9px] font-bold">{new Date(task.dueDate!).getDate()}</span>

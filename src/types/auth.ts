@@ -99,6 +99,10 @@ export interface UserProfile {
   email: string;
   fullName: string;
   avatarUrl: string | null;
+  systemRole?: "USER" | "SYSTEM_ADMIN" | string;
+  headline?: string | null;
+  skills?: string[];
+  bio?: string | null;
   status: "ACTIVE" | "LOCKED" | string;
   createdAt: string;
   updatedAt: string;
@@ -147,7 +151,27 @@ export interface ResetPasswordRequest {
 export interface OAuthStartResponse {
   authorizationUrl: string;
   loginToken: string;
+  mode?: "login" | "connect_repo";
 }
+
+export interface GitHubOAuthStartRequest {
+  mode?: "login" | "connect_repo";
+  boardId?: string;
+  returnTo?: string;
+}
+
+export interface GitHubConnectRepoResponse {
+  mode: "connect_repo";
+  connected: boolean;
+  providerUsername: string;
+  scopes: string[];
+  boardId: string | null;
+  returnTo: string | null;
+}
+
+export type GitHubOAuthCallbackResponse =
+  | (AuthTokens & { mode?: "login" })
+  | GitHubConnectRepoResponse;
 
 export interface OAuthCallbackRequest {
   code: string;

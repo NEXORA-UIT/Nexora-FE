@@ -20,6 +20,7 @@ import {
   ConfirmDeleteBoardDialog,
 } from "@/components/boards";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useWorkspaceBoards } from "@/hooks";
 import { useWorkspaceStore } from "@/stores/workspace.store";
 import { useAuthStore } from "@/stores/auth.store";
@@ -33,6 +34,8 @@ export const BoardsPage: React.FC = () => {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = React.useState<WorkspaceTabId>("overview");
   const [isCreateWorkspaceOpen, setIsCreateWorkspaceOpen] = React.useState(false);
+  const [isLeaveWorkspaceConfirmOpen, setIsLeaveWorkspaceConfirmOpen] = React.useState(false);
+  const [isLeavingWorkspace, setIsLeavingWorkspace] = React.useState(false);
 
   const {
     isInitialized,
@@ -127,13 +130,14 @@ export const BoardsPage: React.FC = () => {
     }
   };
 
-  const handleLeaveWorkspace = async () => {
+  const handleLeaveWorkspace = () => {
     if (!workspace) return;
-    const confirmed = window.confirm(
-      `Leave "${workspace.name}"? You will lose access to its Boards and assigned work.`
-    );
-    if (!confirmed) return;
+    setIsLeaveWorkspaceConfirmOpen(true);
+  };
 
+  const handleConfirmLeaveWorkspace = async () => {
+    if (!workspace) return;
+    setIsLeavingWorkspace(true);
     try {
       await leaveWorkspace(workspace.id);
       toast.success(`You left "${workspace.name}".`);
@@ -143,6 +147,8 @@ export const BoardsPage: React.FC = () => {
       } else {
         toast.error(getUserFacingApiError(err, "Failed to leave this Workspace."));
       }
+    } finally {
+      setIsLeavingWorkspace(false);
     }
   };
 
@@ -390,6 +396,18 @@ export const BoardsPage: React.FC = () => {
         onClose={() => setDeleteTargetBoard(null)}
         onConfirm={handleConfirmDelete}
         isDeleting={isDeleting}
+      />
+
+      {/* 7. Leave Workspace Confirmation Dialog */}
+      <ConfirmDialog
+        open={isLeaveWorkspaceConfirmOpen}
+        onOpenChange={setIsLeaveWorkspaceConfirmOpen}
+        title={`Leave "${workspace.name}"?`}
+        description="You will lose access to its Boards and assigned work."
+        confirmLabel="Leave workspace"
+        variant="destructive"
+        isLoading={isLeavingWorkspace}
+        onConfirm={handleConfirmLeaveWorkspace}
       />
     </div>
   );

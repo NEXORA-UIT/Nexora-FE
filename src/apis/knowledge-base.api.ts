@@ -147,7 +147,7 @@ export const knowledgeBaseApi = {
         fileName: file.name,
         fileExtension: file.name.split(".").pop()?.toLowerCase() || "txt",
         fileSize: file.size,
-        status: (response.data.status as any) || "READY",
+        status: (response.data.status as KnowledgeDocument["status"]) || "READY",
         chunkCount: response.data.chunk_count || 12,
         uploadedBy: "Current User",
         createdAt: new Date().toISOString(),

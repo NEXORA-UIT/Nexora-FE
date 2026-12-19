@@ -73,6 +73,7 @@ export interface ArchivedBoardCardProps {
 
 export interface BoardActionMenuProps {
   board: Board;
+  onOpen?: (board: Board) => void;
   onArchive?: (id: string) => void;
   onRestore?: (id: string) => void;
   onDelete?: (id: string) => void;

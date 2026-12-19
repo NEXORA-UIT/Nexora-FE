@@ -91,15 +91,37 @@ export const OAuthCallbackPage: React.FC = () => {
 
       // 5. Exchange code and state with backend
       try {
-        const tokens = isGoogle
+        const result = isGoogle
           ? await authApi.handleGoogleOAuthCallback({ code, state })
           : await authApi.handleGitHubOAuthCallback({ code, state });
 
         // State is valid and successfully consumed; clear from sessionStorage
         sessionStorage.removeItem(stateStorageKey);
 
+        if ("mode" in result && result.mode === "connect_repo") {
+          const fallbackPath = result.boardId
+            ? `/boards/${result.boardId}`
+            : ROUTES.HOME;
+          const safeReturnTo =
+            result.returnTo &&
+            result.returnTo.startsWith("/") &&
+            !result.returnTo.startsWith("//")
+              ? result.returnTo
+              : null;
+          navigate(safeReturnTo || fallbackPath, {
+            replace: true,
+            state: {
+              githubConnected: true,
+              providerUsername: result.providerUsername,
+            },
+          });
+          return;
+        }
+
         // 6. Synchronize session with auth store
-        setAuth(tokens);
+        if ("accessToken" in result) {
+          setAuth(result);
+        }
 
         // 7. Redirect to authenticated landing
         navigate(ROUTES.HOME, { replace: true });

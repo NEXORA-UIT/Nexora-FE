@@ -8,6 +8,8 @@ export * from "./CardTagBadge";
 export * from "./KanbanCard";
 export * from "./AddCardInline";
 export * from "./AddColumnInline";
+export * from "./ArchivedListsModal";
+export * from "./ColumnOptionsMenu";
 export * from "./KanbanColumn";
 export * from "./KanbanColumnSkeleton";
 export * from "./KanbanBoard";
