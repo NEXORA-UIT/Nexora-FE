@@ -177,7 +177,7 @@ export const MyTasksPage: React.FC = () => {
               <div className="min-w-0">
                 <p className="font-mono text-[11px] font-medium text-neutral-500">{task.code}</p>
                 <Link
-                  to={getBoardDetailRoute(task.boardId)}
+                  to={getBoardDetailRoute(task.boardId, task.id)}
                   className="hover:text-primary-700 mt-0.5 block truncate text-sm font-semibold text-neutral-900"
                 >
                   {task.title}

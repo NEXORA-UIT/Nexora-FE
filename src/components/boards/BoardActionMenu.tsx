@@ -11,6 +11,7 @@ import type { BoardActionMenuProps } from "@/types";
 
 export const BoardActionMenu: React.FC<BoardActionMenuProps> = ({
   board,
+  onOpen,
   onArchive,
   onRestore,
   onDelete,
@@ -38,18 +39,22 @@ export const BoardActionMenu: React.FC<BoardActionMenuProps> = ({
       >
         {!isArchived ? (
           <>
-            <DropdownMenuItem onClick={() => {}}>
+            <DropdownMenuItem onClick={() => onOpen?.(board)}>
               <ExternalLink className="h-3.5 w-3.5 text-neutral-500" />
               <span>Open Board</span>
             </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              onClick={() => onArchive?.(board.id)}
-              className="text-amber-700 hover:bg-amber-50 hover:text-amber-800 focus:bg-amber-50 focus:text-amber-800"
-            >
-              <Archive className="h-3.5 w-3.5 text-amber-600" />
-              <span>Archive Board</span>
-            </DropdownMenuItem>
+            {onArchive && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onClick={() => onArchive(board.id)}
+                  className="text-amber-700 hover:bg-amber-50 hover:text-amber-800 focus:bg-amber-50 focus:text-amber-800"
+                >
+                  <Archive className="h-3.5 w-3.5 text-amber-600" />
+                  <span>Archive Board</span>
+                </DropdownMenuItem>
+              </>
+            )}
           </>
         ) : (
           <>

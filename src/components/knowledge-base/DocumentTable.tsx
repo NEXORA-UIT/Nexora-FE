@@ -77,7 +77,7 @@ export const DocumentTable: React.FC<DocumentTableProps> = ({
           <Filter className="h-3.5 w-3.5 text-neutral-400" />
           <select
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as any)}
+            onChange={(e) => setStatusFilter(e.target.value as DocumentStatus | "ALL")}
             className="h-9 rounded-lg border border-neutral-200 bg-white px-2.5 text-xs font-medium text-neutral-700 outline-none focus:border-primary-500"
           >
             <option value="ALL">All Statuses</option>

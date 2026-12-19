@@ -56,9 +56,9 @@ export const useKnowledgeBaseStore = create<KnowledgeBaseState>((set, get) => ({
     try {
       const docs = await knowledgeBaseApi.listDocuments(boardId);
       set({ documents: docs, isLoading: false });
-    } catch (err: any) {
+    } catch (err: unknown) {
       set({
-        errorMessage: err.message || "Failed to load documents",
+        errorMessage: err instanceof Error ? err.message : "Failed to load documents",
         isLoading: false,
       });
     }
@@ -81,9 +81,9 @@ export const useKnowledgeBaseStore = create<KnowledgeBaseState>((set, get) => ({
       // Start periodic status poller for asynchronous ingestion
       get().pollProcessingDocuments();
       return newDoc;
-    } catch (err: any) {
+    } catch (err: unknown) {
       set({
-        errorMessage: err.message || "Failed to upload document",
+        errorMessage: err instanceof Error ? err.message : "Failed to upload document",
         isUploading: false,
         uploadProgress: 0,
       });
@@ -98,8 +98,8 @@ export const useKnowledgeBaseStore = create<KnowledgeBaseState>((set, get) => ({
       set({
         documents: get().documents.filter((d) => d.id !== documentId),
       });
-    } catch (err: any) {
-      set({ errorMessage: err.message || "Failed to delete document" });
+    } catch (err: unknown) {
+      set({ errorMessage: err instanceof Error ? err.message : "Failed to delete document" });
       throw err;
     }
   },
@@ -110,9 +110,9 @@ export const useKnowledgeBaseStore = create<KnowledgeBaseState>((set, get) => ({
     try {
       const answer = await knowledgeBaseApi.queryRAG(boardId, question);
       set({ ragAnswer: answer, isQuerying: false });
-    } catch (err: any) {
+    } catch (err: unknown) {
       set({
-        errorMessage: err.message || "Failed to query RAG",
+        errorMessage: err instanceof Error ? err.message : "Failed to query RAG",
         isQuerying: false,
       });
     }

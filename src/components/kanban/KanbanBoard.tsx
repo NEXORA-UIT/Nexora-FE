@@ -40,6 +40,15 @@ export interface KanbanBoardProps {
   onAddColumn: (name: string, category: ListCategory) => Promise<void> | void;
   onCardClick?: (card: KanbanCardType) => void;
   onColumnOptionsClick?: (list: KanbanList) => void;
+  onUpdateList?: (
+    listId: string,
+    payload: { name?: string; category?: ListCategory }
+  ) => Promise<void> | void;
+  onMoveList?: (listId: string, direction: "left" | "right") => Promise<void> | void;
+  onArchiveList?: (
+    listId: string,
+    payload?: { moveCardsToListId?: string; archiveCards?: boolean }
+  ) => Promise<void> | void;
   backgroundPreset?: BoardBackgroundPreset;
 }
 
@@ -70,6 +79,9 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   onAddColumn,
   onCardClick,
   onColumnOptionsClick,
+  onUpdateList,
+  onMoveList,
+  onArchiveList,
   backgroundPreset = DEFAULT_BOARD_BACKGROUND,
 }) => {
   const [addingCardListId, setAddingCardListId] = React.useState<string | null>(null);
@@ -209,14 +221,20 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
         role="region"
         aria-label="Board canvas"
       >
-        {previewLists.map((list) => (
+        {previewLists.map((list, index) => (
           <KanbanColumn
             key={list.id}
             list={list}
+            allLists={previewLists}
+            canMoveLeft={index > 0}
+            canMoveRight={index < previewLists.length - 1}
             isAddingCard={addingCardListId === list.id}
             onSetAddingCard={(isAdding) => setAddingCardListId(isAdding ? list.id : null)}
             onAddCard={(title) => onAddCard(list.id, title)}
             onColumnOptionsClick={onColumnOptionsClick}
+            onUpdateList={onUpdateList}
+            onMoveList={onMoveList}
+            onArchiveList={onArchiveList}
           >
             <SortableContext
               items={list.cards.map((c) => c.id)}

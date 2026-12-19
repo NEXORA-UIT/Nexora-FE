@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { ROUTES } from "@/constants/routes";
 import { useBoardDetail, useGitHubCardActivity } from "@/hooks";
 import {
+  ArchivedListsModal,
   BoardDetailHeader,
   BoardDetailToolbar,
   BoardMembersDialog,
@@ -14,15 +15,18 @@ import {
   BoardCalendar,
   BoardPlanningView,
 } from "@/components/kanban";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 
 import { Button } from "@/components/ui/button";
 import { boardApi } from "@/apis/board.api";
+import { listApi } from "@/apis/list.api";
 import { EditBoardModal } from "@/components/boards";
 import { AiCopilotDrawer } from "@/components/ai-copilot";
 import { useAuthStore } from "@/stores/auth.store";
 import { useWorkspaceStore } from "@/stores/workspace.store";
 import { useAiCopilotStore } from "@/stores/ai-copilot.store";
 import { canUserManageDependencies } from "@/utils";
+import { getUserFacingApiError } from "@/utils/api-error-message";
 import {
   isWorkspaceArchived,
   isWorkspaceFrozen,
@@ -163,6 +167,11 @@ export const BoardDetailPage: React.FC = () => {
 
   const [isMembersDialogOpen, setIsMembersDialogOpen] = React.useState(false);
   const [isEditBoardModalOpen, setIsEditBoardModalOpen] = React.useState(false);
+  const [isArchivedListsOpen, setIsArchivedListsOpen] = React.useState(false);
+  const [confirmBoardAction, setConfirmBoardAction] = React.useState<
+    "archive" | "restore" | "leave" | null
+  >(null);
+  const [isConfirmingBoardAction, setIsConfirmingBoardAction] = React.useState(false);
 
   React.useEffect(() => {
     if (board?.id) setBackgroundPreset(getBoardBackgroundPreference(board.id));
@@ -248,28 +257,12 @@ export const BoardDetailPage: React.FC = () => {
     toast.success("Board updated successfully.");
   };
 
-  const handleArchiveOrRestoreBoard = async () => {
+  const handleArchiveOrRestoreBoard = () => {
     if (!board || !canManageBoard || !workspace || !assertWorkspaceIsOperable(workspace)) return;
-    const isArchived = board.status === "ARCHIVED";
-    const action = isArchived ? "restore" : "archive";
-    if (!window.confirm(`Are you sure you want to ${action} "${board.name}"?`)) return;
-
-    try {
-      if (isArchived) {
-        await boardApi.restoreBoard(board.id);
-        await reload();
-        toast.success("Board restored.");
-      } else {
-        await boardApi.archiveBoard(board.id);
-        toast.success("Board archived.");
-        navigate(ROUTES.BOARDS);
-      }
-    } catch (cause) {
-      toast.error(cause instanceof Error ? cause.message : `Could not ${action} the Board.`);
-    }
+    setConfirmBoardAction(board.status === "ARCHIVED" ? "restore" : "archive");
   };
 
-  const handleLeaveBoard = async () => {
+  const handleLeaveBoard = () => {
     if (
       !board ||
       isWorkspaceOwner ||
@@ -279,16 +272,32 @@ export const BoardDetailPage: React.FC = () => {
     ) {
       return;
     }
-    if (!window.confirm(`Leave "${board.name}"? Your assignments on this Board will be removed.`)) {
-      return;
-    }
+    setConfirmBoardAction("leave");
+  };
 
+  const handleConfirmBoardAction = async () => {
+    if (!board || !confirmBoardAction) return;
+    setIsConfirmingBoardAction(true);
     try {
-      await boardApi.leaveBoard(board.id);
-      toast.success(`You left "${board.name}".`);
-      navigate(ROUTES.BOARDS);
+      if (confirmBoardAction === "restore") {
+        await boardApi.restoreBoard(board.id);
+        await reload();
+        toast.success("Board restored.");
+      } else if (confirmBoardAction === "archive") {
+        await boardApi.archiveBoard(board.id);
+        toast.success("Board archived.");
+        navigate(ROUTES.BOARDS);
+      } else if (confirmBoardAction === "leave") {
+        await boardApi.leaveBoard(board.id);
+        toast.success(`You left "${board.name}".`);
+        navigate(ROUTES.BOARDS);
+      }
     } catch (cause) {
-      toast.error(cause instanceof Error ? cause.message : "Could not leave this Board.");
+      toast.error(
+        cause instanceof Error ? cause.message : `Could not ${confirmBoardAction} the Board.`
+      );
+    } finally {
+      setIsConfirmingBoardAction(false);
     }
   };
 
@@ -313,7 +322,49 @@ export const BoardDetailPage: React.FC = () => {
   };
 
   const handleArchivedListsClick = () => {
-    toast.info(`${board?.archivedListsCount ?? 0} archived list(s) stored`);
+    setIsArchivedListsOpen(true);
+  };
+
+  const handleUpdateList = async (
+    listId: string,
+    payload: { name?: string; category?: import("@/types").ListCategory }
+  ) => {
+    try {
+      await listApi.updateList(listId, payload);
+      await reload();
+      toast.success("Column updated.");
+    } catch (cause) {
+      toast.error(getUserFacingApiError(cause, "Could not update the column."));
+      throw cause;
+    }
+  };
+
+  const handleMoveList = async (listId: string, direction: "left" | "right") => {
+    const activeLists = [...(board?.lists ?? [])].sort((a, b) => a.position - b.position);
+    const currentIndex = activeLists.findIndex((item) => item.id === listId);
+    if (currentIndex < 0) return;
+    const targetIndex = direction === "left" ? currentIndex - 1 : currentIndex + 1;
+    if (targetIndex < 0 || targetIndex >= activeLists.length) return;
+    try {
+      await listApi.reorderList(listId, { position: targetIndex });
+      await reload();
+    } catch (cause) {
+      toast.error(getUserFacingApiError(cause, "Could not reorder the column."));
+    }
+  };
+
+  const handleArchiveList = async (
+    listId: string,
+    payload?: { moveCardsToListId?: string; archiveCards?: boolean }
+  ) => {
+    try {
+      await listApi.archiveList(listId, payload);
+      await reload();
+      toast.success("Column archived.");
+    } catch (cause) {
+      toast.error(getUserFacingApiError(cause, "Could not archive the column."));
+      throw cause;
+    }
   };
 
   return (
@@ -418,9 +469,9 @@ export const BoardDetailPage: React.FC = () => {
                 onAddCard={handleAddCard}
                 onAddColumn={handleAddColumn}
                 onCardClick={handleSelectCard}
-                onColumnOptionsClick={(list) => {
-                  toast.info(`Column "${list.name}" options`);
-                }}
+                onUpdateList={handleUpdateList}
+                onMoveList={handleMoveList}
+                onArchiveList={handleArchiveList}
               />
             </div>
           )}
@@ -527,6 +578,50 @@ export const BoardDetailPage: React.FC = () => {
               boardId={board.id}
               boardTitle={board.name}
               onSelectCard={handleSelectCard}
+            />
+          )}
+
+          {/* Archived Lists Modal */}
+          {board && (
+            <ArchivedListsModal
+              boardId={board.id}
+              open={isArchivedListsOpen}
+              onOpenChange={setIsArchivedListsOpen}
+              onRestored={reload}
+            />
+          )}
+
+          {/* Board Action Confirmation Dialog */}
+          {board && (
+            <ConfirmDialog
+              open={confirmBoardAction !== null}
+              onOpenChange={(open) => {
+                if (!open) setConfirmBoardAction(null);
+              }}
+              title={
+                confirmBoardAction === "leave"
+                  ? `Leave "${board.name}"?`
+                  : confirmBoardAction === "restore"
+                    ? `Restore "${board.name}"?`
+                    : `Archive "${board.name}"?`
+              }
+              description={
+                confirmBoardAction === "leave"
+                  ? "Your assignments on this Board will be removed."
+                  : confirmBoardAction === "restore"
+                    ? "This Board will become active again for workspace members."
+                    : "This Board will be archived and hidden from active boards."
+              }
+              confirmLabel={
+                confirmBoardAction === "leave"
+                  ? "Leave"
+                  : confirmBoardAction === "restore"
+                    ? "Restore"
+                    : "Archive"
+              }
+              variant={confirmBoardAction === "restore" ? "default" : "destructive"}
+              isLoading={isConfirmingBoardAction}
+              onConfirm={handleConfirmBoardAction}
             />
           )}
         </>
