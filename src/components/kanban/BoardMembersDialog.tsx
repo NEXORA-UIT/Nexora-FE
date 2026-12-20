@@ -13,6 +13,11 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useBoardMembership } from "@/hooks";
+import {
+  boardPlaybookApi,
+  FUNCTIONAL_ROLE_OPTIONS,
+  type FunctionalRole,
+} from "@/apis/board-playbook.api";
 import { getUserFacingApiError } from "@/utils/api-error-message";
 import type { BoardDetail } from "@/types";
 
@@ -37,6 +42,7 @@ export const BoardMembersDialog: React.FC<BoardMembersDialogProps> = ({
     useBoardMembership(board.id, board.workspaceId);
   const [selectedUserId, setSelectedUserId] = React.useState("");
   const [isSaving, setIsSaving] = React.useState(false);
+  const [roleOverrides, setRoleOverrides] = React.useState<Record<string, FunctionalRole | "">>({});
   const boardMemberIds = new Set(members.map((member) => member.id));
   const availableMembers = workspaceMembers.filter(
     (member) => member.user.status === "ACTIVE" && !boardMemberIds.has(member.userId)
@@ -293,35 +299,77 @@ export const BoardMembersDialog: React.FC<BoardMembersDialogProps> = ({
                       className="flex items-center justify-between gap-3 border-b border-neutral-100 px-4 py-3 last:border-b-0"
                     >
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-medium text-neutral-900">
-                          {member.name}
-                        </p>
+                        <div className="flex items-center gap-2">
+                          <p className="truncate text-sm font-medium text-neutral-900">
+                            {member.name}
+                          </p>
+                          {(roleOverrides[member.id] ?? (member as { functionalRole?: FunctionalRole | null }).functionalRole) && (
+                            <span className="rounded bg-primary-50 px-1.5 py-0.5 text-[10px] font-semibold text-primary-700">
+                              {roleOverrides[member.id] || (member as { functionalRole?: FunctionalRole | null }).functionalRole}
+                            </span>
+                          )}
+                        </div>
                         <p className="text-xs text-neutral-500">
                           {member.role === "PM" ? "Board PM" : "Board member"}
                         </p>
                       </div>
-                      {canManageMembers && member.role !== "PM" && (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          disabled={isSaving}
-                          onClick={() => {
-                            if (
-                              window.confirm(
-                                `Remove ${member.name} from this Board? Their Board assignments will also be removed.`
-                              )
-                            ) {
-                              void runAction(
-                                () => removeMember(member.id),
-                                "Member removed from board."
-                              );
+                      <div className="flex shrink-0 items-center gap-2">
+                        {canManageMembers && (
+                          <select
+                            aria-label={`Functional role for ${member.name}`}
+                            value={
+                              roleOverrides[member.id] ??
+                              (member as { functionalRole?: FunctionalRole | null }).functionalRole ??
+                              ""
                             }
-                          }}
-                        >
-                          Remove
-                        </Button>
-                      )}
+                            disabled={isSaving}
+                            onChange={(e) => {
+                              const nextRole = (e.target.value || null) as FunctionalRole | null;
+                              setRoleOverrides((prev) => ({
+                                ...prev,
+                                [member.id]: nextRole ?? "",
+                              }));
+                              void runAction(
+                                () =>
+                                  boardPlaybookApi.updateMemberProfile(board.id, member.id, {
+                                    functionalRole: nextRole,
+                                  }),
+                                `Updated functional role for ${member.name}.`
+                              );
+                            }}
+                            className="h-8 rounded-lg border border-neutral-200 bg-white px-2 text-xs text-neutral-700 focus:border-primary-500 focus:outline-none"
+                          >
+                            <option value="">No role</option>
+                            {FUNCTIONAL_ROLE_OPTIONS.map((opt) => (
+                              <option key={opt.value} value={opt.value}>
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                        {canManageMembers && member.role !== "PM" && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={isSaving}
+                            onClick={() => {
+                              if (
+                                window.confirm(
+                                  `Remove ${member.name} from this Board? Their Board assignments will also be removed.`
+                                )
+                              ) {
+                                void runAction(
+                                  () => removeMember(member.id),
+                                  "Member removed from board."
+                                );
+                              }
+                            }}
+                          >
+                            Remove
+                          </Button>
+                        )}
+                      </div>
                     </div>
                   ))}
                   {members.length === 0 && (

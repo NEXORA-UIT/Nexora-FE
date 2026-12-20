@@ -1,6 +1,7 @@
 import * as React from "react";
 import { Link } from "react-router-dom";
 import {
+  BookOpen,
   ChevronRight,
   Github,
   UserPlus,
@@ -29,6 +30,7 @@ export interface BoardDetailHeaderProps {
   leaveBoardDisabledReason?: string;
   onManageMembers?: () => void;
   onOpenGitHubConfig?: () => void;
+  onOpenPlaybook?: () => void;
   onShareClick?: () => void;
   onOptionsClick?: () => void;
   onEditBoard?: () => void;
@@ -47,6 +49,7 @@ export const BoardDetailHeader: React.FC<BoardDetailHeaderProps> = ({
   leaveBoardDisabledReason,
   onManageMembers,
   onOpenGitHubConfig,
+  onOpenPlaybook,
   onShareClick,
   onOptionsClick,
   onEditBoard,
@@ -119,6 +122,20 @@ export const BoardDetailHeader: React.FC<BoardDetailHeaderProps> = ({
               </div>
             )}
           </div>
+
+          {/* Playbook & SRS AI Planner */}
+          {onOpenPlaybook && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onOpenPlaybook}
+              className="h-8 gap-1.5 rounded-lg border-neutral-300 text-xs font-semibold text-neutral-700 hover:bg-neutral-50"
+            >
+              <BookOpen className="h-3.5 w-3.5 text-primary-600" aria-hidden="true" />
+              <span>Playbook &amp; SRS AI</span>
+            </Button>
+          )}
 
           {/* GitHub Repository Connector (Board PM / Workspace Owner) */}
           {canManageBoard && onOpenGitHubConfig && (
