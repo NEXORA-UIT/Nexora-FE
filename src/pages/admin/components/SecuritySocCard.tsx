@@ -77,18 +77,18 @@ export const SecuritySocCard: React.FC<SecuritySocCardProps> = ({
   return (
     <section
       aria-labelledby="soc-security-heading"
-      className="rounded-xl border border-neutral-200/80 bg-white p-6"
+      className="rounded-xl border border-neutral-200/80 bg-white p-6 dark:border-neutral-800/80 dark:bg-neutral-950"
     >
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex items-start gap-3.5">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-neutral-200/80 bg-neutral-50 text-neutral-600">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-neutral-200/80 bg-neutral-50 text-neutral-600 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-300">
             <ShieldCheck className="h-4 w-4" strokeWidth={1.75} />
           </div>
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h2
                 id="soc-security-heading"
-                className="text-[15px] font-medium tracking-tight text-neutral-900"
+                className="text-[15px] font-medium tracking-tight text-neutral-900 dark:text-neutral-50"
               >
                 Security &amp; Vault (SOC)
               </h2>
@@ -117,7 +117,7 @@ export const SecuritySocCard: React.FC<SecuritySocCardProps> = ({
                 </>
               )}
             </div>
-            <p className="mt-1 text-sm text-neutral-600">
+            <p className="mt-1 text-sm text-neutral-600 dark:text-neutral-400">
               Live Prompt Firewall telemetry, credential vault health, and emergency
               integration token revocation.
             </p>
@@ -163,7 +163,7 @@ export const SecuritySocCard: React.FC<SecuritySocCardProps> = ({
 
         <div className="shrink-0">
           {isLoading ? (
-            <div className="flex items-center gap-2 text-xs text-neutral-500">
+            <div className="flex items-center gap-2 text-xs text-neutral-500 dark:text-neutral-400">
               <Loader2 className="h-4 w-4 animate-spin" />
               Loading telemetry...
             </div>
@@ -189,7 +189,7 @@ export const SecuritySocCard: React.FC<SecuritySocCardProps> = ({
       {error && (
         <div
           role="alert"
-          className="mt-4 flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700"
+          className="mt-4 flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700 dark:border-red-900/60 dark:bg-red-950/50 dark:text-red-300"
         >
           <AlertTriangle className="h-4 w-4 shrink-0" />
           <span>{error}</span>
@@ -197,68 +197,68 @@ export const SecuritySocCard: React.FC<SecuritySocCardProps> = ({
       )}
 
       {!isLoading && !error && securityOverview && (
-        <div className="mt-6 grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-neutral-200/80 bg-neutral-200/80 sm:grid-cols-3 lg:grid-cols-6">
-          <div className="bg-white px-4 py-3.5">
-            <div className="text-xs text-neutral-500">
+        <div className="mt-6 grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-neutral-200/80 bg-neutral-200/80 sm:grid-cols-3 lg:grid-cols-6 dark:border-neutral-800/80 dark:bg-neutral-800/80">
+          <div className="bg-white px-4 py-3.5 dark:bg-neutral-950">
+            <div className="text-xs text-neutral-500 dark:text-neutral-400">
               Blocked injections
             </div>
             <div
-              className="mt-1.5 text-xl font-medium tabular-nums tracking-tight text-neutral-900"
+              className="mt-1.5 text-xl font-medium tabular-nums tracking-tight text-neutral-900 dark:text-neutral-50"
               data-testid="soc-blocked-injections"
             >
               {formatMetric(metrics?.blockedInjections)}
             </div>
           </div>
-          <div className="bg-white px-4 py-3.5">
-            <div className="text-xs text-neutral-500">
+          <div className="bg-white px-4 py-3.5 dark:bg-neutral-950">
+            <div className="text-xs text-neutral-500 dark:text-neutral-400">
               Redacted secrets
             </div>
             <div
-              className="mt-1.5 text-xl font-medium tabular-nums tracking-tight text-neutral-900"
+              className="mt-1.5 text-xl font-medium tabular-nums tracking-tight text-neutral-900 dark:text-neutral-50"
               data-testid="soc-redacted-secrets"
             >
               {formatMetric(metrics?.redactedSecrets)}
             </div>
           </div>
-          <div className="bg-white px-4 py-3.5">
-            <div className="text-xs text-neutral-500">
+          <div className="bg-white px-4 py-3.5 dark:bg-neutral-950">
+            <div className="text-xs text-neutral-500 dark:text-neutral-400">
               Canary alerts
             </div>
             <div
-              className="mt-1.5 text-xl font-medium tabular-nums tracking-tight text-neutral-900"
+              className="mt-1.5 text-xl font-medium tabular-nums tracking-tight text-neutral-900 dark:text-neutral-50"
               data-testid="soc-canary-alerts"
             >
               {formatMetric(metrics?.canaryAlerts)}
             </div>
           </div>
-          <div className="bg-white px-4 py-3.5">
-            <div className="text-xs text-neutral-500">
+          <div className="bg-white px-4 py-3.5 dark:bg-neutral-950">
+            <div className="text-xs text-neutral-500 dark:text-neutral-400">
               Total scans
             </div>
             <div
-              className="mt-1.5 text-xl font-medium tabular-nums tracking-tight text-neutral-900"
+              className="mt-1.5 text-xl font-medium tabular-nums tracking-tight text-neutral-900 dark:text-neutral-50"
               data-testid="soc-total-scans"
             >
               {formatMetric(metrics?.totalScans)}
             </div>
           </div>
-          <div className="bg-white px-4 py-3.5">
-            <div className="text-xs text-neutral-500">
+          <div className="bg-white px-4 py-3.5 dark:bg-neutral-950">
+            <div className="text-xs text-neutral-500 dark:text-neutral-400">
               GitHub tokens
             </div>
             <div
-              className="mt-1.5 text-xl font-medium tabular-nums tracking-tight text-neutral-900"
+              className="mt-1.5 text-xl font-medium tabular-nums tracking-tight text-neutral-900 dark:text-neutral-50"
               data-testid="soc-github-tokens"
             >
               {securityOverview.tokens.activeGithubConnections}
             </div>
           </div>
-          <div className="bg-white px-4 py-3.5">
-            <div className="text-xs text-neutral-500">
+          <div className="bg-white px-4 py-3.5 dark:bg-neutral-950">
+            <div className="text-xs text-neutral-500 dark:text-neutral-400">
               OAuth tokens
             </div>
             <div
-              className="mt-1.5 text-xl font-medium tabular-nums tracking-tight text-neutral-900"
+              className="mt-1.5 text-xl font-medium tabular-nums tracking-tight text-neutral-900 dark:text-neutral-50"
               data-testid="soc-oauth-tokens"
             >
               {securityOverview.tokens.activeOAuthAccounts}
