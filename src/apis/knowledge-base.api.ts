@@ -1,314 +1,293 @@
-import axios, { type AxiosInstance } from "axios";
+import { ApiError, apiClient, getAuthSessionGeneration } from "@/apis/client";
 import { useAuthStore } from "@/stores/auth.store";
-import type { KnowledgeDocument, RAGAnswer, RAGCitation } from "@/types/knowledge-base";
+import type { ApiSuccessResponse } from "@/types";
+import type {
+  DownloadedKnowledgeDocument,
+  KnowledgeDocument,
+  RAGCitation,
+  RagHistoryEntry,
+  RagQueryPayload,
+  RagStreamCallbacks,
+  RagStreamDonePayload,
+  RagStreamErrorPayload,
+} from "@/types/knowledge-base";
 
-const AI_BASE_URL = import.meta.env.VITE_AI_SERVICE_URL || "/ai-service";
-const AI_SERVICE_KEY = import.meta.env.VITE_AI_SERVICE_KEY;
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "/api/v1").replace(/\/+$/, "");
 
-export const kbClient: AxiosInstance = axios.create({
-  baseURL: AI_BASE_URL,
-  headers: {
-    ...(AI_SERVICE_KEY ? { Authorization: `Bearer ${AI_SERVICE_KEY}` } : {}),
-  },
-  timeout: 10000,
-});
+export function parseContentDispositionFileName(
+  header: string | undefined,
+  fallbackName: string
+): string {
+  if (!header) return fallbackName;
 
-function getValidUuid(id?: string | null): string {
-  const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-  if (id && uuidRegex.test(id)) {
-    return id;
-  }
-  return "00000000-0000-0000-0000-000000000001";
-}
-
-// Storage key helper for offline simulator persistence
-const getStorageKey = (boardId: string) => `nexora_kb_docs_${boardId}`;
-
-function getInitialSeedDocuments(boardId: string): KnowledgeDocument[] {
-  return [
-    {
-      id: `seed-1-${boardId}`,
-      boardId,
-      fileName: "Sprint_Architecture_Plan.pdf",
-      fileExtension: "pdf",
-      fileSize: 1428576, // 1.4 MB
-      status: "READY",
-      chunkCount: 24,
-      uploadedBy: "Alex Morgan",
-      createdAt: "2026-11-10T08:30:00Z",
-      updatedAt: "2026-11-10T08:32:00Z",
-    },
-    {
-      id: `seed-2-${boardId}`,
-      boardId,
-      fileName: "API_Design_Specifications.docx",
-      fileExtension: "docx",
-      fileSize: 842100, // 822 KB
-      status: "READY",
-      chunkCount: 16,
-      uploadedBy: "Huy Nguyễn",
-      createdAt: "2026-11-12T10:15:00Z",
-      updatedAt: "2026-11-12T10:16:30Z",
-    },
-    {
-      id: `seed-3-${boardId}`,
-      boardId,
-      fileName: "Security_Compliance_Requirements.txt",
-      fileExtension: "txt",
-      fileSize: 154200, // 150 KB
-      status: "READY",
-      chunkCount: 8,
-      uploadedBy: "Emily Chen",
-      createdAt: "2026-11-14T14:00:00Z",
-      updatedAt: "2026-11-14T14:01:00Z",
-    },
-  ];
-}
-
-// In-memory cache for fast test execution and browser fallback
-const memoryStore: Record<string, KnowledgeDocument[]> = {};
-
-function getLocalDocuments(boardId: string): KnowledgeDocument[] {
-  if (memoryStore[boardId]) return memoryStore[boardId];
-
-  if (typeof window !== "undefined" && window.localStorage) {
-    const raw = localStorage.getItem(getStorageKey(boardId));
-    if (raw) {
-      try {
-        const parsed = JSON.parse(raw) as KnowledgeDocument[];
-        memoryStore[boardId] = parsed;
-        return parsed;
-      } catch {
-        // Fallback to initial seeds
-      }
-    }
-  }
-
-  const seeds = getInitialSeedDocuments(boardId);
-  memoryStore[boardId] = seeds;
-  persistLocalDocuments(boardId, seeds);
-  return seeds;
-}
-
-function persistLocalDocuments(boardId: string, docs: KnowledgeDocument[]) {
-  memoryStore[boardId] = docs;
-  if (typeof window !== "undefined" && window.localStorage) {
+  const utf8Match = header.match(/filename\*\s*=\s*UTF-8''([^;]+)/i);
+  if (utf8Match?.[1]) {
+    const raw = utf8Match[1].trim().replace(/^"(.*)"$/, "$1");
     try {
-      localStorage.setItem(getStorageKey(boardId), JSON.stringify(docs));
+      const decoded = decodeURIComponent(raw);
+      if (decoded.trim()) return decoded;
     } catch {
-      // Ignore quota errors in private browsing
+      return fallbackName;
     }
+  }
+
+  const asciiMatch = header.match(/filename\s*=\s*(?:"([^"]+)"|([^;]+))/i);
+  const value = (asciiMatch?.[1] ?? asciiMatch?.[2] ?? "").trim();
+  return value || fallbackName;
+}
+
+export function parseSseFrames(buffer: string): {
+  frames: Array<{ event: string; data: string }>;
+  rest: string;
+} {
+  const frames: Array<{ event: string; data: string }> = [];
+  const normalized = buffer.replace(/\r\n/g, "\n");
+  const parts = normalized.split("\n\n");
+  const rest = parts.pop() ?? "";
+
+  for (const part of parts) {
+    if (!part.trim()) continue;
+    let event = "message";
+    const dataLines: string[] = [];
+    for (const line of part.split("\n")) {
+      if (line.startsWith("event:")) event = line.slice(6).trim();
+      else if (line.startsWith("data:")) dataLines.push(line.slice(5).trim());
+    }
+    if (dataLines.length > 0) {
+      frames.push({ event, data: dataLines.join("\n") });
+    }
+  }
+
+  return { frames, rest };
+}
+
+function parseCitation(raw: Record<string, unknown>): RAGCitation {
+  return {
+    chunkId: typeof raw.chunkId === "string" ? raw.chunkId : "",
+    documentId: typeof raw.documentId === "string" ? raw.documentId : "",
+    fileName: typeof raw.fileName === "string" ? raw.fileName : "Document",
+    pageNumber: typeof raw.pageNumber === "number" ? raw.pageNumber : null,
+    startOffset: typeof raw.startOffset === "number" ? raw.startOffset : null,
+    endOffset: typeof raw.endOffset === "number" ? raw.endOffset : null,
+    snippet: typeof raw.snippet === "string" ? raw.snippet : null,
+    ...(typeof raw.score === "number" ? { score: raw.score } : {}),
+  };
+}
+
+async function readErrorResponse(response: Response): Promise<ApiError> {
+  try {
+    const parsed = (await response.json()) as {
+      error?: { code?: unknown; message?: unknown };
+      message?: unknown;
+    };
+    const code =
+      typeof parsed.error?.code === "string" && parsed.error.code.trim()
+        ? parsed.error.code
+        : "RAG_QUERY_FAILED";
+    const message =
+      typeof parsed.error?.message === "string" && parsed.error.message.trim()
+        ? parsed.error.message
+        : typeof parsed.message === "string" && parsed.message.trim()
+          ? parsed.message
+          : `Request failed with status ${response.status}`;
+    return new ApiError(message, code, response.status);
+  } catch {
+    return new ApiError(
+      `Request failed with status ${response.status}`,
+      "RAG_QUERY_FAILED",
+      response.status
+    );
   }
 }
 
 export const knowledgeBaseApi = {
-  listDocuments: async (boardId: string): Promise<KnowledgeDocument[]> => {
-    try {
-      const response = await kbClient.get<KnowledgeDocument[]>(`/v1/documents`, {
-        params: { board_id: boardId },
-      });
-      return response.data;
-    } catch {
-      // Fallback: return mock stored documents
-      return getLocalDocuments(boardId);
-    }
+  async listDocuments(boardId: string): Promise<KnowledgeDocument[]> {
+    const response = await apiClient.get<ApiSuccessResponse<KnowledgeDocument[]>>(
+      `/boards/${encodeURIComponent(boardId)}/documents`
+    );
+    return response.data.data;
   },
 
-  uploadDocument: async (
+  async uploadDocument(
     boardId: string,
     file: File,
     onProgress?: (pct: number) => void
-  ): Promise<KnowledgeDocument> => {
-    try {
-      const formData = new FormData();
-      formData.append("file", file);
-      formData.append("board_id", boardId);
-      const currentUserId = getValidUuid(useAuthStore.getState().user?.id);
-      formData.append("uploaded_by", currentUserId);
+  ): Promise<KnowledgeDocument> {
+    const formData = new FormData();
+    formData.append("file", file);
 
-      const response = await kbClient.post<{
-        document_id: string;
-        status: string;
-        chunk_count?: number;
-      }>("/v1/documents", formData, {
+    const response = await apiClient.post<ApiSuccessResponse<KnowledgeDocument>>(
+      `/boards/${encodeURIComponent(boardId)}/documents`,
+      formData,
+      {
         headers: { "Content-Type": "multipart/form-data" },
+        timeout: 120_000,
         onUploadProgress: (progressEvent) => {
           if (progressEvent.total && onProgress) {
-            const pct = Math.round((progressEvent.loaded * 100) / progressEvent.total);
-            onProgress(pct);
+            onProgress(Math.round((progressEvent.loaded * 100) / progressEvent.total));
           }
         },
-      });
-
-      const docs = getLocalDocuments(boardId);
-      const newDoc: KnowledgeDocument = {
-        id: response.data.document_id,
-        boardId,
-        fileName: file.name,
-        fileExtension: file.name.split(".").pop()?.toLowerCase() || "txt",
-        fileSize: file.size,
-        status: (response.data.status as any) || "READY",
-        chunkCount: response.data.chunk_count || 12,
-        uploadedBy: "Current User",
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      };
-      persistLocalDocuments(boardId, [newDoc, ...docs]);
-      return newDoc;
-    } catch {
-      // Fallback Mock State Simulator
-      if (onProgress) {
-        onProgress(30);
-        setTimeout(() => onProgress(70), 100);
-        setTimeout(() => onProgress(100), 200);
       }
-
-      const docId = `doc-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
-      const ext = file.name.split(".").pop()?.toLowerCase() || "txt";
-      const initialDoc: KnowledgeDocument = {
-        id: docId,
-        boardId,
-        fileName: file.name,
-        fileExtension: ext,
-        fileSize: file.size,
-        status: "PENDING",
-        chunkCount: 0,
-        uploadedBy: "Current User",
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      };
-
-      const current = getLocalDocuments(boardId);
-      persistLocalDocuments(boardId, [initialDoc, ...current]);
-
-      // Schedule realistic lifecycle: PENDING -> PROCESSING -> READY
-      if (typeof window !== "undefined") {
-        setTimeout(() => {
-          const list = getLocalDocuments(boardId).map((d) =>
-            d.id === docId ? { ...d, status: "PROCESSING" as const, updatedAt: new Date().toISOString() } : d
-          );
-          persistLocalDocuments(boardId, list);
-        }, 1500);
-
-        setTimeout(() => {
-          const calculatedChunks = Math.max(3, Math.min(60, Math.round(file.size / 40000)));
-          const list = getLocalDocuments(boardId).map((d) =>
-            d.id === docId
-              ? {
-                  ...d,
-                  status: "READY" as const,
-                  chunkCount: calculatedChunks,
-                  updatedAt: new Date().toISOString(),
-                }
-              : d
-          );
-          persistLocalDocuments(boardId, list);
-        }, 4500);
-      }
-
-      return initialDoc;
-    }
+    );
+    return response.data.data;
   },
 
-  deleteDocument: async (documentId: string, boardId?: string): Promise<void> => {
-    try {
-      await kbClient.delete(`/v1/documents/${documentId}`);
-    } catch {
-      // Fallback: Remove from local memory and storage
-      if (boardId) {
-        const list = getLocalDocuments(boardId).filter((d) => d.id !== documentId);
-        persistLocalDocuments(boardId, list);
-      } else {
-        // Remove across all board caches
-        Object.keys(memoryStore).forEach((bId) => {
-          memoryStore[bId] = memoryStore[bId].filter((d) => d.id !== documentId);
-          persistLocalDocuments(bId, memoryStore[bId]);
-        });
+  async downloadDocument(
+    documentId: string,
+    fallbackName: string,
+    signal?: AbortSignal
+  ): Promise<DownloadedKnowledgeDocument> {
+    const response = await apiClient.get<Blob>(
+      `/documents/${encodeURIComponent(documentId)}/download`,
+      {
+        responseType: "blob",
+        timeout: 60_000,
+        signal,
       }
-    }
+    );
+    const disposition = response.headers?.["content-disposition"] as string | undefined;
+    const contentTypeHeader = response.headers?.["content-type"] as string | undefined;
+    const mimeType = contentTypeHeader || response.data.type || "application/octet-stream";
+    return {
+      blob: response.data,
+      fileName: parseContentDispositionFileName(disposition, fallbackName),
+      mimeType,
+    };
   },
 
-  queryRAG: async (boardId: string, question: string): Promise<RAGAnswer> => {
-    try {
-      const response = await kbClient.post<{
-        question: string;
-        board_id: string;
-        answer: string;
-        refused: boolean;
-        citations: Array<{
-          chunk_id: string;
-          document_id: string;
-          file_name: string;
-          page_number?: number | null;
-          snippet: string;
-        }>;
-      }>("/v1/answer", {
-        question,
-        board_id: boardId,
+  async retryDocument(documentId: string): Promise<KnowledgeDocument> {
+    const response = await apiClient.post<ApiSuccessResponse<KnowledgeDocument>>(
+      `/documents/${encodeURIComponent(documentId)}/retry`
+    );
+    return response.data.data;
+  },
+
+  async deleteDocument(documentId: string): Promise<{ id: string; deleted: true }> {
+    const response = await apiClient.delete<ApiSuccessResponse<{ id: string; deleted: true }>>(
+      `/documents/${encodeURIComponent(documentId)}`
+    );
+    return response.data.data;
+  },
+
+  async listRagHistory(boardId: string): Promise<RagHistoryEntry[]> {
+    const response = await apiClient.get<ApiSuccessResponse<RagHistoryEntry[]>>(
+      `/boards/${encodeURIComponent(boardId)}/rag/history`
+    );
+    return response.data.data;
+  },
+
+  async deleteRagHistoryEntry(
+    boardId: string,
+    entryId: string
+  ): Promise<{ id: string; deleted: true }> {
+    const response = await apiClient.delete<ApiSuccessResponse<{ id: string; deleted: true }>>(
+      `/boards/${encodeURIComponent(boardId)}/rag/history/${encodeURIComponent(entryId)}`
+    );
+    return response.data.data;
+  },
+
+  async clearRagHistory(boardId: string): Promise<{ cleared: true }> {
+    const response = await apiClient.delete<ApiSuccessResponse<{ cleared: true }>>(
+      `/boards/${encodeURIComponent(boardId)}/rag/history`
+    );
+    return response.data.data;
+  },
+
+  async streamRagQuery(
+    boardId: string,
+    payload: RagQueryPayload,
+    callbacks: RagStreamCallbacks,
+    options?: { signal?: AbortSignal }
+  ): Promise<void> {
+    const requestSession = getAuthSessionGeneration();
+    const url = `${API_BASE_URL}/boards/${encodeURIComponent(boardId)}/rag/query`;
+
+    const doFetch = (token: string | null) =>
+      fetch(url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "text/event-stream",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify(payload),
+        signal: options?.signal,
       });
 
-      return {
-        question: response.data.question,
-        boardId: response.data.board_id,
-        answer: response.data.answer,
-        refused: response.data.refused,
-        citations: (response.data.citations || []).map((c) => ({
-          chunkId: c.chunk_id,
-          documentId: c.document_id,
-          fileName: c.file_name,
-          pageNumber: c.page_number,
-          snippet: c.snippet,
-        })),
-      };
-    } catch {
-      // Fallback Mock Synthesizer
-      const qLower = question.toLowerCase();
-      const docs = getLocalDocuments(boardId);
+    let response = await doFetch(useAuthStore.getState().accessToken);
 
-      let answer = "";
-      const citations: RAGCitation[] = [];
-
-      if (qLower.includes("security") || qLower.includes("auth") || qLower.includes("bảo mật") || qLower.includes("token")) {
-        const secDoc = docs.find((d) => d.fileName.includes("Security")) || docs[0];
-        answer =
-          "According to the project security specifications, all API requests require JWT Bearer authorization tokens. Sensitive customer data is encrypted at rest using AES-256 and transmitted exclusively over TLS 1.3.";
-        citations.push({
-          chunkId: "chk-sec-1",
-          documentId: secDoc?.id || "doc-sec",
-          fileName: secDoc?.fileName || "Security_Compliance_Requirements.txt",
-          pageNumber: 1,
-          snippet: "Authentication requires RS256-signed JWT tokens with a 15-minute expiration time and automatic refresh.",
-        });
-      } else if (qLower.includes("sprint") || qLower.includes("goal") || qLower.includes("mục tiêu") || qLower.includes("kế hoạch")) {
-        const planDoc = docs.find((d) => d.fileName.includes("Architecture") || d.fileName.includes("Sprint")) || docs[0];
-        answer =
-          "The current sprint objective focuses on completing the AI Copilot frontend, vectorizing project specifications with pgvector and Qdrant, and achieving sub-200ms semantic retrieval across all project boards.";
-        citations.push({
-          chunkId: "chk-plan-1",
-          documentId: planDoc?.id || "doc-plan",
-          fileName: planDoc?.fileName || "Sprint_Architecture_Plan.pdf",
-          pageNumber: 2,
-          snippet: "Sprint Deliverables: 1. AI Copilot Drawer, 2. Knowledge Base RAG Ingestion Pipeline, 3. E2E Test Suite.",
-        });
-      } else {
-        const defaultDoc = docs[0];
-        answer = `Based on the project documents for this board, "${question}" relates to the core system architecture. All components adhere to strict modular isolation and communicate via REST APIs and WebSockets.`;
-        citations.push({
-          chunkId: "chk-gen-1",
-          documentId: defaultDoc?.id || "doc-gen",
-          fileName: defaultDoc?.fileName || "Sprint_Architecture_Plan.pdf",
-          pageNumber: 1,
-          snippet: "Nexora architecture couples React 18 TypeScript frontend with Node.js backend and FastAPI AI agents.",
-        });
+    if (response.status === 401 && !options?.signal?.aborted) {
+      await apiClient.get("/auth/me");
+      if (options?.signal?.aborted) return;
+      if (getAuthSessionGeneration() !== requestSession) {
+        throw new ApiError("Your session changed. Please try again.", "AUTH_SESSION_CHANGED", 409);
       }
+      response = await doFetch(useAuthStore.getState().accessToken);
+    }
 
-      return {
-        question,
-        boardId,
-        answer,
-        refused: false,
-        citations,
-      };
+    if (!response.ok) {
+      throw await readErrorResponse(response);
+    }
+
+    if (!response.body) {
+      throw new ApiError("Streaming response body is missing.", "RAG_STREAM_EMPTY", 502);
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+
+    try {
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const { frames, rest } = parseSseFrames(buffer);
+        buffer = rest;
+
+        for (const frame of frames) {
+          let parsed: Record<string, unknown>;
+          try {
+            const raw = JSON.parse(frame.data) as unknown;
+            if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
+            parsed = raw as Record<string, unknown>;
+          } catch {
+            continue;
+          }
+
+          if (frame.event === "answer.delta") {
+            if (typeof parsed.delta === "string") callbacks.onDelta?.(parsed.delta);
+          } else if (frame.event === "citation") {
+            callbacks.onCitation?.(parseCitation(parsed));
+          } else if (frame.event === "done") {
+            const citations = Array.isArray(parsed.citations)
+              ? parsed.citations
+                  .filter((item): item is Record<string, unknown> =>
+                    Boolean(item && typeof item === "object" && !Array.isArray(item))
+                  )
+                  .map(parseCitation)
+              : [];
+            const donePayload: RagStreamDonePayload = {
+              refused: Boolean(parsed.refused),
+              historyEntryId:
+                typeof parsed.historyEntryId === "string" ? parsed.historyEntryId : "",
+              citations,
+            };
+            callbacks.onDone?.(donePayload);
+          } else if (frame.event === "error") {
+            const errorPayload: RagStreamErrorPayload = {
+              code: typeof parsed.code === "string" ? parsed.code : "RAG_QUERY_FAILED",
+              message:
+                typeof parsed.message === "string"
+                  ? parsed.message
+                  : "Unable to complete Knowledge Base query.",
+            };
+            callbacks.onError?.(errorPayload);
+          }
+        }
+      }
+    } finally {
+      reader.releaseLock();
     }
   },
 };
