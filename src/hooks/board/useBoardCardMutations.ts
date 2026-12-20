@@ -1,12 +1,14 @@
 import * as React from "react";
 import { toast } from "sonner";
 import { cardApi, listApi } from "@/apis";
+import { getAuthSessionGeneration } from "@/apis/client";
 import { canMoveCardToDone, getUserFacingApiError } from "@/utils";
 import type {
   BoardDetail,
   KanbanCard,
   ListCategory,
   MoveCardInput,
+  CardMoveResult,
   UpdateCardInput,
   CardActivity,
   PaginatedActivitiesResult,
@@ -17,9 +19,10 @@ export interface UseBoardCardMutationsOptions {
   board: BoardDetail | null;
   setBoard: React.Dispatch<React.SetStateAction<BoardDetail | null>>;
   reloadBoard: () => Promise<void>;
+  onMutationStart?: () => void;
+  onMutationEnd?: () => void;
   selectedCardId: string | null;
   setSelectedCardId: React.Dispatch<React.SetStateAction<string | null>>;
-  moveCardRealtime?: (cardId: string, payload: MoveCardInput) => Promise<KanbanCard | null>;
 }
 
 export function useBoardCardMutations({
@@ -27,16 +30,23 @@ export function useBoardCardMutations({
   board,
   setBoard,
   reloadBoard,
+  onMutationStart,
+  onMutationEnd,
   selectedCardId,
   setSelectedCardId,
-  moveCardRealtime,
 }: UseBoardCardMutationsOptions) {
+  const beginMutation = React.useCallback(() => onMutationStart?.(), [onMutationStart]);
+  const finishMutation = React.useCallback(() => onMutationEnd?.(), [onMutationEnd]);
+
   // Action: Add Card
   const handleAddCard = React.useCallback(
     async (listId: string, title: string) => {
       if (!boardId) return;
+      const requestSessionGeneration = getAuthSessionGeneration();
+      beginMutation();
       try {
         const newCard = await cardApi.createCard(listId, { title });
+        if (requestSessionGeneration !== getAuthSessionGeneration()) return;
         setBoard((prev) => {
           if (!prev || prev.id !== boardId) return prev;
           const alreadyPresent = prev.lists.some((list) =>
@@ -63,18 +73,24 @@ export function useBoardCardMutations({
         });
         toast.success(`Card "${newCard.code}" created.`);
       } catch (err) {
+        if (requestSessionGeneration !== getAuthSessionGeneration()) return;
         toast.error(getUserFacingApiError(err, "Failed to create card."));
+      } finally {
+        finishMutation();
       }
     },
-    [setBoard]
+    [beginMutation, boardId, finishMutation, setBoard]
   );
 
   // Action: Add Column / List
   const handleAddColumn = React.useCallback(
     async (name: string, category: ListCategory) => {
       if (!boardId) return;
+      const requestSessionGeneration = getAuthSessionGeneration();
+      beginMutation();
       try {
         const newList = await listApi.createList(boardId, { name, category });
+        if (requestSessionGeneration !== getAuthSessionGeneration()) return;
         setBoard((prev) => {
           if (!prev || prev.id !== boardId) return prev;
           return {
@@ -84,16 +100,19 @@ export function useBoardCardMutations({
         });
         toast.success(`List "${newList.name}" added.`);
       } catch (err) {
+        if (requestSessionGeneration !== getAuthSessionGeneration()) return;
         toast.error(err instanceof Error ? err.message : "Failed to add list");
+      } finally {
+        finishMutation();
       }
     },
-    [boardId, setBoard]
+    [beginMutation, boardId, finishMutation, setBoard]
   );
 
   // Action: Commit card move after drag end
   const handleCommitMoveCard = React.useCallback(
-    async (cardId: string, payload: MoveCardInput) => {
-      if (!board) return;
+    async (cardId: string, payload: MoveCardInput): Promise<CardMoveResult> => {
+      if (!board) return { status: "cancelled" };
 
       const currentCard = board.lists.flatMap((l) => l.cards).find((c) => c.id === cardId);
 
@@ -106,13 +125,15 @@ export function useBoardCardMutations({
           toast.error(check.reason);
           // Force state update to reset optimistic DnD preview lists
           setBoard((prev) => (prev ? { ...prev, lists: [...prev.lists] } : prev));
-          return;
+          return { status: "failed" };
         }
       }
 
+      const requestSessionGeneration = getAuthSessionGeneration();
+      beginMutation();
       try {
-        const serverMovedCard =
-          (await moveCardRealtime?.(cardId, payload)) ?? (await cardApi.moveCard(cardId, payload));
+        const serverMovedCard = await cardApi.moveCard(cardId, payload);
+        if (requestSessionGeneration !== getAuthSessionGeneration()) return { status: "cancelled" };
         // Synchronize persistent board state using the server response
         setBoard((prev) => {
           if (!prev || (boardId && prev.id !== boardId)) return prev;
@@ -136,7 +157,7 @@ export function useBoardCardMutations({
             commentsCount: foundCard.commentsCount,
             attachmentsCount: foundCard.attachmentsCount,
             listId: serverMovedCard.listId || payload.targetListId,
-            position: serverMovedCard.position ?? payload.position,
+            position: serverMovedCard.position,
             statusGroup:
               targetList?.category ?? serverMovedCard.statusGroup ?? foundCard.statusGroup,
             updatedAt: serverMovedCard.updatedAt,
@@ -145,8 +166,8 @@ export function useBoardCardMutations({
           const updatedLists = prev.lists.map((list) => {
             if (list.id === payload.targetListId) {
               const cardsWithout = list.cards.filter((c) => c.id !== cardId);
-              const newCards = [...cardsWithout, movedCard].sort((a, b) => a.position - b.position);
-              return { ...list, cards: newCards };
+              cardsWithout.splice(Math.min(payload.position, cardsWithout.length), 0, movedCard);
+              return { ...list, cards: cardsWithout };
             }
             return {
               ...list,
@@ -159,12 +180,20 @@ export function useBoardCardMutations({
             lists: updatedLists,
           };
         });
+        // The server renumbers sibling positions/versions as well as the moved card.
+        // The existing mutation barrier defers this GET until local state is applied.
+        void reloadBoard().catch(() => undefined);
+        return { status: "saved", card: serverMovedCard };
       } catch (err) {
+        if (requestSessionGeneration !== getAuthSessionGeneration()) return { status: "cancelled" };
         toast.error(getUserFacingApiError(err, "Failed to move card."));
-        void reloadBoard(); // Revert on failure
+        void reloadBoard().catch(() => undefined); // Local rollback does not depend on this GET.
+        return { status: "failed" };
+      } finally {
+        finishMutation();
       }
     },
-    [board, boardId, moveCardRealtime, reloadBoard, setBoard]
+    [beginMutation, board, boardId, finishMutation, reloadBoard, setBoard]
   );
 
   // Action: Status Change (moves card across Kanban lists via moveCard)
@@ -187,24 +216,26 @@ export function useBoardCardMutations({
         return false;
       }
 
-      const maxPos = targetList.cards.reduce((max, c) => Math.max(max, c.position), 0);
-      const position = maxPos + 1024;
+      const position = targetList.cards.filter((c) => c.id !== card.id).length;
 
-      await handleCommitMoveCard(card.id, {
+      const result = await handleCommitMoveCard(card.id, {
         targetListId: targetList.id,
         position,
         updatedAt: card.updatedAt,
       });
-      return true;
+      return result.status === "saved";
     },
     [board, handleCommitMoveCard]
   );
 
   // Action: Update Card fields with OCC
   const handleUpdateCard = React.useCallback(
-    async (cardId: string, payload: UpdateCardInput): Promise<void> => {
+    async (cardId: string, payload: UpdateCardInput): Promise<KanbanCard> => {
+      const requestSessionGeneration = getAuthSessionGeneration();
+      beginMutation();
       try {
         const updatedCard = await cardApi.updateCard(cardId, payload);
+        if (requestSessionGeneration !== getAuthSessionGeneration()) return updatedCard;
         setBoard((prev) => {
           if (!prev || (boardId && prev.id !== boardId)) return prev;
           return {
@@ -232,7 +263,9 @@ export function useBoardCardMutations({
             })),
           };
         });
+        return updatedCard;
       } catch (err) {
+        if (requestSessionGeneration !== getAuthSessionGeneration()) throw err;
         const msg = err instanceof Error ? err.message : "Failed to update card";
         const code = (err as { code?: string })?.code;
         const status = (err as { status?: number })?.status;
@@ -248,16 +281,21 @@ export function useBoardCardMutations({
           toast.error(getUserFacingApiError(err, "Failed to update card."));
         }
         throw err;
+      } finally {
+        finishMutation();
       }
     },
-    [boardId, reloadBoard, setBoard]
+    [beginMutation, boardId, finishMutation, reloadBoard, setBoard]
   );
 
   // Action: Delete Card
   const handleDeleteCard = React.useCallback(
     async (cardId: string): Promise<void> => {
+      const requestSessionGeneration = getAuthSessionGeneration();
+      beginMutation();
       try {
         await cardApi.deleteCard(cardId);
+        if (requestSessionGeneration !== getAuthSessionGeneration()) return;
         setBoard((prev) => {
           if (!prev || (boardId && prev.id !== boardId)) return prev;
           return {
@@ -273,10 +311,13 @@ export function useBoardCardMutations({
         }
         toast.success("Card deleted.");
       } catch (err) {
+        if (requestSessionGeneration !== getAuthSessionGeneration()) return;
         toast.error(err instanceof Error ? err.message : "Failed to delete card");
+      } finally {
+        finishMutation();
       }
     },
-    [boardId, selectedCardId, setBoard, setSelectedCardId]
+    [beginMutation, boardId, finishMutation, selectedCardId, setBoard, setSelectedCardId]
   );
 
   // Action: Fetch Card Activities (Lazy with cursor pagination support)

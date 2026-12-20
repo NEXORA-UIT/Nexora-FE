@@ -361,7 +361,7 @@ describe("cardApi Suite", () => {
   });
 
   describe("cardApi.moveCard", () => {
-    it("sends PATCH /cards/:id/move with targetListId, position, and updatedAt", async () => {
+    it("sends an insertion index and keeps the response storage position", async () => {
       const movedDto: CardDto = {
         ...mockCardDto1,
         listId: "list-2",
@@ -378,13 +378,13 @@ describe("cardApi Suite", () => {
 
       const result = await cardApi.moveCard("card-1", {
         targetListId: "list-2",
-        position: 3072,
+        position: 2,
         updatedAt: "2026-10-09T08:30:00.000Z",
       });
 
       expect(apiClient.patch).toHaveBeenCalledWith("/cards/card-1/move", {
         targetListId: "list-2",
-        position: 3072,
+        position: 2,
         updatedAt: "2026-10-09T08:30:00.000Z",
       });
       expect(result.listId).toBe("list-2");

@@ -3,6 +3,7 @@ import { renderHook, act } from "@testing-library/react";
 import { useSession } from "../useSession";
 import { useAuthStore } from "@/stores/auth.store";
 import { authApi } from "@/apis/auth.api";
+import { ApiError } from "@/apis/client";
 import type { UserProfile } from "@/types";
 
 describe("useSession Lifecycle & Race Condition Suite", () => {
@@ -30,6 +31,50 @@ describe("useSession Lifecycle & Race Condition Suite", () => {
     createdAt: "2026-10-09T00:00:00.000Z",
     updatedAt: "2026-10-09T00:00:00.000Z",
   };
+
+  it.each([0, 408, 429, 500, 503])(
+    "keeps the session when profile validation temporarily fails with %s",
+    async (status) => {
+      useAuthStore.getState().setAuth({
+        accessToken: "token-user-1",
+        refreshToken: "refresh-user-1",
+        expiresIn: 900,
+        user: mockProfileUser1,
+      });
+      vi.spyOn(authApi, "getMe").mockRejectedValueOnce(
+        new ApiError("Temporary failure", "TEMPORARY", status)
+      );
+      const { result } = renderHook(() => useSession());
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(result.current.isValidating).toBe(false);
+      expect(useAuthStore.getState()).toMatchObject({
+        accessToken: "token-user-1",
+        refreshToken: "refresh-user-1",
+        user: mockProfileUser1,
+        isAuthenticated: true,
+      });
+    }
+  );
+
+  it.each([
+    [401, "UNAUTHORIZED"],
+    [403, "ACCOUNT_LOCKED"],
+  ] as const)("clears a session when the server confirms %s %s", async (status, code) => {
+    useAuthStore.getState().setAuth({
+      accessToken: "token-user-1",
+      refreshToken: "refresh-user-1",
+      expiresIn: 900,
+      user: mockProfileUser1,
+    });
+    vi.spyOn(authApi, "getMe").mockRejectedValueOnce(new ApiError("Session invalid", code, status));
+    renderHook(() => useSession());
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(useAuthStore.getState().isAuthenticated).toBe(false);
+  });
 
   it("does not call getMe when unauthenticated without tokens", () => {
     const spyGetMe = vi.spyOn(authApi, "getMe").mockResolvedValue(mockProfileUser1);
@@ -245,7 +290,7 @@ describe("useSession Lifecycle & Race Condition Suite", () => {
 
     // User 1's request fails
     await act(async () => {
-      rejectGetMeUser1(new Error("Token invalid"));
+      rejectGetMeUser1(new ApiError("Token invalid", "UNAUTHORIZED", 401));
       await Promise.resolve();
     });
 

@@ -16,48 +16,69 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
-import type { KanbanCard, UpdateCardInput } from "@/types";
+import type { KanbanCard } from "@/types";
+import type { CardEditConflictModel } from "@/hooks/board/useCardEditConflict";
 
 export interface CardDetailHeaderProps {
   card: KanbanCard;
-  onUpdate: (payload: UpdateCardInput) => Promise<void>;
+  editModel: CardEditConflictModel;
   onDelete: (cardId: string) => Promise<void>;
   onClose: () => void;
 }
 
 export const CardDetailHeader: React.FC<CardDetailHeaderProps> = ({
   card,
-  onUpdate,
+  editModel,
   onDelete,
   onClose,
 }) => {
   const [isEditingTitle, setIsEditingTitle] = React.useState(false);
-  const [titleDraft, setTitleDraft] = React.useState(card.title);
   const [isUpdatingTitle, setIsUpdatingTitle] = React.useState(false);
   const [isConfirmingDelete, setIsConfirmingDelete] = React.useState(false);
   const [isDeleting, setIsDeleting] = React.useState(false);
 
-  // Sync draft title when card changes
   React.useEffect(() => {
-    setTitleDraft(card.title);
     setIsEditingTitle(false);
-  }, [card.id, card.title]);
+  }, [card.id]);
+
+  React.useEffect(() => {
+    const title = editModel.draft.title.trim();
+    if (
+      isEditingTitle ||
+      editModel.isConflict ||
+      editModel.isSaving ||
+      !title ||
+      title === editModel.latestSnapshot.title
+    ) {
+      return;
+    }
+    void editModel.saveTitle().catch(() => undefined);
+  }, [
+    editModel.draft.title,
+    editModel.isConflict,
+    editModel.isSaving,
+    editModel.latestSnapshot.title,
+    editModel.saveTitle,
+    isEditingTitle,
+  ]);
 
   const handleCommitTitle = async () => {
+    if (editModel.isConflict || editModel.isSaving) {
+      setIsEditingTitle(false);
+      return;
+    }
     setIsEditingTitle(false);
-    const trimmed = titleDraft.trim();
-    if (!trimmed || trimmed === card.title) {
-      setTitleDraft(card.title);
+    const trimmed = editModel.draft.title.trim();
+    if (!trimmed || trimmed === editModel.latestSnapshot.title) {
+      editModel.setTitle(editModel.latestSnapshot.title);
       return;
     }
     setIsUpdatingTitle(true);
     try {
-      await onUpdate({
-        title: trimmed,
-        updatedAt: card.updatedAt,
-      });
+      if (trimmed !== editModel.draft.title) editModel.setTitle(trimmed);
+      await editModel.saveTitle();
     } catch {
-      setTitleDraft(card.title);
+      // The shared edit model keeps the draft and opens the comparison panel.
     } finally {
       setIsUpdatingTitle(false);
     }
@@ -134,14 +155,14 @@ export const CardDetailHeader: React.FC<CardDetailHeaderProps> = ({
         {isEditingTitle ? (
           <input
             type="text"
-            value={titleDraft}
-            onChange={(e) => setTitleDraft(e.target.value)}
+            value={editModel.draft.title}
+            onChange={(e) => editModel.setTitle(e.target.value)}
             onBlur={() => void handleCommitTitle()}
             onKeyDown={(e) => {
               if (e.key === "Enter") {
                 void handleCommitTitle();
               } else if (e.key === "Escape") {
-                setTitleDraft(card.title);
+                editModel.setTitle(editModel.latestSnapshot.title);
                 setIsEditingTitle(false);
               }
             }}
@@ -156,7 +177,7 @@ export const CardDetailHeader: React.FC<CardDetailHeaderProps> = ({
               className="-mx-2 flex-1 cursor-text rounded-lg px-2 py-1 text-lg font-semibold leading-snug text-neutral-900 transition-colors hover:bg-neutral-100 sm:text-xl"
               title="Click to edit title"
             >
-              {card.title}
+              {editModel.draft.title}
             </h2>
             {isUpdatingTitle && (
               <Loader2 className="text-primary-600 mt-2 h-4 w-4 shrink-0 animate-spin" />

@@ -2,8 +2,22 @@ import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { CardDetailHeader } from "../CardDetailHeader";
 import { CardDetailMetadata } from "../CardDetailMetadata";
+import { useCardEditConflict } from "@/hooks/board/useCardEditConflict";
 import { MOCK_BOARD_DETAIL, MOCK_BOARD_MEMBERS } from "@/mocks/data/kanban.mock";
-import type { BoardLabel } from "@/types";
+import type { BoardLabel, KanbanCard, UpdateCardInput } from "@/types";
+import type { FC } from "react";
+
+const HeaderWithEditModel: FC<{
+  card: KanbanCard;
+  onUpdate: (payload: UpdateCardInput) => Promise<void | KanbanCard>;
+  onDelete: (cardId: string) => Promise<void>;
+  onClose: () => void;
+}> = ({ card, onUpdate, onDelete, onClose }) => {
+  const editModel = useCardEditConflict(card, onUpdate);
+  return (
+    <CardDetailHeader card={card} editModel={editModel} onDelete={onDelete} onClose={onClose} />
+  );
+};
 
 describe("CardDetailHeader & CardDetailMetadata", () => {
   const card = MOCK_BOARD_DETAIL.lists[0].cards[0];
@@ -14,7 +28,7 @@ describe("CardDetailHeader & CardDetailMetadata", () => {
     const handleClose = vi.fn();
 
     render(
-      <CardDetailHeader
+      <HeaderWithEditModel
         card={card}
         onUpdate={handleUpdate}
         onDelete={handleDelete}
@@ -51,7 +65,7 @@ describe("CardDetailHeader & CardDetailMetadata", () => {
     const handleClose = vi.fn();
 
     render(
-      <CardDetailHeader
+      <HeaderWithEditModel
         card={card}
         onUpdate={handleUpdate}
         onDelete={handleDelete}
@@ -80,7 +94,7 @@ describe("CardDetailHeader & CardDetailMetadata", () => {
     const handleClose = vi.fn();
 
     render(
-      <CardDetailHeader
+      <HeaderWithEditModel
         card={card}
         onUpdate={handleUpdate}
         onDelete={handleDelete}
@@ -98,9 +112,7 @@ describe("CardDetailHeader & CardDetailMetadata", () => {
 
     // Confirmation dialog should be visible
     expect(screen.getByText("Delete card?")).toBeDefined();
-    expect(
-      screen.getByText(/This will permanently remove the card from the board/i)
-    ).toBeDefined();
+    expect(screen.getByText(/This will permanently remove the card from the board/i)).toBeDefined();
 
     // Click Confirm Delete in dialog
     const confirmButtons = screen.getAllByRole("button", { name: /Delete card/i });
