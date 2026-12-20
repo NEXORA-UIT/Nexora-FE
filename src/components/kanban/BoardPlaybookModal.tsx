@@ -157,7 +157,7 @@ export const BoardPlaybookModal: React.FC<BoardPlaybookModalProps> = ({
       <DialogContent size="lg" aria-labelledby="board-playbook-title">
         <DialogHeader className="border-b pb-3">
           <div className="min-w-0 flex-1">
-            <DialogTitle id="board-playbook-title" className="text-base font-bold text-neutral-900">
+            <DialogTitle id="board-playbook-title" className="text-[15px] font-medium tracking-tight text-neutral-900">
               Playbook &amp; SRS AI Planner
             </DialogTitle>
             <DialogDescription className="mt-0.5 text-xs text-neutral-500">
@@ -295,15 +295,15 @@ export const BoardPlaybookModal: React.FC<BoardPlaybookModalProps> = ({
                   {proposals.map((p) => (
                     <div
                       key={p.id}
-                      className="flex flex-col gap-2 rounded-xl border border-neutral-200 bg-white p-3 sm:flex-row sm:items-center sm:justify-between"
+                      className="flex flex-col gap-2.5 rounded-lg border border-neutral-200/80 bg-white p-3.5 transition-colors hover:border-neutral-300 sm:flex-row sm:items-center sm:justify-between"
                     >
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-xs font-semibold text-neutral-900">
+                        <p className="truncate text-xs font-medium text-neutral-900">
                           {p.payloadJson.title}
                         </p>
-                        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-neutral-500">
+                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-neutral-500">
                           {p.suggestedRole && (
-                            <span className="rounded bg-primary-50 px-1.5 py-0.5 font-semibold text-primary-700">
+                            <span className="rounded-md border border-neutral-200/80 bg-neutral-50 px-1.5 py-0.5 font-medium text-neutral-700">
                               {p.suggestedRole}
                             </span>
                           )}
@@ -311,12 +311,12 @@ export const BoardPlaybookModal: React.FC<BoardPlaybookModalProps> = ({
                             <span>Assignee: {p.suggestedAssigneeName}</span>
                           )}
                           {p.payloadJson.priority && (
-                            <span className="rounded bg-neutral-100 px-1.5 py-0.5 font-medium text-neutral-700">
+                            <span className="rounded-md bg-neutral-100 px-1.5 py-0.5 font-medium text-neutral-700">
                               {p.payloadJson.priority}
                             </span>
                           )}
                           <span
-                            className={`rounded px-1.5 py-0.5 font-semibold ${
+                            className={`rounded-md px-1.5 py-0.5 font-medium ${
                               p.status === "APPROVED"
                                 ? "bg-emerald-50 text-emerald-700"
                                 : p.status === "REJECTED"

@@ -41,19 +41,21 @@ export const AdminWorkspacesSection: React.FC<AdminWorkspacesSectionProps> = ({
   return (
     <section
       aria-labelledby="workspaces-management-heading"
-      className="rounded-xl border border-neutral-200 bg-white shadow-sm"
+      className="rounded-xl border border-neutral-200/80 bg-white"
     >
-      <div className="flex flex-col gap-3 border-b border-neutral-200 p-5 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-2.5">
-          <Building2 className="h-5 w-5 text-primary-600" />
+      <div className="flex flex-col gap-3 border-b border-neutral-200/80 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-3">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-neutral-200/80 bg-neutral-50 text-neutral-600">
+            <Building2 className="h-4 w-4" strokeWidth={1.75} />
+          </div>
           <div>
             <h2
               id="workspaces-management-heading"
-              className="text-base font-semibold text-neutral-900"
+              className="text-[15px] font-medium tracking-tight text-neutral-900"
             >
               Workspaces Management
             </h2>
-            <p className="text-xs text-neutral-500">
+            <p className="text-xs tabular-nums text-neutral-500">
               {total} platform {total === 1 ? "workspace" : "workspaces"}
             </p>
           </div>
@@ -116,12 +118,12 @@ export const AdminWorkspacesSection: React.FC<AdminWorkspacesSectionProps> = ({
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-sm">
             <thead>
-              <tr className="border-b border-neutral-200 bg-neutral-50 text-xs font-medium uppercase tracking-wider text-neutral-500">
-                <th className="px-5 py-3">Workspace</th>
-                <th className="px-5 py-3">Usage</th>
-                <th className="px-5 py-3">Status</th>
-                <th className="px-5 py-3">Created</th>
-                <th className="px-5 py-3 text-right">Action</th>
+              <tr className="border-b border-neutral-200/80 bg-neutral-50/60 text-xs font-medium text-neutral-500">
+                <th className="px-6 py-2.5">Workspace</th>
+                <th className="px-6 py-2.5">Usage</th>
+                <th className="px-6 py-2.5">Status</th>
+                <th className="px-6 py-2.5">Created</th>
+                <th className="px-6 py-2.5 text-right">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-neutral-100">

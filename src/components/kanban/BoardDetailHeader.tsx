@@ -130,9 +130,9 @@ export const BoardDetailHeader: React.FC<BoardDetailHeaderProps> = ({
               variant="outline"
               size="sm"
               onClick={onOpenPlaybook}
-              className="h-8 gap-1.5 rounded-lg border-neutral-300 text-xs font-semibold text-neutral-700 hover:bg-neutral-50"
+              className="h-8 gap-1.5 rounded-lg border-neutral-200/80 text-xs font-medium text-neutral-700 transition-colors hover:bg-neutral-50 hover:text-neutral-900"
             >
-              <BookOpen className="h-3.5 w-3.5 text-primary-600" aria-hidden="true" />
+              <BookOpen className="h-3.5 w-3.5 text-neutral-500" aria-hidden="true" />
               <span>Playbook &amp; SRS AI</span>
             </Button>
           )}

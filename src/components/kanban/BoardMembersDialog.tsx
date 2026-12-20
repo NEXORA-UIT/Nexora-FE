@@ -304,7 +304,7 @@ export const BoardMembersDialog: React.FC<BoardMembersDialogProps> = ({
                             {member.name}
                           </p>
                           {(roleOverrides[member.id] ?? (member as { functionalRole?: FunctionalRole | null }).functionalRole) && (
-                            <span className="rounded bg-primary-50 px-1.5 py-0.5 text-[10px] font-semibold text-primary-700">
+                            <span className="rounded-md border border-neutral-200/80 bg-neutral-50 px-1.5 py-0.5 text-[10px] font-medium text-neutral-700">
                               {roleOverrides[member.id] || (member as { functionalRole?: FunctionalRole | null }).functionalRole}
                             </span>
                           )}

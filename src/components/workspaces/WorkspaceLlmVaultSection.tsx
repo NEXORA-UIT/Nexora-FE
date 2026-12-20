@@ -73,34 +73,36 @@ export function WorkspaceLlmVaultSection({ workspaceId }: WorkspaceLlmVaultSecti
   });
 
   return (
-    <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-      <div className="flex items-start gap-2.5">
-        <KeyRound className="mt-0.5 h-5 w-5 text-indigo-600 dark:text-indigo-400" />
+    <div className="space-y-5 rounded-xl border border-neutral-200/80 bg-white p-6">
+      <div className="flex items-start gap-3.5">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-neutral-200/80 bg-neutral-50 text-neutral-600">
+          <KeyRound className="h-4 w-4" strokeWidth={1.75} />
+        </div>
         <div>
-          <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+          <h3 className="text-[15px] font-medium tracking-tight text-neutral-900">
             BYOK LLM Vault
           </h3>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="mt-0.5 text-xs leading-relaxed text-neutral-500">
             Bring your own encrypted LLM API key (AES-256-GCM at rest). Stored keys are always masked.
           </p>
         </div>
       </div>
 
-      <div className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
+      <div className="flex items-center gap-2.5 rounded-lg border border-amber-200/80 bg-amber-50/70 px-3.5 py-2.5 text-xs text-amber-800">
         <ShieldCheck className="h-4 w-4 shrink-0" />
         <span>Global System Admin AI Kill-Switch always overrides Workspace BYOK keys.</span>
       </div>
 
       {isLoading ? (
-        <p className="text-xs text-slate-500">Loading LLM configuration…</p>
+        <p className="text-xs text-neutral-500">Loading LLM configuration…</p>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="space-y-1 text-xs">
-            <span className="font-medium text-slate-700 dark:text-slate-300">Primary Provider</span>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="space-y-1.5 text-xs">
+            <span className="font-medium text-neutral-700">Primary provider</span>
             <select
               value={provider}
               onChange={(e) => setProvider(e.target.value as LlmProvider)}
-              className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-2 text-xs dark:border-slate-700 dark:bg-slate-800"
+              className="h-9 w-full rounded-lg border border-neutral-200/80 bg-white px-2.5 text-xs text-neutral-800 transition-colors focus:border-neutral-400 focus:outline-none"
             >
               <option value="deepseek">DeepSeek</option>
               <option value="gemini">Google Gemini</option>
@@ -108,14 +110,14 @@ export function WorkspaceLlmVaultSection({ workspaceId }: WorkspaceLlmVaultSecti
             </select>
           </label>
 
-          <label className="space-y-1 text-xs">
-            <span className="font-medium text-slate-700 dark:text-slate-300">
-              Fallback Provider (429 / 5xx / timeout only)
+          <label className="space-y-1.5 text-xs">
+            <span className="font-medium text-neutral-700">
+              Fallback provider (429 / 5xx / timeout only)
             </span>
             <select
               value={fallbackProvider}
               onChange={(e) => setFallbackProvider(e.target.value as LlmProvider | "")}
-              className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-2 text-xs dark:border-slate-700 dark:bg-slate-800"
+              className="h-9 w-full rounded-lg border border-neutral-200/80 bg-white px-2.5 text-xs text-neutral-800 transition-colors focus:border-neutral-400 focus:outline-none"
             >
               <option value="">None</option>
               <option value="deepseek">DeepSeek</option>
@@ -124,11 +126,11 @@ export function WorkspaceLlmVaultSection({ workspaceId }: WorkspaceLlmVaultSecti
             </select>
           </label>
 
-          <label className="space-y-1 text-xs sm:col-span-2">
-            <span className="font-medium text-slate-700 dark:text-slate-300">
-              API Key{" "}
+          <label className="space-y-1.5 text-xs sm:col-span-2">
+            <span className="font-medium text-neutral-700">
+              API key{" "}
               {config ? (
-                <span className="font-normal text-slate-500">
+                <span className="font-mono font-normal tabular-nums text-neutral-500">
                   (Current: {config.maskedApiKey}, v{config.keyVersion})
                 </span>
               ) : null}
@@ -139,22 +141,22 @@ export function WorkspaceLlmVaultSection({ workspaceId }: WorkspaceLlmVaultSecti
               onChange={(e) => setApiKey(e.target.value)}
               placeholder={config ? "Enter new key to rotate…" : "sk-..."}
               autoComplete="off"
-              className="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-800"
+              className="h-9 w-full rounded-lg border border-neutral-200/80 bg-white px-3 font-mono text-xs text-neutral-900 placeholder:font-sans placeholder:text-neutral-400 transition-colors focus:border-neutral-400 focus:outline-none"
             />
           </label>
         </div>
       )}
 
       {statusMessage ? (
-        <p className="text-xs text-slate-600 dark:text-slate-300">{statusMessage}</p>
+        <p className="text-xs text-neutral-600">{statusMessage}</p>
       ) : null}
 
       {testResult ? (
         <div
-          className={`flex items-center gap-2 rounded-md border px-3 py-2 text-xs ${
+          className={`flex items-center gap-2 rounded-lg border px-3.5 py-2.5 text-xs ${
             testResult.ok
-              ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300"
-              : "border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300"
+              ? "border-emerald-200/80 bg-emerald-50/70 text-emerald-800"
+              : "border-red-200/80 bg-red-50/70 text-red-700"
           }`}
         >
           {testResult.ok ? (
@@ -162,7 +164,7 @@ export function WorkspaceLlmVaultSection({ workspaceId }: WorkspaceLlmVaultSecti
           ) : (
             <AlertCircle className="h-4 w-4 shrink-0" />
           )}
-          <span>
+          <span className="tabular-nums">
             {testResult.message} — {testResult.latencyMs}ms
           </span>
         </div>

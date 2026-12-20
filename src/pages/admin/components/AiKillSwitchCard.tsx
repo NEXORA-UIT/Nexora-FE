@@ -28,24 +28,24 @@ export const AiKillSwitchCard: React.FC<AiKillSwitchCardProps> = ({
   return (
     <section
       aria-labelledby="ai-kill-switch-heading"
-      className="rounded-xl border border-neutral-200 bg-white p-5 shadow-sm"
+      className="rounded-xl border border-neutral-200/80 bg-white p-6"
     >
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex items-start gap-3">
+        <div className="flex items-start gap-3.5">
           <div
             className={
               killSwitch?.isAiDisabled
-                ? "flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-red-50 text-red-600"
-                : "flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600"
+                ? "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-red-200/80 bg-red-50/70 text-red-600"
+                : "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-neutral-200/80 bg-neutral-50 text-neutral-600"
             }
           >
-            <ShieldAlert className="h-5 w-5" />
+            <ShieldAlert className="h-4 w-4" strokeWidth={1.75} />
           </div>
           <div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2.5">
               <h2
                 id="ai-kill-switch-heading"
-                className="text-base font-semibold text-neutral-900"
+                className="text-[15px] font-medium tracking-tight text-neutral-900"
               >
                 AI Emergency Kill-Switch
               </h2>
@@ -59,13 +59,13 @@ export const AiKillSwitchCard: React.FC<AiKillSwitchCardProps> = ({
                 </Badge>
               )}
             </div>
-            <p className="mt-1 text-sm text-neutral-600">
+            <p className="mt-1 max-w-xl text-sm leading-relaxed text-neutral-500">
               Immediately halt or restore all outbound AI Agent and Knowledge Base RAG operations
               across the entire platform.
             </p>
             {killSwitch?.updatedAt && (
-              <p className="mt-1.5 text-xs text-neutral-500">
-                Last updated: {formatDateTime(killSwitch.updatedAt)}
+              <p className="mt-2 text-xs tabular-nums text-neutral-400">
+                Last updated {formatDateTime(killSwitch.updatedAt)}
               </p>
             )}
           </div>

@@ -10,9 +10,9 @@ interface SecurityIncidentsCardProps {
 }
 
 const SEVERITY_BADGE_CLASSES: Record<string, string> = {
-  CRITICAL: "bg-red-100 text-red-700 border-red-200 dark:bg-red-950/50 dark:text-red-300 dark:border-red-900",
-  HIGH: "bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-900",
-  MEDIUM: "bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700",
+  CRITICAL: "bg-red-50 text-red-700 border-red-200/80",
+  HIGH: "bg-amber-50 text-amber-800 border-amber-200/80",
+  MEDIUM: "bg-neutral-100 text-neutral-700 border-neutral-200/80",
 };
 
 const TYPE_OPTIONS = [
@@ -50,16 +50,18 @@ export function SecurityIncidentsCard({ onLockUser }: SecurityIncidentsCardProps
   return (
     <section
       aria-label="Security Incidents"
-      className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+      className="rounded-xl border border-neutral-200/80 bg-white p-6"
     >
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <ShieldAlert className="h-5 w-5 text-red-600 dark:text-red-400" />
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-start gap-3.5">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-neutral-200/80 bg-neutral-50 text-neutral-600">
+            <ShieldAlert className="h-4 w-4" strokeWidth={1.75} />
+          </div>
           <div>
-            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+            <h2 className="text-[15px] font-medium tracking-tight text-neutral-900">
               SOC Security Incident Log
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="mt-0.5 text-sm text-neutral-500">
               Sanitized audit log of firewall blocks, DLP redactions, canary leaks, and panic revokes.
             </p>
           </div>
@@ -69,7 +71,7 @@ export function SecurityIncidentsCard({ onLockUser }: SecurityIncidentsCardProps
             aria-label="Filter incident type"
             value={incidentType}
             onChange={(e) => setIncidentType(e.target.value)}
-            className="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+            className="h-8 rounded-lg border border-neutral-200/80 bg-white px-2.5 text-xs text-neutral-700 transition-colors focus:border-neutral-400 focus:outline-none"
           >
             {TYPE_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>
@@ -81,7 +83,7 @@ export function SecurityIncidentsCard({ onLockUser }: SecurityIncidentsCardProps
             aria-label="Filter severity"
             value={severity}
             onChange={(e) => setSeverity(e.target.value)}
-            className="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+            className="h-8 rounded-lg border border-neutral-200/80 bg-white px-2.5 text-xs text-neutral-700 transition-colors focus:border-neutral-400 focus:outline-none"
           >
             {SEVERITY_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>
@@ -103,67 +105,67 @@ export function SecurityIncidentsCard({ onLockUser }: SecurityIncidentsCardProps
       </div>
 
       {isLoading ? (
-        <p className="py-6 text-center text-sm text-slate-500">Loading security incidents…</p>
+        <p className="py-8 text-center text-sm text-neutral-500">Loading security incidents…</p>
       ) : items.length === 0 ? (
-        <p className="py-6 text-center text-sm text-slate-500">
+        <p className="py-8 text-center text-sm text-neutral-500">
           No security incidents match the current filter.
         </p>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead>
-              <tr className="border-b border-slate-200 text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                <th className="py-2 pr-3 font-medium">Time</th>
-                <th className="py-2 pr-3 font-medium">Type</th>
-                <th className="py-2 pr-3 font-medium">Severity</th>
-                <th className="py-2 pr-3 font-medium">User</th>
-                <th className="py-2 pr-3 font-medium">Summary</th>
-                <th className="py-2 text-right font-medium">Action</th>
+              <tr className="border-b border-neutral-200/80 text-neutral-500">
+                <th className="py-2.5 pr-3 font-medium">Time</th>
+                <th className="py-2.5 pr-3 font-medium">Type</th>
+                <th className="py-2.5 pr-3 font-medium">Severity</th>
+                <th className="py-2.5 pr-3 font-medium">User</th>
+                <th className="py-2.5 pr-3 font-medium">Summary</th>
+                <th className="py-2.5 text-right font-medium">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+            <tbody className="divide-y divide-neutral-100">
               {items.map((item) => {
                 const canLock =
                   Boolean(onLockUser) &&
                   Boolean(item.user) &&
                   item.user?.status === "ACTIVE";
                 return (
-                  <tr key={item.id}>
-                    <td className="whitespace-nowrap py-2.5 pr-3 text-slate-600 dark:text-slate-300">
+                  <tr key={item.id} className="transition-colors hover:bg-neutral-50/70">
+                    <td className="whitespace-nowrap py-3 pr-3 tabular-nums text-neutral-500">
                       {new Date(item.createdAt).toLocaleString()}
                     </td>
-                    <td className="whitespace-nowrap py-2.5 pr-3 font-medium text-slate-800 dark:text-slate-200">
+                    <td className="whitespace-nowrap py-3 pr-3 font-medium text-neutral-800">
                       {item.incidentType}
                     </td>
-                    <td className="whitespace-nowrap py-2.5 pr-3">
+                    <td className="whitespace-nowrap py-3 pr-3">
                       <span
-                        className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-medium ${
+                        className={`inline-flex rounded-md border px-2 py-0.5 text-[11px] font-medium ${
                           SEVERITY_BADGE_CLASSES[item.severity] ?? SEVERITY_BADGE_CLASSES.MEDIUM
                         }`}
                       >
                         {item.severity}
                       </span>
                     </td>
-                    <td className="py-2.5 pr-3 text-slate-700 dark:text-slate-300">
+                    <td className="py-3 pr-3 text-neutral-700">
                       {item.user ? (
                         <div>
-                          <div className="font-medium">{item.user.fullName}</div>
-                          <div className="text-[11px] text-slate-500">{item.user.email}</div>
+                          <div className="font-medium text-neutral-900">{item.user.fullName}</div>
+                          <div className="text-[11px] text-neutral-500">{item.user.email}</div>
                         </div>
                       ) : (
-                        <span className="text-slate-400">System</span>
+                        <span className="text-neutral-400">System</span>
                       )}
                     </td>
-                    <td className="max-w-md py-2.5 pr-3 text-slate-600 dark:text-slate-300">
+                    <td className="max-w-md py-3 pr-3 text-neutral-600">
                       {item.summary}
                     </td>
-                    <td className="whitespace-nowrap py-2.5 text-right">
+                    <td className="whitespace-nowrap py-3 text-right">
                       {canLock && item.user ? (
                         <Button
                           type="button"
                           variant="outline"
                           size="sm"
-                          className="border-red-200 text-red-700 hover:bg-red-50 dark:border-red-900 dark:text-red-300"
+                          className="border-red-200/80 text-red-700 hover:bg-red-50"
                           onClick={() =>
                             onLockUser?.({
                               id: item.user!.id,
@@ -176,9 +178,9 @@ export function SecurityIncidentsCard({ onLockUser }: SecurityIncidentsCardProps
                           Lock User
                         </Button>
                       ) : item.user?.status === "LOCKED" ? (
-                        <span className="text-[11px] font-medium text-slate-400">Locked</span>
+                        <span className="text-[11px] font-medium text-neutral-400">Locked</span>
                       ) : (
-                        <span className="text-[11px] text-slate-400">—</span>
+                        <span className="text-[11px] text-neutral-400">—</span>
                       )}
                     </td>
                   </tr>
