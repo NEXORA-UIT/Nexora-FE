@@ -65,6 +65,9 @@ describe("MyTasksPage", () => {
       </MemoryRouter>
     );
     expect(screen.getByText("Todo task")).toBeDefined();
+    expect(screen.getByRole("link", { name: "Todo task" }).getAttribute("href")).toBe(
+      "/boards/board?cardId=todo"
+    );
     expect(screen.getByRole("heading", { name: "My tasks" })).toBeDefined();
     expect(screen.getByLabelText("Search tasks")).toBeDefined();
     expect(screen.queryByText("Active task")).toBeNull();

@@ -10,6 +10,7 @@ export interface AddColumnInlineProps {
 export const AddColumnInline: React.FC<AddColumnInlineProps> = ({ onAdd }) => {
   const [isOpen, setIsOpen] = React.useState(false);
   const [name, setName] = React.useState("");
+  const [category, setCategory] = React.useState<ListCategory>("TODO");
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const inputRef = React.useRef<HTMLInputElement>(null);
 
@@ -26,8 +27,9 @@ export const AddColumnInline: React.FC<AddColumnInlineProps> = ({ onAdd }) => {
 
     setIsSubmitting(true);
     try {
-      await onAdd(cleanName, "TODO");
+      await onAdd(cleanName, category);
       setName("");
+      setCategory("TODO");
       setIsOpen(false);
     } finally {
       setIsSubmitting(false);
@@ -58,6 +60,23 @@ export const AddColumnInline: React.FC<AddColumnInlineProps> = ({ onAdd }) => {
           placeholder="Enter list title..."
           className="h-8 w-full rounded-lg border border-neutral-200 px-2.5 text-xs text-neutral-900 placeholder:text-neutral-400 focus:border-primary-500 focus:outline-hidden"
         />
+
+        <div className="flex items-center gap-1.5">
+          {(["TODO", "IN_PROGRESS", "DONE"] as ListCategory[]).map((opt) => (
+            <button
+              key={opt}
+              type="button"
+              onClick={() => setCategory(opt)}
+              className={`rounded-md px-2 py-1 text-[10px] font-semibold transition-colors ${
+                category === opt
+                  ? "bg-primary-100 text-primary-700"
+                  : "bg-neutral-100 text-neutral-600 hover:bg-neutral-200"
+              }`}
+            >
+              {opt === "IN_PROGRESS" ? "In Progress" : opt === "DONE" ? "Done" : "To Do"}
+            </button>
+          ))}
+        </div>
 
         <div className="flex items-center justify-between">
           <Button

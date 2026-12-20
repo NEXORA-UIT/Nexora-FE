@@ -4,6 +4,7 @@ import { format, parseISO } from "date-fns";
 import { ArrowRight, Loader2, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { useQuickNotes } from "@/hooks";
 import { getBoardDetailRoute } from "@/constants/routes";
@@ -30,6 +31,7 @@ export const QuickNotesPage: React.FC = () => {
   const [selectedListId, setSelectedListId] = React.useState("");
   const [editingContents, setEditingContents] = React.useState<Record<string, string>>({});
   const [savingId, setSavingId] = React.useState<string | null>(null);
+  const [deleteTargetNoteId, setDeleteTargetNoteId] = React.useState<string | null>(null);
 
   const handleCreate = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -259,20 +261,7 @@ export const QuickNotesPage: React.FC = () => {
                       size="sm"
                       disabled={savingId === note.id}
                       aria-label="Delete note"
-                      onClick={async () => {
-                        if (!window.confirm("Delete this note?")) return;
-                        setSavingId(note.id);
-                        try {
-                          await remove(note.id);
-                          toast.success("Note deleted.");
-                        } catch (cause) {
-                          toast.error(
-                            getUserFacingApiError(cause, "Could not delete the note.")
-                          );
-                        } finally {
-                          setSavingId(null);
-                        }
-                      }}
+                      onClick={() => setDeleteTargetNoteId(note.id)}
                     >
                       <Trash2 className="h-3.5 w-3.5" /> Delete
                     </Button>
@@ -283,6 +272,30 @@ export const QuickNotesPage: React.FC = () => {
           })}
         </div>
       )}
+      <ConfirmDialog
+        open={deleteTargetNoteId !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTargetNoteId(null);
+        }}
+        title="Delete this note?"
+        description="This quick note will be permanently removed."
+        confirmLabel="Delete"
+        variant="destructive"
+        isLoading={deleteTargetNoteId !== null && savingId === deleteTargetNoteId}
+        onConfirm={async () => {
+          if (!deleteTargetNoteId) return;
+          const targetId = deleteTargetNoteId;
+          setSavingId(targetId);
+          try {
+            await remove(targetId);
+            toast.success("Note deleted.");
+          } catch (cause) {
+            toast.error(getUserFacingApiError(cause, "Could not delete the note."));
+          } finally {
+            setSavingId(null);
+          }
+        }}
+      />
     </main>
   );
 };

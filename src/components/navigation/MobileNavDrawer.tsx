@@ -16,6 +16,7 @@ import {
   LogOut,
   ChevronRight,
   Check,
+  Sparkles,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ROUTES } from "@/constants/routes";
@@ -68,6 +69,7 @@ export const MobileNavDrawer: React.FC<MobileNavDrawerProps> = ({ isOpen, onClos
     { label: "Calendar", href: ROUTES.CALENDAR, icon: Calendar },
     { label: "Quick Notes", href: ROUTES.QUICK_NOTES, icon: StickyNote },
     { label: "Knowledge Base", href: ROUTES.KNOWLEDGE_BASE, icon: BookOpen },
+    { label: "AI Assistant", href: ROUTES.AI_ASSISTANT, icon: Sparkles },
     { label: "Help & Guides", href: ROUTES.HELP, icon: HelpCircle },
     { label: "Settings", href: ROUTES.SETTINGS, icon: Settings },
   ];

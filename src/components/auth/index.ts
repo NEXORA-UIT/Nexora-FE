@@ -11,3 +11,4 @@ export * from "./ResetPasswordForm";
 export * from "./ResetPasswordSuccess";
 export * from "./ProtectedRoute";
 export * from "./PublicOnlyRoute";
+export * from "./SystemAdminRoute";

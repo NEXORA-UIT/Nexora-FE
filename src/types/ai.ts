@@ -1,10 +1,14 @@
 export type AiAgentStatus = "answered" | "insufficient_evidence" | "error";
 
-export interface Citation {
-  chunk_id: string;
-  source_title: string;
-  page?: number | null;
+export type AiProposalStatus = "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED";
+
+export interface AiCitation {
+  chunkId: string;
+  documentId?: string;
+  fileName: string;
+  pageNumber?: number | null;
   snippet: string;
+  label?: string; // e.g. "[S1]"
 }
 
 export interface ReferencedCard {
@@ -15,23 +19,98 @@ export interface ReferencedCard {
   list_name?: string;
 }
 
-export interface ChatAgentRequest {
-  question: string;
-  board_id: string;
-  user_id?: string;
-  thread_id?: string;
-  max_steps?: number;
+export interface AiConversationSummary {
+  id: string;
+  boardId: string;
+  userId: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
-export interface ChatAgentResponse {
-  request_id: string;
-  board_id: string;
+export interface AiProposalSummary {
+  id: string;
+  boardId: string;
+  conversationId: string | null;
+  requestedBy: string;
+  actionType: string;
+  status: AiProposalStatus;
+  summary: string;
+  payloadJson?: Record<string, unknown>;
+  targetSnapshotsJson?: unknown;
+  expiresAt?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface AiPersistedMessageDto {
+  id: string;
+  conversationId: string;
+  role: "USER" | "ASSISTANT" | "SYSTEM" | "TOOL";
+  content: string;
+  citations?: unknown;
+  toolCalls?: unknown;
+  createdAt: string;
+}
+
+export interface AiConversationDetail extends AiConversationSummary {
+  messages: AiPersistedMessageDto[];
+  proposals: AiProposalSummary[];
+}
+
+export interface AiChatStreamRequest {
   question: string;
-  status: AiAgentStatus;
+  conversationId?: string;
+  topK?: number;
+  githubEnabled?: boolean | null;
+}
+
+export interface AiChatDonePayload {
   answer: string;
-  citations: Citation[];
-  referenced_cards: ReferencedCard[];
-  execution_steps?: string[];
+  status: AiAgentStatus;
+  citations: AiCitation[];
+  referencedCards: ReferencedCard[];
+  executionSteps: string[];
+  proposalCount: number;
+}
+
+export interface AiChatPersistedPayload {
+  conversationId: string;
+  messageId: string;
+  proposalIds: string[];
+}
+
+export interface AiChatErrorPayload {
+  code: string;
+  message: string;
+}
+
+export interface AiChatStreamCallbacks {
+  onStatus?: (step: string) => void;
+  onDelta?: (text: string) => void;
+  onDone?: (payload: AiChatDonePayload) => void;
+  onPersisted?: (payload: AiChatPersistedPayload) => void;
+  onError?: (payload: AiChatErrorPayload) => void;
+}
+
+export interface DownloadedAiDocument {
+  blob: Blob;
+  fileName: string;
+  mimeType: string;
+}
+
+export interface AiAssistantSeedCitation {
+  chunkId?: string;
+  documentId?: string;
+  fileName: string;
+  pageNumber?: number | null;
+  snippet?: string | null;
+}
+
+export interface AiAssistantSeedContext {
+  boardId: string;
+  question: string;
+  citations: AiAssistantSeedCitation[];
 }
 
 export interface ChatMessage {
@@ -40,7 +119,11 @@ export interface ChatMessage {
   text: string;
   timestamp: string;
   status?: AiAgentStatus;
-  citations?: Citation[];
+  isStreaming?: boolean;
+  isPersisted?: boolean;
+  stopped?: boolean;
+  citations?: AiCitation[];
   referencedCards?: ReferencedCard[];
   executionSteps?: string[];
+  proposalIds?: string[];
 }

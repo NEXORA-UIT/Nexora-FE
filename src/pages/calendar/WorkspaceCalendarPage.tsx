@@ -109,7 +109,7 @@ export const WorkspaceCalendarPage: React.FC = () => {
       ) : (
         <BoardCalendar
           lists={visibleLists}
-          onCardClick={(card) => navigate(getBoardDetailRoute(card.boardId))}
+          onCardClick={(card) => navigate(getBoardDetailRoute(card.boardId, card.id))}
         />
       )}
     </main>

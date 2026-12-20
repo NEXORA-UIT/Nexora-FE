@@ -57,7 +57,7 @@ export const BoardCard: React.FC<BoardCardProps> = ({ board, onArchive, onDelete
           <LayoutGrid className="h-5 w-5" aria-hidden="true" />
         </div>
         <div className="absolute right-2 top-2 rounded-lg border border-white/70 bg-white/90 shadow-sm backdrop-blur-sm">
-          <BoardActionMenu board={board} onArchive={onArchive} onDelete={onDelete} />
+          <BoardActionMenu board={board} onOpen={onClick} onArchive={onArchive} onDelete={onDelete} />
         </div>
       </div>
 

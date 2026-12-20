@@ -1,8 +1,15 @@
 import * as React from "react";
-import { User, Shield } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { User, Shield, LogOut, Loader2 } from "lucide-react";
+import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth.store";
+import { authApi } from "@/apis/auth.api";
 import { profileApi } from "@/apis/profile.api";
+import { ROUTES } from "@/constants/routes";
+import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { getUserFacingApiError } from "@/utils/api-error-message";
 import {
   ProfileInformationCard,
   ChangePasswordCard,
@@ -11,10 +18,28 @@ import type { SettingsTab } from "@/types";
 import { PageHeader } from "@/components/ui/PageHeader";
 
 export const SettingsPage: React.FC = () => {
+  const navigate = useNavigate();
   const user = useAuthStore((state) => state.user);
   const setUser = useAuthStore((state) => state.setUser);
+  const clearAuth = useAuthStore((state) => state.clearAuth);
   const [activeTab, setActiveTab] = React.useState<SettingsTab>("profile");
   const [isLoading, setIsLoading] = React.useState<boolean>(!user);
+  const [isSigningOutAll, setIsSigningOutAll] = React.useState(false);
+  const [isConfirmLogoutAllOpen, setIsConfirmLogoutAllOpen] = React.useState(false);
+
+  const handleLogoutAllDevices = async () => {
+    setIsSigningOutAll(true);
+    try {
+      await authApi.logoutAll();
+      clearAuth();
+      toast.success("Signed out of all devices.");
+      navigate(ROUTES.LOGIN, { replace: true });
+    } catch (error) {
+      toast.error(getUserFacingApiError(error, "Failed to sign out of all devices."));
+    } finally {
+      setIsSigningOutAll(false);
+    }
+  };
 
   React.useEffect(() => {
     let isMounted = true;
@@ -101,7 +126,48 @@ export const SettingsPage: React.FC = () => {
           onUpdateSuccess={(updatedUser) => setUser(updatedUser)}
         />
       ) : (
-        <ChangePasswordCard />
+        <div className="space-y-6">
+          <ChangePasswordCard />
+
+          <div className="rounded-2xl border border-neutral-200/80 bg-white p-6 shadow-xs">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h3 className="text-sm font-semibold text-neutral-900">
+                  Active sessions
+                </h3>
+                <p className="mt-1 text-xs text-neutral-500">
+                  Sign out from all browsers and devices where you are currently logged in.
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                disabled={isSigningOutAll}
+                onClick={() => setIsConfirmLogoutAllOpen(true)}
+                className="gap-1.5"
+              >
+                {isSigningOutAll ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <LogOut className="h-3.5 w-3.5" />
+                )}
+                Sign out all devices
+              </Button>
+            </div>
+          </div>
+
+          <ConfirmDialog
+            open={isConfirmLogoutAllOpen}
+            onOpenChange={setIsConfirmLogoutAllOpen}
+            title="Sign out of all devices?"
+            description="You will be signed out of all active browsers and devices, including this one."
+            confirmLabel="Sign out all"
+            variant="destructive"
+            isLoading={isSigningOutAll}
+            onConfirm={handleLogoutAllDevices}
+          />
+        </div>
       )}
     </div>
   );
