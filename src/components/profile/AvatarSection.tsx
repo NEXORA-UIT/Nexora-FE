@@ -2,6 +2,7 @@ import * as React from "react";
 import { Upload, Trash2, Info, Link as LinkIcon, Check, X, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { authApi } from "@/apis/auth.api";
+import { useAuthStore } from "@/stores/auth.store";
 import { getUserFacingApiError } from "@/utils/api-error-message";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,6 +17,14 @@ import {
 } from "@/components/ui/dialog";
 import nexoraLogoSrc from "@/assets/logo/logo.png";
 import type { AvatarSectionProps } from "@/types";
+
+const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
+const ALLOWED_AVATAR_MIME_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+]);
 
 export const AvatarSection: React.FC<AvatarSectionProps> = ({
   currentAvatarUrl,
@@ -32,9 +41,20 @@ export const AvatarSection: React.FC<AvatarSectionProps> = ({
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
+
+    if (!ALLOWED_AVATAR_MIME_TYPES.has(file.type)) {
+      toast.error("Please select a JPG, PNG, WEBP, or GIF image.");
+      return;
+    }
+    if (file.size <= 0 || file.size > MAX_AVATAR_BYTES) {
+      toast.error("Avatar image must be between 1 byte and 5MB.");
+      return;
+    }
+
     setIsUploading(true);
     try {
       const updated = await authApi.uploadAvatar(file);
+      useAuthStore.getState().setUser(updated);
       onAvatarChange(updated.avatarUrl);
       toast.success("Avatar uploaded.");
     } catch (error) {
@@ -49,6 +69,12 @@ export const AvatarSection: React.FC<AvatarSectionProps> = ({
     const trimmed = urlInput.trim();
     if (!trimmed) {
       onAvatarChange(null);
+      setShowUrlDialog(false);
+      return;
+    }
+
+    if (trimmed.startsWith("/api/v1/auth/avatars/")) {
+      onAvatarChange(trimmed);
       setShowUrlDialog(false);
       return;
     }
@@ -157,7 +183,7 @@ export const AvatarSection: React.FC<AvatarSectionProps> = ({
           </div>
 
           <p className="text-xs leading-normal text-neutral-500">
-            JPG, PNG or WEBP. Recommended size: 256 × 256 px. Maximum 5MB.
+            JPG, PNG, WEBP, or GIF. Recommended size: 256 × 256 px. Maximum 5MB.
           </p>
         </div>
       </div>

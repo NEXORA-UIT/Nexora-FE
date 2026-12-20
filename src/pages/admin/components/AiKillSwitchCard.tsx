@@ -1,0 +1,122 @@
+import * as React from "react";
+import { AlertTriangle, Loader2, Power, ShieldAlert } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import type { AiKillSwitchStatus } from "@/types";
+import { formatDateTime } from "./formatters";
+
+export interface AiKillSwitchCardProps {
+  killSwitch: AiKillSwitchStatus | null;
+  maintenanceMessageInput: string;
+  isLoading: boolean;
+  error: string | null;
+  onMaintenanceMessageChange: (value: string) => void;
+  onRetry: () => void;
+  onRequestToggle: (nextDisabled: boolean) => void;
+}
+
+export const AiKillSwitchCard: React.FC<AiKillSwitchCardProps> = ({
+  killSwitch,
+  maintenanceMessageInput,
+  isLoading,
+  error,
+  onMaintenanceMessageChange,
+  onRetry,
+  onRequestToggle,
+}) => {
+  return (
+    <section
+      aria-labelledby="ai-kill-switch-heading"
+      className="rounded-xl border border-neutral-200 bg-white p-5 shadow-sm"
+    >
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex items-start gap-3">
+          <div
+            className={
+              killSwitch?.isAiDisabled
+                ? "flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-red-50 text-red-600"
+                : "flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600"
+            }
+          >
+            <ShieldAlert className="h-5 w-5" />
+          </div>
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2
+                id="ai-kill-switch-heading"
+                className="text-base font-semibold text-neutral-900"
+              >
+                AI Emergency Kill-Switch
+              </h2>
+              {!isLoading && !error && killSwitch && (
+                <Badge
+                  variant={killSwitch.isAiDisabled ? "error" : "success"}
+                  size="md"
+                  data-testid="ai-kill-switch-badge"
+                >
+                  {killSwitch.isAiDisabled ? "DISABLED" : "ACTIVE"}
+                </Badge>
+              )}
+            </div>
+            <p className="mt-1 text-sm text-neutral-600">
+              Immediately halt or restore all outbound AI Agent and Knowledge Base RAG operations
+              across the entire platform.
+            </p>
+            {killSwitch?.updatedAt && (
+              <p className="mt-1.5 text-xs text-neutral-500">
+                Last updated: {formatDateTime(killSwitch.updatedAt)}
+              </p>
+            )}
+          </div>
+        </div>
+
+        <div className="shrink-0">
+          {isLoading ? (
+            <div className="flex items-center gap-2 text-xs text-neutral-500">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              Loading status...
+            </div>
+          ) : error ? (
+            <Button type="button" variant="outline" size="sm" onClick={onRetry}>
+              Retry
+            </Button>
+          ) : killSwitch ? (
+            <Button
+              type="button"
+              variant={killSwitch.isAiDisabled ? "primary" : "destructive"}
+              size="sm"
+              onClick={() => onRequestToggle(!killSwitch.isAiDisabled)}
+            >
+              <Power className="mr-1.5 h-3.5 w-3.5" />
+              {killSwitch.isAiDisabled ? "Re-enable AI Services" : "Disable AI Services"}
+            </Button>
+          ) : null}
+        </div>
+      </div>
+
+      {error && (
+        <div
+          role="alert"
+          className="mt-4 flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700"
+        >
+          <AlertTriangle className="h-4 w-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {!isLoading && !error && killSwitch && (
+        <div className="mt-4 border-t border-neutral-100 pt-4">
+          <Input
+            label="Maintenance notice (optional)"
+            placeholder="e.g., AI features temporarily paused due to provider incident"
+            value={maintenanceMessageInput}
+            maxLength={500}
+            onChange={(e) => onMaintenanceMessageChange(e.target.value)}
+            helperText="Included in the error message returned to users while AI services are disabled (max 500 characters)."
+          />
+        </div>
+      )}
+    </section>
+  );
+};

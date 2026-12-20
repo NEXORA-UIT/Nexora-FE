@@ -258,7 +258,7 @@ describe("SystemAdminPage", () => {
     expect((await screen.findByTestId("ai-kill-switch-badge")).textContent).toBe("ACTIVE");
   });
 
-  it("renders Security & Vault (SOC) telemetry and vault badges", async () => {
+  it("renders Security & Vault (SOC) telemetry, vault, and gateway badges", async () => {
     render(<SystemAdminPage />);
 
     expect((await screen.findByTestId("firewall-status-badge")).textContent).toBe(
@@ -266,6 +266,18 @@ describe("SystemAdminPage", () => {
     );
     expect(screen.getByTestId("vault-provider-badge").textContent).toBe(
       "Local AES-256-GCM"
+    );
+    expect(screen.getByTestId("vault-configured-badge").textContent).toBe(
+      "Vault: Configured"
+    );
+    expect(screen.getByTestId("vault-health-badge").textContent).toBe(
+      "Vault: Healthy"
+    );
+    expect(screen.getByTestId("gateway-litellm-badge").textContent).toBe(
+      "LiteLLM: Configured"
+    );
+    expect(screen.getByTestId("gateway-firewall-badge").textContent).toBe(
+      "Gateway Firewall: Configured"
     );
     expect(screen.getByTestId("soc-blocked-injections").textContent).toBe("12");
     expect(screen.getByTestId("soc-redacted-secrets").textContent).toBe("4");
@@ -275,7 +287,54 @@ describe("SystemAdminPage", () => {
     expect(screen.getByTestId("soc-oauth-tokens").textContent).toBe("5");
   });
 
-  it("revokes all integration tokens after confirming in ConfirmDialog", async () => {
+  it("displays Not Configured badge and em-dashes when firewall is not configured", async () => {
+    vi.mocked(systemAdminApi.getSecurityOverview).mockResolvedValueOnce({
+      firewall: {
+        configured: false,
+        reachable: false,
+        metrics: null,
+      },
+      vault: {
+        provider: "local-aes-256-gcm",
+        healthy: false,
+        configured: false,
+      },
+      gateway: {
+        litellmConfigured: false,
+        promptFirewallConfigured: false,
+      },
+      tokens: {
+        activeGithubConnections: 2,
+        activeOAuthAccounts: 1,
+      },
+    });
+
+    render(<SystemAdminPage />);
+
+    expect((await screen.findByTestId("firewall-status-badge")).textContent).toBe(
+      "Not Configured"
+    );
+    expect(screen.getByTestId("soc-blocked-injections").textContent).toBe("—");
+    expect(screen.getByTestId("soc-redacted-secrets").textContent).toBe("—");
+    expect(screen.getByTestId("soc-canary-alerts").textContent).toBe("—");
+    expect(screen.getByTestId("soc-total-scans").textContent).toBe("—");
+    expect(screen.getByTestId("vault-configured-badge").textContent).toBe(
+      "Vault: Not Configured"
+    );
+    expect(screen.getByTestId("vault-health-badge").textContent).toBe(
+      "Vault: Unhealthy"
+    );
+    expect(screen.getByTestId("gateway-litellm-badge").textContent).toBe(
+      "LiteLLM: Not Configured"
+    );
+    expect(screen.getByTestId("gateway-firewall-badge").textContent).toBe(
+      "Gateway Firewall: Not Configured"
+    );
+    expect(screen.getByTestId("soc-github-tokens").textContent).toBe("2");
+    expect(screen.getByTestId("soc-oauth-tokens").textContent).toBe("1");
+  });
+
+  it("requires typing REVOKE_ALL before confirming panic revoke", async () => {
     vi.mocked(systemAdminApi.panicRevokeTokens).mockResolvedValue({
       revokedGithubTokens: 3,
       revokedOAuthTokens: 5,
@@ -292,10 +351,23 @@ describe("SystemAdminPage", () => {
 
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText(/revoke all integration tokens/i)).toBeTruthy();
-    fireEvent.click(within(dialog).getByRole("button", { name: /revoke all tokens/i }));
+
+    const confirmButton = within(dialog).getByRole("button", {
+      name: /revoke all tokens/i,
+    }) as HTMLButtonElement;
+    expect(confirmButton.disabled).toBe(true);
+
+    const input = within(dialog).getByTestId("panic-revoke-confirm-input");
+    fireEvent.change(input, { target: { value: "WRONG" } });
+    expect(confirmButton.disabled).toBe(true);
+
+    fireEvent.change(input, { target: { value: "REVOKE_ALL" } });
+    expect(confirmButton.disabled).toBe(false);
+
+    fireEvent.click(confirmButton);
 
     await waitFor(() => {
-      expect(systemAdminApi.panicRevokeTokens).toHaveBeenCalledTimes(1);
+      expect(systemAdminApi.panicRevokeTokens).toHaveBeenCalledWith("REVOKE_ALL");
     });
   });
 });

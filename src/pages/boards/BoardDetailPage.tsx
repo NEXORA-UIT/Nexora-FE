@@ -29,6 +29,7 @@ import { useWorkspaceStore } from "@/stores/workspace.store";
 import { useAiCopilotStore } from "@/stores/ai-copilot.store";
 import { canUserManageDependencies } from "@/utils";
 import { getUserFacingApiError } from "@/utils/api-error-message";
+import { computeMovedListPosition } from "./list-position";
 import {
   isWorkspaceArchived,
   isWorkspaceFrozen,
@@ -182,19 +183,6 @@ export const BoardDetailPage: React.FC = () => {
     if (board?.id) setBackgroundPreset(getBoardBackgroundPreference(board.id));
   }, [board?.id]);
 
-  // Auto-open GitHub config modal after completing GitHub OAuth connect_repo flow
-  React.useEffect(() => {
-    const state = location.state as
-      | { githubConnected?: boolean; providerUsername?: string }
-      | null;
-    if (state?.githubConnected) {
-      setIsGitHubConfigOpen(true);
-      const handle = state.providerUsername ? ` (@${state.providerUsername})` : "";
-      toast.success(`GitHub account${handle} connected. You can now attach repositories.`);
-      navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
-    }
-  }, [location.pathname, location.search, location.state, navigate]);
-
   const handleBackgroundChange = (preset: BoardBackgroundPreset) => {
     setBackgroundPreset(preset);
     if (board?.id) saveBoardBackgroundPreference(board.id, preset);
@@ -221,6 +209,22 @@ export const BoardDetailPage: React.FC = () => {
   }, [board, currentUser, isWorkspaceOwner]);
 
   const canManageBoard = Boolean(isWorkspaceOwner || currentUserRole === "PM");
+
+  // Auto-open GitHub config modal after completing GitHub OAuth connect_repo flow
+  React.useEffect(() => {
+    if (!board) return;
+    const state = location.state as
+      | { githubConnected?: boolean; providerUsername?: string }
+      | null;
+    if (state?.githubConnected) {
+      if (canManageBoard) {
+        setIsGitHubConfigOpen(true);
+        const handle = state.providerUsername ? ` (@${state.providerUsername})` : "";
+        toast.success(`GitHub account${handle} connected. You can now attach repositories.`);
+      }
+      navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
+    }
+  }, [board, canManageBoard, location.pathname, location.search, location.state, navigate]);
   const isBoardArchived = board?.status === "ARCHIVED";
   const isWorkspaceArchivedVal = isWorkspaceArchived(workspace);
   const isWorkspaceFrozenVal = isWorkspaceFrozen(workspace);
@@ -363,8 +367,10 @@ export const BoardDetailPage: React.FC = () => {
     if (currentIndex < 0) return;
     const targetIndex = direction === "left" ? currentIndex - 1 : currentIndex + 1;
     if (targetIndex < 0 || targetIndex >= activeLists.length) return;
+    const newPosition = computeMovedListPosition(activeLists, listId, targetIndex);
+    if (newPosition === null) return;
     try {
-      await listApi.reorderList(listId, { position: targetIndex });
+      await listApi.reorderList(listId, { position: newPosition });
       await reload();
     } catch (cause) {
       toast.error(getUserFacingApiError(cause, "Could not reorder the column."));
@@ -496,9 +502,9 @@ export const BoardDetailPage: React.FC = () => {
                   onAddCard={handleAddCard}
                   onAddColumn={handleAddColumn}
                   onCardClick={handleSelectCard}
-                  onUpdateList={handleUpdateList}
-                  onMoveList={handleMoveList}
-                  onArchiveList={handleArchiveList}
+                  onUpdateList={canManageBoard && board.status === "ACTIVE" ? handleUpdateList : undefined}
+                  onMoveList={canManageBoard && board.status === "ACTIVE" ? handleMoveList : undefined}
+                  onArchiveList={canManageBoard && board.status === "ACTIVE" ? handleArchiveList : undefined}
                 />
               </div>
             )}

@@ -217,6 +217,15 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
     }
   };
 
+  const sourceLists = confirmedLists ?? lists;
+  const unfilteredCardCountByListId = React.useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const item of sourceLists) {
+      counts.set(item.id, item.cards.length);
+    }
+    return counts;
+  }, [sourceLists]);
+
   return (
     <div className="flex flex-col gap-1">
       {/* 1. Mobile Segmented Column Selector Pills */}
@@ -255,7 +264,8 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
             <KanbanColumn
               key={list.id}
               list={list}
-              allLists={previewLists}
+              allLists={sourceLists}
+              unfilteredCardCount={unfilteredCardCountByListId.get(list.id) ?? list.cards.length}
               canMoveLeft={index > 0}
               canMoveRight={index < previewLists.length - 1}
               isAddingCard={addingCardListId === list.id}

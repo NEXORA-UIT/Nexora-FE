@@ -9,6 +9,7 @@ import { getListDropTargetId } from "@/hooks/useKanbanDnd";
 export interface KanbanColumnProps {
   list: KanbanList;
   allLists?: KanbanList[];
+  unfilteredCardCount?: number;
   canMoveLeft?: boolean;
   canMoveRight?: boolean;
   children: React.ReactNode;
@@ -30,6 +31,7 @@ export interface KanbanColumnProps {
 export const KanbanColumn: React.FC<KanbanColumnProps> = ({
   list,
   allLists,
+  unfilteredCardCount,
   canMoveLeft = false,
   canMoveRight = false,
   children,
@@ -77,6 +79,7 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
             <ColumnOptionsMenu
               list={list}
               allLists={allLists ?? [list]}
+              cardCount={unfilteredCardCount ?? list.cards.length}
               canMoveLeft={canMoveLeft}
               canMoveRight={canMoveRight}
               onUpdateList={onUpdateList}

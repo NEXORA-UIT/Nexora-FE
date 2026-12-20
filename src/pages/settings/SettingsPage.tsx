@@ -8,6 +8,7 @@ import { authApi } from "@/apis/auth.api";
 import { profileApi } from "@/apis/profile.api";
 import { ROUTES } from "@/constants/routes";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { getUserFacingApiError } from "@/utils/api-error-message";
 import {
   ProfileInformationCard,
@@ -24,6 +25,7 @@ export const SettingsPage: React.FC = () => {
   const [activeTab, setActiveTab] = React.useState<SettingsTab>("profile");
   const [isLoading, setIsLoading] = React.useState<boolean>(!user);
   const [isSigningOutAll, setIsSigningOutAll] = React.useState(false);
+  const [isConfirmLogoutAllOpen, setIsConfirmLogoutAllOpen] = React.useState(false);
 
   const handleLogoutAllDevices = async () => {
     setIsSigningOutAll(true);
@@ -142,7 +144,7 @@ export const SettingsPage: React.FC = () => {
                 variant="destructive"
                 size="sm"
                 disabled={isSigningOutAll}
-                onClick={handleLogoutAllDevices}
+                onClick={() => setIsConfirmLogoutAllOpen(true)}
                 className="gap-1.5"
               >
                 {isSigningOutAll ? (
@@ -154,6 +156,17 @@ export const SettingsPage: React.FC = () => {
               </Button>
             </div>
           </div>
+
+          <ConfirmDialog
+            open={isConfirmLogoutAllOpen}
+            onOpenChange={setIsConfirmLogoutAllOpen}
+            title="Sign out of all devices?"
+            description="You will be signed out of all active browsers and devices, including this one."
+            confirmLabel="Sign out all"
+            variant="destructive"
+            isLoading={isSigningOutAll}
+            onConfirm={handleLogoutAllDevices}
+          />
         </div>
       )}
     </div>

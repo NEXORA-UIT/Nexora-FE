@@ -8,12 +8,34 @@ import { getUserFacingApiError } from "@/utils/api-error-message";
 import { useAuthStore } from "@/stores/auth.store";
 import { ROUTES } from "@/constants/routes";
 
+function hasControlChars(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
+
+function getSafeReturnTo(returnTo?: string | null): string | null {
+  if (!returnTo) return null;
+  if (!returnTo.startsWith("/") || returnTo.startsWith("//")) return null;
+  if (returnTo.includes("\\") || hasControlChars(returnTo)) return null;
+  try {
+    const url = new URL(returnTo, window.location.origin);
+    if (url.origin !== window.location.origin) return null;
+    return `${url.pathname}${url.search}${url.hash}`;
+  } catch {
+    return null;
+  }
+}
+
 export const OAuthCallbackPage: React.FC = () => {
   const navigate = useNavigate();
   const { provider } = useParams<{ provider: string }>();
   const [searchParams] = useSearchParams();
   const setAuth = useAuthStore((state) => state.setAuth);
 
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const [isLoading, setIsLoading] = React.useState(true);
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
   const hasExecutedRef = React.useRef(false);
@@ -100,14 +122,9 @@ export const OAuthCallbackPage: React.FC = () => {
 
         if ("mode" in result && result.mode === "connect_repo") {
           const fallbackPath = result.boardId
-            ? `/boards/${result.boardId}`
+            ? `/boards/${encodeURIComponent(result.boardId)}`
             : ROUTES.HOME;
-          const safeReturnTo =
-            result.returnTo &&
-            result.returnTo.startsWith("/") &&
-            !result.returnTo.startsWith("//")
-              ? result.returnTo
-              : null;
+          const safeReturnTo = getSafeReturnTo(result.returnTo);
           navigate(safeReturnTo || fallbackPath, {
             replace: true,
             state: {
@@ -207,26 +224,41 @@ export const OAuthCallbackPage: React.FC = () => {
               </p>
             </div>
             <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
-              <Link to={ROUTES.LOGIN} className="w-full sm:w-auto">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="w-full h-9 gap-1.5 rounded-lg border-neutral-200 text-xs text-neutral-700"
-                >
-                  <ArrowLeft className="h-3.5 w-3.5" />
-                  <span>Back to login</span>
-                </Button>
-              </Link>
-              <Link to={ROUTES.LOGIN} className="w-full sm:w-auto">
-                <Button
-                  variant="primary"
-                  size="sm"
-                  className="w-full h-9 gap-1.5 rounded-lg bg-primary-600 hover:bg-primary-700 text-white text-xs shadow-xs"
-                >
-                  <RefreshCw className="h-3.5 w-3.5" />
-                  <span>Try again</span>
-                </Button>
-              </Link>
+              {isGitHub && isAuthenticated ? (
+                <Link to={ROUTES.BOARDS} className="w-full sm:w-auto">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="w-full h-9 gap-1.5 rounded-lg border-neutral-200 text-xs text-neutral-700"
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5" />
+                    <span>Back to boards</span>
+                  </Button>
+                </Link>
+              ) : (
+                <>
+                  <Link to={ROUTES.LOGIN} className="w-full sm:w-auto">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="w-full h-9 gap-1.5 rounded-lg border-neutral-200 text-xs text-neutral-700"
+                    >
+                      <ArrowLeft className="h-3.5 w-3.5" />
+                      <span>Back to login</span>
+                    </Button>
+                  </Link>
+                  <Link to={ROUTES.LOGIN} className="w-full sm:w-auto">
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      className="w-full h-9 gap-1.5 rounded-lg bg-primary-600 hover:bg-primary-700 text-white text-xs shadow-xs"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" />
+                      <span>Try again</span>
+                    </Button>
+                  </Link>
+                </>
+              )}
             </div>
           </div>
         ) : null}

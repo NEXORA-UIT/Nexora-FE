@@ -57,6 +57,15 @@ function renderActivityIcon(item: GitActivityItem) {
   );
 }
 
+function isSafeHttpUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 export const CardGitActivityTab: React.FC<CardGitActivityTabProps> = ({
   items,
   isLoading,
@@ -129,15 +138,21 @@ export const CardGitActivityTab: React.FC<CardGitActivityTabProps> = ({
               </div>
 
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-neutral-500">
-                <a
-                  href={item.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="hover:text-primary-700 inline-flex items-center gap-1 rounded bg-neutral-100 px-1.5 py-0.5 font-mono text-neutral-700"
-                >
-                  {item.identifier}
-                  <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                </a>
+                {isSafeHttpUrl(item.url) ? (
+                  <a
+                    href={item.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="hover:text-primary-700 inline-flex items-center gap-1 rounded bg-neutral-100 px-1.5 py-0.5 font-mono text-neutral-700"
+                  >
+                    {item.identifier}
+                    <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                  </a>
+                ) : (
+                  <span className="inline-flex items-center gap-1 rounded bg-neutral-100 px-1.5 py-0.5 font-mono text-neutral-700">
+                    {item.identifier}
+                  </span>
+                )}
                 {item.branchName && (
                   <span className="inline-flex items-center gap-1 rounded bg-neutral-100 px-1.5 py-0.5 font-mono text-[10px] text-neutral-600">
                     <GitBranch className="h-2.5 w-2.5" aria-hidden="true" />
@@ -145,10 +160,14 @@ export const CardGitActivityTab: React.FC<CardGitActivityTabProps> = ({
                   </span>
                 )}
                 <span className="inline-flex items-center gap-1">
-                  {item.authorAvatarUrl && (
+                  {item.authorAvatarUrl && isSafeHttpUrl(item.authorAvatarUrl) && (
                     <img
                       src={item.authorAvatarUrl}
                       alt=""
+                      referrerPolicy="no-referrer"
+                      onError={(e) => {
+                        e.currentTarget.style.display = "none";
+                      }}
                       className="h-4 w-4 rounded-full object-cover"
                     />
                   )}

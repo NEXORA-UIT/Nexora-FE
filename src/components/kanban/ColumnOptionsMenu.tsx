@@ -23,6 +23,7 @@ import type { KanbanList, ListCategory } from "@/types";
 export interface ColumnOptionsMenuProps {
   list: KanbanList;
   allLists: KanbanList[];
+  cardCount?: number;
   canMoveLeft: boolean;
   canMoveRight: boolean;
   onUpdateList: (
@@ -45,6 +46,7 @@ const CATEGORY_OPTIONS: { value: ListCategory; label: string }[] = [
 export const ColumnOptionsMenu: React.FC<ColumnOptionsMenuProps> = ({
   list,
   allLists,
+  cardCount,
   canMoveLeft,
   canMoveRight,
   onUpdateList,
@@ -93,6 +95,8 @@ export const ColumnOptionsMenu: React.FC<ColumnOptionsMenuProps> = ({
     setCategory(list.category);
   }, [list.name, list.category]);
 
+  const effectiveCardCount = cardCount ?? list.cards.length;
+
   const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanName = name.trim();
@@ -101,6 +105,8 @@ export const ColumnOptionsMenu: React.FC<ColumnOptionsMenuProps> = ({
     try {
       await onUpdateList(list.id, { name: cleanName, category });
       setIsEditOpen(false);
+    } catch {
+      // Keep dialog open; caller displays the error toast.
     } finally {
       setIsSaving(false);
     }
@@ -113,9 +119,11 @@ export const ColumnOptionsMenu: React.FC<ColumnOptionsMenuProps> = ({
         list.id,
         moveCardsToListId
           ? { moveCardsToListId }
-          : { archiveCards: list.cards.length > 0 }
+          : { archiveCards: effectiveCardCount > 0 }
       );
       setIsArchiveOpen(false);
+    } catch {
+      // Keep dialog open; caller displays the error toast.
     } finally {
       setIsSaving(false);
     }
@@ -267,12 +275,12 @@ export const ColumnOptionsMenu: React.FC<ColumnOptionsMenuProps> = ({
           <DialogHeader>
             <DialogTitle>Archive &ldquo;{list.name}&rdquo;?</DialogTitle>
             <DialogDescription>
-              {list.cards.length > 0
-                ? `This column currently has ${list.cards.length} card(s). Choose whether to move them to another column or archive them with the list.`
+              {effectiveCardCount > 0
+                ? `This column currently has ${effectiveCardCount} card(s). Choose whether to move them to another column or archive them with the list.`
                 : "This column will be moved to Archived Lists and can be restored anytime."}
             </DialogDescription>
           </DialogHeader>
-          {list.cards.length > 0 && otherLists.length > 0 && (
+          {effectiveCardCount > 0 && otherLists.length > 0 && (
             <DialogBody>
               <label className="mb-1.5 block text-xs font-medium text-neutral-700">
                 Move cards to (optional)

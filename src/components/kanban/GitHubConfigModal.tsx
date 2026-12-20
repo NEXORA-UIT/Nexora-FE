@@ -119,7 +119,10 @@ export const GitHubConfigModal: React.FC<GitHubConfigModalProps> = ({
   }, [board.id]);
 
   React.useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      setPersonalAccessToken("");
+      return;
+    }
     void loadConnections();
   }, [isOpen, loadConnections]);
 
@@ -132,6 +135,9 @@ export const GitHubConfigModal: React.FC<GitHubConfigModalProps> = ({
         boardId: board.id,
         returnTo: `/boards/${board.id}`,
       });
+      if (!authorizationUrl.startsWith("https://github.com/")) {
+        throw new Error("Invalid GitHub authorization URL returned by the server.");
+      }
       sessionStorage.setItem("nexora_oauth_state_github", loginToken);
       window.location.assign(authorizationUrl);
     } catch (cause) {
@@ -364,6 +370,12 @@ export const GitHubConfigModal: React.FC<GitHubConfigModalProps> = ({
                                 )}
                                 <span>{statusMeta.label}</span>
                               </span>
+                              {connection.hasToken === false && (
+                                <span className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-medium text-rose-700">
+                                  <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                  <span>Token Revoked — Reconnect</span>
+                                </span>
+                              )}
                             </div>
 
                             <p className="text-[11px] text-neutral-500">

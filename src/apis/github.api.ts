@@ -10,13 +10,14 @@ import type {
   PullRequestState,
 } from "@/types";
 
-export const GITHUB_WEBHOOK_URL = "http://localhost:3000/api/v1/github/webhooks";
+const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/+$/, "");
+export const GITHUB_WEBHOOK_URL = apiBaseUrl ? `${apiBaseUrl}/github/webhooks` : "";
 
 interface RawGitActivityItem {
   id: string;
   cardId?: string | null;
   connectionId?: string;
-  repoFullName?: string;
+  repoFullName?: string | null;
   type?: GitActivityType;
   activityType?: GitActivityType;
   identifier?: string;
@@ -56,7 +57,7 @@ function normalizeGitActivityItem(raw: RawGitActivityItem, fallbackCardId: strin
     id: raw.id,
     cardId: raw.cardId ?? fallbackCardId,
     connectionId: raw.connectionId,
-    repoFullName: raw.repoFullName,
+    repoFullName: raw.repoFullName ?? undefined,
     type,
     identifier,
     message: raw.message ?? raw.title ?? "",

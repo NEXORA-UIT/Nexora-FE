@@ -103,10 +103,12 @@ export const systemAdminApi = {
     return response.data.data;
   },
 
-  async panicRevokeTokens(): Promise<PanicRevokeTokensResponse> {
+  async panicRevokeTokens(
+    confirm: "REVOKE_ALL" = "REVOKE_ALL"
+  ): Promise<PanicRevokeTokensResponse> {
     const response = await apiClient.post<
       ApiSuccessResponse<PanicRevokeTokensResponse>
-    >("/system-admin/security/panic-revoke");
+    >("/system-admin/security/panic-revoke", { confirm });
     return response.data.data;
   },
 };
