@@ -52,7 +52,7 @@ describe("app navigation", () => {
     });
   });
 
-  it("links each product area to its real route and marks AI unavailable", () => {
+  it("links each product area to its real route including AI Assistant", () => {
     renderNavigation();
 
     expect(screen.getByRole("link", { name: "Overview" }).getAttribute("href")).toBe("/boards");
@@ -65,9 +65,9 @@ describe("app navigation", () => {
       "/knowledge"
     );
     expect(screen.getByRole("link", { name: "Help & Docs" }).getAttribute("href")).toBe("/help");
-    expect(
-      screen.getByRole("link", { name: /AI Assistant.*not implemented/i }).getAttribute("href")
-    ).toBe("/assistant");
+    expect(screen.getByRole("link", { name: "AI Assistant" }).getAttribute("href")).toBe(
+      "/assistant"
+    );
   });
 
   it("routes Create to Boards and opens the functional notification center", async () => {

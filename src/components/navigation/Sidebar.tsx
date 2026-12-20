@@ -71,6 +71,7 @@ export const Sidebar: React.FC = () => {
   const isCalendarActive = location.pathname === ROUTES.CALENDAR;
   const isQuickNotesActive = location.pathname === ROUTES.QUICK_NOTES;
   const isKnowledgeActive = location.pathname === ROUTES.KNOWLEDGE_BASE;
+  const isAssistantActive = location.pathname.startsWith(ROUTES.AI_ASSISTANT);
   const isHelpActive = location.pathname === ROUTES.HELP;
   const isSettingsActive =
     location.pathname === ROUTES.SETTINGS || location.pathname === ROUTES.PROFILE;
@@ -297,16 +298,20 @@ export const Sidebar: React.FC = () => {
 
             <Link
               to={ROUTES.AI_ASSISTANT}
-              aria-label="AI Assistant (not implemented yet)"
-              className="flex items-center justify-between gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-700"
+              className={cn(
+                "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs transition-colors",
+                isAssistantActive
+                  ? "text-primary-700 bg-primary-50 font-semibold"
+                  : "font-medium text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900"
+              )}
             >
-              <span className="flex items-center gap-2.5">
-                <Sparkles className="h-4 w-4 text-neutral-400" />
-                <span>AI Assistant</span>
-              </span>
-              <span className="rounded-full bg-neutral-100 px-1.5 py-0.5 text-[9px] font-semibold text-neutral-500">
-                Not ready
-              </span>
+              <Sparkles
+                className={cn(
+                  "h-4 w-4",
+                  isAssistantActive ? "text-primary-600" : "text-neutral-500"
+                )}
+              />
+              <span>AI Assistant</span>
             </Link>
           </nav>
         </div>

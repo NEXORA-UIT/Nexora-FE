@@ -26,7 +26,7 @@ describe("landing navigation", () => {
     expect(screen.getByTestId("current-path").textContent).toBe("/login");
     expect(screen.getByRole("link", { name: "Knowledge Base" }).getAttribute("href")).toBe("/knowledge");
     expect(screen.getByRole("link", { name: "Help & Guides" }).getAttribute("href")).toBe("/help");
-    expect(screen.getByRole("link", { name: /AI Assistant.*not implemented/i }).getAttribute("href")).toBe("/assistant");
+    expect(screen.getByRole("link", { name: "AI Assistant" }).getAttribute("href")).toBe("/assistant");
     expect(document.querySelector('a[href="/under-development"]')).toBeNull();
     expect(document.querySelector('a[href="#pricing"]')).toBeNull();
   });

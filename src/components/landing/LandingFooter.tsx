@@ -22,7 +22,7 @@ export const LandingFooter: React.FC = () => (
         <ul className="space-y-2 text-xs text-neutral-500">
           <li><a href="#features" className="hover:text-neutral-900">Visual Boards</a></li>
           <li><Link to={ROUTES.KNOWLEDGE_BASE} className="hover:text-neutral-900">Knowledge Base</Link></li>
-          <li><Link to={ROUTES.AI_ASSISTANT} className="hover:text-neutral-900">AI Assistant · not implemented</Link></li>
+          <li><Link to={ROUTES.AI_ASSISTANT} className="hover:text-neutral-900">AI Assistant</Link></li>
         </ul>
       </div>
 
