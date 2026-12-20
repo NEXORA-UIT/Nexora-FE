@@ -1,8 +1,19 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render as rtlRender, screen, waitFor, within } from "@testing-library/react";
+import type { ReactElement } from "react";
 import { SystemAdminPage } from "../SystemAdminPage";
 import { systemAdminApi } from "@/apis/system-admin.api";
 import { useAuthStore } from "@/stores/auth.store";
+
+function render(ui: ReactElement) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return rtlRender(
+    <QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>
+  );
+}
 
 vi.mock("@/apis/system-admin.api", () => ({
   systemAdminApi: {
@@ -10,6 +21,11 @@ vi.mock("@/apis/system-admin.api", () => ({
     setAiKillSwitch: vi.fn(),
     getSecurityOverview: vi.fn(),
     panicRevokeTokens: vi.fn(),
+    listSecurityIncidents: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, limit: 20 }),
+    getAiUsageSummary: vi.fn().mockResolvedValue({
+      last24h: { totalPromptTokens: 0, totalCompletionTokens: 0, totalEstimatedCostUsd: 0, requestCount: 0, byProvider: [] },
+      last7d: { totalPromptTokens: 0, totalCompletionTokens: 0, totalEstimatedCostUsd: 0, requestCount: 0, byProvider: [] },
+    }),
     listUsers: vi.fn(),
     updateUserStatus: vi.fn(),
     listWorkspaces: vi.fn(),

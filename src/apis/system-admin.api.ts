@@ -5,8 +5,11 @@ import type {
   AdminWorkspaceListParams,
   AdminWorkspaceListResponse,
   AiKillSwitchStatus,
+  AiUsageSummaryResponse,
   ApiSuccessResponse,
   PanicRevokeTokensResponse,
+  SecurityIncidentListParams,
+  SecurityIncidentListResponse,
   SecurityOverviewResponse,
   SetAiKillSwitchRequest,
   UpdateAdminUserStatusRequest,
@@ -109,6 +112,31 @@ export const systemAdminApi = {
     const response = await apiClient.post<
       ApiSuccessResponse<PanicRevokeTokensResponse>
     >("/system-admin/security/panic-revoke", { confirm });
+    return response.data.data;
+  },
+
+  async listSecurityIncidents(
+    params: SecurityIncidentListParams = {}
+  ): Promise<SecurityIncidentListResponse> {
+    const query: Record<string, string | number | boolean> = {};
+    if (params.page !== undefined) query.page = params.page;
+    if (params.limit !== undefined) query.limit = params.limit;
+    if (params.incidentType) query.incidentType = params.incidentType;
+    if (params.severity) query.severity = params.severity;
+    if (params.includeSynthetic !== undefined) {
+      query.includeSynthetic = params.includeSynthetic;
+    }
+
+    const response = await apiClient.get<
+      ApiSuccessResponse<SecurityIncidentListResponse>
+    >("/system-admin/security/incidents", { params: query });
+    return response.data.data;
+  },
+
+  async getAiUsageSummary(): Promise<AiUsageSummaryResponse> {
+    const response = await apiClient.get<
+      ApiSuccessResponse<AiUsageSummaryResponse>
+    >("/system-admin/ai-usage/summary");
     return response.data.data;
   },
 };

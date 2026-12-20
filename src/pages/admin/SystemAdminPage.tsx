@@ -18,6 +18,8 @@ import type {
 import { AdminUsersSection } from "./components/AdminUsersSection";
 import { AdminWorkspacesSection } from "./components/AdminWorkspacesSection";
 import { AiKillSwitchCard } from "./components/AiKillSwitchCard";
+import { AiUsageCostCard } from "./components/AiUsageCostCard";
+import { SecurityIncidentsCard } from "./components/SecurityIncidentsCard";
 import { SecuritySocCard } from "./components/SecuritySocCard";
 
 const PAGE_LIMIT = 20;
@@ -245,6 +247,25 @@ export const SystemAdminPage: React.FC = () => {
         isSubmittingAction={isSubmittingAction}
         onRetry={() => void loadSecurityOverview()}
         onPanicRevoke={handlePanicRevoke}
+      />
+      <AiUsageCostCard />
+      <SecurityIncidentsCard
+        onLockUser={(user) =>
+          setPendingAction({
+            kind: "user-status",
+            user: {
+              id: user.id,
+              email: user.email,
+              fullName: user.fullName,
+              avatarUrl: null,
+              systemRole: "USER",
+              status: "ACTIVE",
+              createdAt: "",
+              updatedAt: "",
+            },
+            nextStatus: "LOCKED",
+          })
+        }
       />
       <AdminUsersSection
         users={users}

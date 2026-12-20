@@ -8,6 +8,7 @@ import { DOMAIN_CATEGORY_LABELS } from "@/mappers/workspace.mapper";
 import { useAuthStore } from "@/stores/auth.store";
 import { useWorkspaceStore } from "@/stores/workspace.store";
 import { getUserFacingApiError } from "@/utils/api-error-message";
+import { WorkspaceLlmVaultSection } from "@/components/workspaces/WorkspaceLlmVaultSection";
 import type { Workspace, WorkspaceDomainCategory, UpdateWorkspaceRequest } from "@/types";
 
 const DOMAIN_OPTIONS = Object.entries(DOMAIN_CATEGORY_LABELS) as [
@@ -158,6 +159,11 @@ export const WorkspaceSettingsPanel: React.FC<WorkspaceSettingsPanelProps> = ({ 
           </div>
         </form>
       </div>
+      {isOwner ? (
+        <div className="mt-6">
+          <WorkspaceLlmVaultSection workspaceId={workspace.id} />
+        </div>
+      ) : null}
     </section>
   );
 };
