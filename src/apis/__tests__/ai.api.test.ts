@@ -191,7 +191,7 @@ describe("aiApi", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     await aiApi.streamAgentChat(BOARD_ID, { question: "hi" }, {});
-    expect(getSpy).toHaveBeenCalledWith("/auth/me");
+    expect(getSpy).toHaveBeenCalledWith("/auth/me", { signal: undefined });
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(fetchMock.mock.calls[1][1].headers.Authorization).toBe("Bearer token-v2");
 
@@ -236,6 +236,77 @@ describe("aiApi", () => {
       status: 503,
       code: "AI_SERVICE_DISABLED",
       message: "AI maintenance active",
+    });
+  });
+
+  it("handles SSE tool events, error reason_code, non-JSON done/error, and missing Content-Type", async () => {
+    const stream = makeSseStream([
+      'event: tool\ndata: {"tool":"fetch_cards","status":"started"}\n\n',
+      'event: tool\ndata: {"tool":"fetch_cards","status":"completed"}\n\n',
+      'event: error\ndata: {"reason_code":"RATE_LIMITED","detail":"Quota exceeded"}\n\n',
+    ]);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValueOnce(
+        new Response(stream, {
+          status: 200,
+          headers: { "Content-Type": "text/event-stream" },
+        })
+      )
+    );
+
+    const onStatus = vi.fn();
+    const onError = vi.fn();
+    await aiApi.streamAgentChat(BOARD_ID, { question: "hi" }, { onStatus, onError });
+    expect(onStatus).toHaveBeenNthCalledWith(1, "Running fetch_cards...");
+    expect(onStatus).toHaveBeenNthCalledWith(2, "Finished fetch_cards");
+    expect(onError).toHaveBeenCalledWith(
+      expect.objectContaining({ code: "RATE_LIMITED", message: "Quota exceeded" })
+    );
+
+    // Non-JSON done payload should still resolve cleanly
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValueOnce(
+        new Response(makeSseStream(["event: done\ndata: plain completion\n\n"]), {
+          status: 200,
+          headers: { "Content-Type": "text/event-stream" },
+        })
+      )
+    );
+    const onDone = vi.fn();
+    await aiApi.streamAgentChat(BOARD_ID, { question: "hi" }, { onDone });
+    expect(onDone).toHaveBeenCalledWith(
+      expect.objectContaining({ answer: "plain completion", status: "answered" })
+    );
+
+    // Non-JSON error payload should surface AI_STREAM_ERROR instead of AI_STREAM_INCOMPLETE
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValueOnce(
+        new Response(makeSseStream(["event: error\ndata: Upstream crashed\n\n"]), {
+          status: 200,
+          headers: { "Content-Type": "text/event-stream" },
+        })
+      )
+    );
+    const onPlainError = vi.fn();
+    await aiApi.streamAgentChat(BOARD_ID, { question: "hi" }, { onError: onPlainError });
+    expect(onPlainError).toHaveBeenCalledWith({
+      code: "AI_STREAM_ERROR",
+      message: "Upstream crashed",
+    });
+
+    // Missing Content-Type header must be rejected strictly as AI_STREAM_INVALID
+    const emptyCtResponse = {
+      ok: true,
+      status: 200,
+      headers: new Headers(),
+      body: makeSseStream(['event: done\ndata: {"answer":"ok"}\n\n']),
+    } as unknown as Response;
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(emptyCtResponse));
+    await expect(aiApi.streamAgentChat(BOARD_ID, { question: "hi" }, {})).rejects.toMatchObject({
+      code: "AI_STREAM_INVALID",
     });
   });
 });

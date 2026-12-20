@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { aiApi } from "@/apis/ai.api";
 import { boardApi } from "@/apis/board.api";
 import { useAiCopilotStore } from "@/stores/ai-copilot.store";
@@ -171,5 +171,197 @@ describe("AiAssistantPage", () => {
 
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("button", { name: /Close conversations menu/i })).toBeNull();
+  });
+
+  it("clears boardId query when switching to a workspace with 0 active boards", async () => {
+    const getBoardsSpy = vi.spyOn(boardApi, "getBoards");
+    getBoardsSpy.mockResolvedValueOnce([
+      {
+        id: "board-1",
+        workspaceId: "ws-1",
+        name: "Engineering Kanban",
+        title: "Engineering Kanban",
+        status: "active",
+        createdAt: "2026-12-01T00:00:00.000Z",
+        updatedAt: "2026-12-01T00:00:00.000Z",
+      },
+    ]);
+
+    const LocationProbe = () => {
+      const loc = useLocation();
+      return <div data-testid="loc-search">{loc.search}</div>;
+    };
+
+    render(
+      <MemoryRouter initialEntries={["/assistant?boardId=board-1"]}>
+        <Routes>
+          <Route
+            path="/assistant"
+            element={
+              <>
+                <AiAssistantPage />
+                <LocationProbe />
+              </>
+            }
+          />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText("Sprint Goals")).toBeDefined();
+
+    getBoardsSpy.mockResolvedValueOnce([]);
+    act(() => {
+      useWorkspaceStore.setState({
+        workspaces: [
+          ...useWorkspaceStore.getState().workspaces,
+          {
+            id: "ws-empty",
+            name: "Empty Workspace",
+            slug: "empty-ws",
+            status: "active",
+            description: "",
+            teamType: "engineering",
+            initials: "EW",
+          },
+        ],
+        activeWorkspaceId: "ws-empty",
+      });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("loc-search").textContent).toBe("");
+      expect(useAiCopilotStore.getState().activeBoardId).toBeNull();
+    });
+  });
+
+  it("aligns URL boardId to seedContext.boardId when they differ", async () => {
+    vi.spyOn(boardApi, "getBoards").mockResolvedValue([
+      {
+        id: "board-1",
+        workspaceId: "ws-1",
+        name: "Board One",
+        title: "Board One",
+        status: "active",
+        createdAt: "2026-12-01T00:00:00.000Z",
+        updatedAt: "2026-12-01T00:00:00.000Z",
+      },
+      {
+        id: "board-2",
+        workspaceId: "ws-1",
+        name: "Board Two",
+        title: "Board Two",
+        status: "active",
+        createdAt: "2026-12-01T00:00:00.000Z",
+        updatedAt: "2026-12-01T00:00:00.000Z",
+      },
+    ]);
+
+    const LocationProbe = () => {
+      const loc = useLocation();
+      return <div data-testid="loc-search">{loc.search}</div>;
+    };
+
+    render(
+      <MemoryRouter
+        initialEntries={[
+          {
+            pathname: "/assistant",
+            search: "?boardId=board-1",
+            state: {
+              seedContext: {
+                boardId: "board-2",
+                question: "From KB board 2",
+                citations: [],
+              },
+            },
+          },
+        ]}
+      >
+        <Routes>
+          <Route
+            path="/assistant"
+            element={
+              <>
+                <AiAssistantPage />
+                <LocationProbe />
+              </>
+            }
+          />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId("loc-search").textContent).toBe("?boardId=board-2");
+    });
+  });
+
+  it("confirms header delete via dialog, reloads on Try again, and shows conversation proposals", async () => {
+    const deleteSpy = vi
+      .spyOn(aiApi, "deleteConversation")
+      .mockResolvedValueOnce({ id: "conv-1", deleted: true });
+    const listConvSpy = vi.spyOn(aiApi, "listConversations");
+    const listPropSpy = vi.spyOn(aiApi, "listProposals");
+
+    render(
+      <MemoryRouter initialEntries={["/assistant?boardId=board-1"]}>
+        <Routes>
+          <Route path="/assistant" element={<AiAssistantPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText("Sprint Goals")).toBeDefined();
+
+    act(() => {
+      useAiCopilotStore.setState({
+        activeConversationId: "conv-1",
+        messages: [
+          {
+            id: "msg-1",
+            sender: "assistant",
+            text: "Reloaded response",
+            timestamp: "10:30",
+            isPersisted: true,
+            proposalIds: [],
+          },
+        ],
+        proposalsByConversation: {
+          "conv-1": [
+            {
+              id: "prop-conv-1",
+              boardId: "board-1",
+              conversationId: "conv-1",
+              requestedBy: "u-1",
+              actionType: "CREATE_CARD",
+              status: "PENDING",
+              summary: "Conversation proposal item",
+              createdAt: "2026-12-20T00:00:00.000Z",
+            },
+          ],
+        },
+        aiDisabledMessage: "Temporarily unavailable",
+      });
+    });
+
+    expect(await screen.findByText("Conversation proposal item")).toBeDefined();
+
+    const prevConvCalls = listConvSpy.mock.calls.length;
+    const prevPropCalls = listPropSpy.mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: /Try again/i }));
+    await waitFor(() => {
+      expect(listConvSpy.mock.calls.length).toBeGreaterThan(prevConvCalls);
+      expect(listPropSpy.mock.calls.length).toBeGreaterThan(prevPropCalls);
+    });
+
+    fireEvent.click(screen.getByTitle("Delete active conversation"));
+    expect(await screen.findByText("Delete Conversation")).toBeDefined();
+    expect(deleteSpy).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: /^Delete$/i }));
+    await waitFor(() => {
+      expect(deleteSpy).toHaveBeenCalledWith("board-1", "conv-1");
+    });
   });
 });

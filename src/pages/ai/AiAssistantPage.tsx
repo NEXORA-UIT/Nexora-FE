@@ -23,8 +23,19 @@ import {
   ConversationSidebar,
   PromptSuggestionsBar,
   PromptSuggestionsGrid,
+  ProposalSummarySlot,
 } from "@/components/ai-copilot";
 import { Button } from "@/components/ui/button";
+import {
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogRoot,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { ApiError } from "@/apis/client";
 import { formatAiErrorMessage, useAiCopilotStore } from "@/stores/ai-copilot.store";
 import { useWorkspaceStore } from "@/stores/workspace.store";
 import type { Board } from "@/types";
@@ -44,8 +55,10 @@ export const AiAssistantPage: React.FC = () => {
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
 
   const [boards, setBoards] = useState<Board[]>([]);
+  const [loadedWorkspaceId, setLoadedWorkspaceId] = useState<string | null>(null);
   const [isLoadingBoards, setIsLoadingBoards] = useState(false);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+  const [confirmDeleteConvId, setConfirmDeleteConvId] = useState<string | null>(null);
   const [seedContext, setSeedContext] = useState<AiAssistantSeedContext | null>(null);
   const [prefillText, setPrefillText] = useState("");
   const [previewTarget, setPreviewTarget] = useState<AiDocumentPreviewTarget | null>(null);
@@ -72,6 +85,7 @@ export const AiAssistantPage: React.FC = () => {
     setActiveBoardId,
     clearActiveBoard,
     loadConversations,
+    loadPendingProposals,
     selectConversation,
     startNewConversation,
     deleteConversation,
@@ -85,7 +99,7 @@ export const AiAssistantPage: React.FC = () => {
     [boards]
   );
 
-  // Consume seedContext from Knowledge Base (FE#13) once and clear location.state
+  // Consume seedContext from Knowledge Base (FE#13) once, align URL boardId, and clear location.state
   useEffect(() => {
     const state = location.state as LocationStateWithSeed | null;
     if (!state?.seedContext) return;
@@ -93,10 +107,13 @@ export const AiAssistantPage: React.FC = () => {
     const incoming = state.seedContext;
     setSeedContext(incoming);
     setPrefillText(incoming.question || "");
+    const nextSearch = incoming.boardId
+      ? `?boardId=${encodeURIComponent(incoming.boardId)}`
+      : location.search;
     if (incoming.boardId) {
       setActiveBoardId(incoming.boardId);
     }
-    navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
+    navigate(`${location.pathname}${nextSearch}`, { replace: true, state: null });
   }, [location.pathname, location.search, location.state, navigate, setActiveBoardId]);
 
   // Abort active SSE stream on unmount
@@ -121,23 +138,29 @@ export const AiAssistantPage: React.FC = () => {
     let isMounted = true;
     if (!activeWorkspaceId) {
       setBoards([]);
+      setLoadedWorkspaceId(null);
       clearActiveBoard();
       return;
     }
 
     setIsLoadingBoards(true);
+    setBoards([]);
+    setLoadedWorkspaceId(null);
     boardApi
       .getBoards(activeWorkspaceId)
       .then((data) => {
         if (!isMounted) return;
         setBoards(data);
+        setLoadedWorkspaceId(activeWorkspaceId);
         const usable = data.filter((b) => b.status !== "archived");
         if (usable.length === 0) {
           clearActiveBoard();
+          setSearchParams({}, { replace: true });
         }
       })
       .catch(() => {
         if (!isMounted) return;
+        setLoadedWorkspaceId(activeWorkspaceId);
         toast.error("Failed to load boards.");
       })
       .finally(() => {
@@ -147,21 +170,21 @@ export const AiAssistantPage: React.FC = () => {
     return () => {
       isMounted = false;
     };
-  }, [activeWorkspaceId, clearActiveBoard]);
+  }, [activeWorkspaceId, clearActiveBoard, setSearchParams]);
+
+  const boardsLoadedForWorkspace =
+    Boolean(activeWorkspaceId) && loadedWorkspaceId === activeWorkspaceId;
 
   // Resolve current board ID strictly from active boards once loaded
   const currentBoardId = useMemo(() => {
-    if (urlBoardId && (activeBoards.length === 0 || activeBoards.some((b) => b.id === urlBoardId))) {
-      return urlBoardId;
+    if (boardsLoadedForWorkspace) {
+      if (activeBoards.length === 0) return "";
+      if (urlBoardId && activeBoards.some((b) => b.id === urlBoardId)) return urlBoardId;
+      if (storeBoardId && activeBoards.some((b) => b.id === storeBoardId)) return storeBoardId;
+      return activeBoards[0].id;
     }
-    if (
-      storeBoardId &&
-      (activeBoards.length === 0 || activeBoards.some((b) => b.id === storeBoardId))
-    ) {
-      return storeBoardId;
-    }
-    return activeBoards[0]?.id || "";
-  }, [urlBoardId, storeBoardId, activeBoards]);
+    return urlBoardId || storeBoardId || "";
+  }, [boardsLoadedForWorkspace, urlBoardId, storeBoardId, activeBoards]);
 
   // Sync resolved boardId to store and URL
   useEffect(() => {
@@ -208,6 +231,7 @@ export const AiAssistantPage: React.FC = () => {
 
   const handleBoardChange = (newBoardId: string) => {
     setPreviewTarget(null);
+    setSeedContext(null);
     setIsMobileSidebarOpen(false);
     setActiveBoardId(newBoardId);
     setSearchParams({ boardId: newBoardId });
@@ -238,9 +262,25 @@ export const AiAssistantPage: React.FC = () => {
       await deleteConversation(conversationId, currentBoardId);
       toast.success("Conversation deleted.");
     } catch (err) {
+      if (err instanceof ApiError && err.code === "AI_SERVICE_DISABLED") {
+        useAiCopilotStore.setState({ aiDisabledMessage: err.message });
+        return;
+      }
       toast.error(formatAiErrorMessage(err, "Failed to delete conversation."));
     }
   };
+
+  const handleRetryAfterDisabled = () => {
+    clearAiDisabledMessage();
+    if (currentBoardId) {
+      void loadConversations(currentBoardId);
+      void loadPendingProposals(currentBoardId);
+    }
+  };
+
+  const conversationProposals = activeConversationId
+    ? (proposalsByConversation[activeConversationId] ?? [])
+    : [];
 
   const handleExport = async () => {
     if (messages.length === 0) {
@@ -367,7 +407,7 @@ export const AiAssistantPage: React.FC = () => {
           {activeConversationId && (
             <button
               type="button"
-              onClick={() => void handleDeleteConversation(activeConversationId)}
+              onClick={() => setConfirmDeleteConvId(activeConversationId)}
               disabled={deletingConversationIds.includes(activeConversationId)}
               className="cursor-pointer rounded-xl p-2 text-neutral-600 transition-colors hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
               title="Delete active conversation"
@@ -476,7 +516,7 @@ export const AiAssistantPage: React.FC = () => {
                   stream live with verified card and document citations.
                 </p>
 
-                <PromptSuggestionsGrid onSelectPrompt={handleSend} className="mt-6" />
+                {!isLocked && <PromptSuggestionsGrid onSelectPrompt={handleSend} className="mt-6" />}
               </div>
             ) : (
               <>
@@ -494,6 +534,14 @@ export const AiAssistantPage: React.FC = () => {
                     />
                   );
                 })}
+
+                {/* Conversation-level proposals loaded from GET /conversations/:id (since BE does not link messageId) */}
+                {conversationProposals.length > 0 &&
+                  !messages.some((m) => (m.proposalIds?.length ?? 0) > 0) && (
+                    <div className="rounded-2xl border border-neutral-200/80 bg-white px-4 pb-3 pt-1 shadow-xs">
+                      <ProposalSummarySlot proposals={conversationProposals} className="mt-0 border-t-0" />
+                    </div>
+                  )}
 
                 {isThinking && thinkingStep && (
                   <div className="flex items-center gap-2 px-1 text-xs font-medium text-primary-700">
@@ -528,7 +576,7 @@ export const AiAssistantPage: React.FC = () => {
                   type="button"
                   size="sm"
                   variant="outline"
-                  onClick={clearAiDisabledMessage}
+                  onClick={handleRetryAfterDisabled}
                   className="h-7 shrink-0 border-amber-300 bg-white px-2.5 text-[11px] text-amber-900 hover:bg-amber-100"
                 >
                   Try again
@@ -600,6 +648,64 @@ export const AiAssistantPage: React.FC = () => {
         target={previewTarget}
         onClose={() => setPreviewTarget(null)}
       />
+
+      {/* Delete Active Conversation Confirmation */}
+      <DialogRoot
+        open={Boolean(confirmDeleteConvId)}
+        onOpenChange={(open) => {
+          const busy = confirmDeleteConvId
+            ? deletingConversationIds.includes(confirmDeleteConvId)
+            : false;
+          if (!open && !busy) setConfirmDeleteConvId(null);
+        }}
+      >
+        <DialogContent size="sm" aria-labelledby="delete-conv-title">
+          <DialogHeader>
+            <div>
+              <DialogTitle id="delete-conv-title" className="text-base font-bold text-neutral-900">
+                Delete Conversation
+              </DialogTitle>
+              <DialogDescription className="text-xs text-neutral-500">
+                This action cannot be undone.
+              </DialogDescription>
+            </div>
+          </DialogHeader>
+          <DialogBody>
+            <p className="text-sm text-neutral-600">
+              Are you sure you want to permanently delete this conversation and all its messages?
+            </p>
+          </DialogBody>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={
+                confirmDeleteConvId ? deletingConversationIds.includes(confirmDeleteConvId) : false
+              }
+              onClick={() => setConfirmDeleteConvId(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              className="bg-rose-600 text-white hover:bg-rose-700"
+              disabled={
+                confirmDeleteConvId ? deletingConversationIds.includes(confirmDeleteConvId) : false
+              }
+              onClick={async () => {
+                if (!confirmDeleteConvId) return;
+                const targetId = confirmDeleteConvId;
+                await handleDeleteConversation(targetId);
+                setConfirmDeleteConvId(null);
+              }}
+            >
+              {confirmDeleteConvId && deletingConversationIds.includes(confirmDeleteConvId)
+                ? "Deleting..."
+                : "Delete"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </DialogRoot>
     </div>
   );
 };

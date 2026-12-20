@@ -210,4 +210,92 @@ describe("useAiCopilotStore", () => {
     expect(state.messages[1].status).toBe("error");
     expect(state.messages[1].isStreaming).toBe(false);
   });
+
+  it("does not overwrite conversation proposals when loadPendingProposals refreshes", async () => {
+    const approvedProposal = {
+      id: "prop-approved",
+      boardId: "b-1",
+      conversationId: "conv-1",
+      requestedBy: "u-1",
+      actionType: "CREATE_CARD",
+      status: "APPROVED" as const,
+      summary: "Already approved",
+      createdAt: "2026-12-20T00:00:00.000Z",
+    };
+    const pendingProposal = {
+      id: "prop-pending",
+      boardId: "b-1",
+      conversationId: "conv-1",
+      requestedBy: "u-1",
+      actionType: "UPDATE_CARD",
+      status: "PENDING" as const,
+      summary: "Pending action",
+      createdAt: "2026-12-20T00:01:00.000Z",
+    };
+    useAiCopilotStore.setState({ activeBoardId: "b-1" });
+    vi.spyOn(aiApi, "getConversation").mockResolvedValueOnce({
+      ...makeConv(),
+      messages: [
+        {
+          id: "m-1",
+          conversationId: "conv-1",
+          role: "ASSISTANT",
+          content: "Done",
+          createdAt: "2026-12-20T00:00:00.000Z",
+        },
+      ],
+      proposals: [approvedProposal],
+    });
+    vi.spyOn(aiApi, "listProposals").mockResolvedValueOnce([pendingProposal]);
+
+    await useAiCopilotStore.getState().selectConversation("conv-1", "b-1");
+    await useAiCopilotStore.getState().loadPendingProposals("b-1");
+
+    const state = useAiCopilotStore.getState();
+    expect(state.proposalsByConversation["conv-1"]).toEqual([approvedProposal]);
+    expect(state.proposalsByBoard["b-1"]).toEqual([pendingProposal]);
+    expect(state.pendingProposalCount).toBe(1);
+    expect(state.messages[0].proposalIds).toEqual([]);
+  });
+
+  it("resets thinking state on createConversation and resets activeConversationId on cross-board sendMessage", async () => {
+    useAiCopilotStore.setState({
+      activeBoardId: "b-1",
+      activeConversationId: "conv-b1",
+      isThinking: true,
+      thinkingStep: "Running tool...",
+    });
+    vi.spyOn(aiApi, "createConversation").mockResolvedValueOnce(
+      makeConv({ id: "conv-new", boardId: "b-1", title: "Fresh" })
+    );
+    await useAiCopilotStore.getState().createConversation("b-1", "Fresh");
+    expect(useAiCopilotStore.getState().isThinking).toBe(false);
+    expect(useAiCopilotStore.getState().thinkingStep).toBeNull();
+    expect(useAiCopilotStore.getState().activeConversationId).toBe("conv-new");
+
+    // Cross-board sendMessage must reset old board's activeConversationId before calling streamAgentChat
+    vi.spyOn(aiApi, "listConversations").mockResolvedValue([]);
+    vi.spyOn(aiApi, "listProposals").mockResolvedValue([]);
+    const streamSpy = vi.spyOn(aiApi, "streamAgentChat").mockImplementationOnce(
+      async (_boardId, _payload, callbacks: AiChatStreamCallbacks) => {
+        callbacks.onDone?.({
+          answer: "Ok",
+          status: "answered",
+          citations: [],
+          referencedCards: [],
+          executionSteps: [],
+          proposalCount: 0,
+        });
+      }
+    );
+
+    await useAiCopilotStore.getState().sendMessage("Ask board 2", "b-2");
+    expect(useAiCopilotStore.getState().activeBoardId).toBe("b-2");
+    expect(streamSpy).toHaveBeenCalledWith(
+      "b-2",
+      { question: "Ask board 2" },
+      expect.any(Object),
+      expect.any(Object)
+    );
+  });
 });

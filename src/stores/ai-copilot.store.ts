@@ -153,25 +153,8 @@ function mapPersistedMessage(
     isPersisted: true,
     citations,
     referencedCards,
-    proposalIds:
-      dto.role === "ASSISTANT" && proposalsForConv.length > 0 ? [] : undefined,
+    ...(proposalsForConv.length > 0 ? { proposalIds: [] } : {}),
   };
-}
-
-function attachProposalsToMessages(
-  messages: ChatMessage[],
-  proposals: AiProposalSummary[]
-): ChatMessage[] {
-  if (proposals.length === 0 || messages.length === 0) return messages;
-  const lastAssistantIdx = [...messages]
-    .map((m, idx) => ({ m, idx }))
-    .filter(({ m }) => m.sender === "assistant")
-    .pop()?.idx;
-  if (lastAssistantIdx === undefined) return messages;
-
-  return messages.map((msg, idx) =>
-    idx === lastAssistantIdx ? { ...msg, proposalIds: proposals.map((p) => p.id) } : msg
-  );
 }
 
 function abortActiveStream() {
@@ -293,14 +276,21 @@ export const useAiCopilotStore = create<AiCopilotStoreState>((set, get) => ({
 
     const session = captureAuthSession();
     abortActiveStream();
+    const reqId = ++messagesSeq;
     set({
       isLoadingMessages: true,
       messagesError: null,
       chatError: null,
+      isThinking: false,
+      thinkingStep: null,
     });
     try {
       const created = await aiApi.createConversation(targetBoardId, title);
-      if (!isCurrentAuthSession(session) || get().activeBoardId !== targetBoardId) {
+      if (
+        !isCurrentAuthSession(session) ||
+        reqId !== messagesSeq ||
+        get().activeBoardId !== targetBoardId
+      ) {
         return null;
       }
       set((state) => ({
@@ -311,7 +301,11 @@ export const useAiCopilotStore = create<AiCopilotStoreState>((set, get) => ({
       }));
       return created;
     } catch (err) {
-      if (!isCurrentAuthSession(session) || get().activeBoardId !== targetBoardId) {
+      if (
+        !isCurrentAuthSession(session) ||
+        reqId !== messagesSeq ||
+        get().activeBoardId !== targetBoardId
+      ) {
         return null;
       }
       if (err instanceof ApiError && err.code === "AI_SERVICE_DISABLED") {
@@ -359,9 +353,8 @@ export const useAiCopilotStore = create<AiCopilotStoreState>((set, get) => ({
         const converted = mapPersistedMessage(msg, detail.proposals);
         if (converted) mapped.push(converted);
       }
-      const withProposals = attachProposalsToMessages(mapped, detail.proposals);
       set((state) => ({
-        messages: withProposals,
+        messages: mapped,
         isLoadingMessages: false,
         messagesError: null,
         proposalsByConversation: {
@@ -457,13 +450,13 @@ export const useAiCopilotStore = create<AiCopilotStoreState>((set, get) => ({
 
     const session = captureAuthSession();
     abortActiveStream();
+    if (get().activeBoardId !== targetBoardId) {
+      get().setActiveBoardId(targetBoardId);
+      abortActiveStream();
+    }
     const reqId = chatSeq;
     const controller = new AbortController();
     chatAbortController = controller;
-
-    if (get().activeBoardId !== targetBoardId) {
-      set({ activeBoardId: targetBoardId });
-    }
 
     const startingConversationId = get().activeConversationId;
     const userMsgId = `user-${Date.now()}-${reqId}`;
@@ -688,14 +681,8 @@ export const useAiCopilotStore = create<AiCopilotStoreState>((set, get) => ({
       ) {
         return;
       }
-      const byConv: Record<string, AiProposalSummary[]> = {};
-      for (const item of items) {
-        if (!item.conversationId) continue;
-        byConv[item.conversationId] = [...(byConv[item.conversationId] ?? []), item];
-      }
       set((state) => ({
         proposalsByBoard: { ...state.proposalsByBoard, [boardId]: items },
-        proposalsByConversation: { ...state.proposalsByConversation, ...byConv },
         pendingProposalCount: items.length,
       }));
     } catch {

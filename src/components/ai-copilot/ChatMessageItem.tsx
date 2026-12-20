@@ -190,6 +190,8 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
                 remarkPlugins={[remarkGfm]}
                 components={{
                   p: ({ children }) => <p className="leading-relaxed">{renderInlineTokens(children)}</p>,
+                  strong: ({ children }) => <strong>{renderInlineTokens(children)}</strong>,
+                  em: ({ children }) => <em>{renderInlineTokens(children)}</em>,
                   li: ({ children }) => <li className="ml-4 list-disc">{renderInlineTokens(children)}</li>,
                   ul: ({ children }) => <ul className="space-y-1 py-1">{children}</ul>,
                   ol: ({ children }) => <ol className="space-y-1 py-1">{children}</ol>,
@@ -244,6 +246,11 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
                     ) : (
                       <span className="text-neutral-600">{children}</span>
                     ),
+                  img: ({ alt }) => (
+                    <span className="inline-block rounded bg-neutral-100 px-1.5 py-0.5 text-[11px] text-neutral-500">
+                      {alt ? `[Image: ${alt}]` : "[External image blocked]"}
+                    </span>
+                  ),
                 }}
               >
                 {message.text}

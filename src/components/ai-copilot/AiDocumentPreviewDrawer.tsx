@@ -69,6 +69,7 @@ export const AiDocumentPreviewDrawer: React.FC<AiDocumentPreviewDrawerProps> = (
       return;
     }
 
+    const controller = new AbortController();
     let cancelled = false;
     let activeUrl: string | null = null;
 
@@ -81,7 +82,7 @@ export const AiDocumentPreviewDrawer: React.FC<AiDocumentPreviewDrawerProps> = (
 
     void (async () => {
       try {
-        const result = await aiApi.downloadDocument(documentId, fileName);
+        const result = await aiApi.downloadDocument(documentId, fileName, controller.signal);
         if (cancelled) return;
         setRawBlob(result.blob);
         setDownloadName(result.fileName || fileName);
@@ -122,6 +123,7 @@ export const AiDocumentPreviewDrawer: React.FC<AiDocumentPreviewDrawerProps> = (
 
     return () => {
       cancelled = true;
+      controller.abort();
       if (activeUrl) {
         URL.revokeObjectURL(activeUrl);
       }

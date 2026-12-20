@@ -185,20 +185,43 @@ function dispatchAiSseFrames(
       if (frame.event === "delta" && frame.data) {
         state.accumulatedText += frame.data;
         callbacks.onDelta?.(frame.data);
+      } else if (frame.event === "done") {
+        state.receivedDone = true;
+        callbacks.onDone?.({
+          answer: frame.data || state.accumulatedText,
+          status: "answered",
+          citations: [],
+          referencedCards: [],
+          executionSteps: [],
+          proposalCount: 0,
+        });
+      } else if (frame.event === "error") {
+        state.receivedError = true;
+        callbacks.onError?.({
+          code: "AI_STREAM_ERROR",
+          message: frame.data || "AI response was interrupted. Please try again.",
+        });
       }
       continue;
     }
 
     if (!parsed) continue;
 
-    if (frame.event === "status" || frame.event === "step" || frame.event === "tool_call") {
+    if (
+      frame.event === "status" ||
+      frame.event === "step" ||
+      frame.event === "tool" ||
+      frame.event === "tool_call"
+    ) {
       const step =
         typeof parsed.message === "string"
           ? parsed.message
           : typeof parsed.step === "string"
             ? parsed.step
             : typeof parsed.tool === "string"
-              ? `Running ${parsed.tool}...`
+              ? parsed.status === "completed"
+                ? `Finished ${parsed.tool}`
+                : `Running ${parsed.tool}...`
               : typeof parsed.name === "string"
                 ? `Running ${parsed.name}...`
                 : null;
@@ -243,8 +266,16 @@ function dispatchAiSseFrames(
       callbacks.onPersisted?.(persistedPayload);
     } else if (frame.event === "error") {
       state.receivedError = true;
+      const errorCode =
+        typeof parsed.code === "string" && parsed.code.trim()
+          ? parsed.code
+          : typeof parsed.reason_code === "string" && parsed.reason_code.trim()
+            ? parsed.reason_code
+            : typeof parsed.status === "string" && parsed.status.trim()
+              ? parsed.status
+              : "AI_STREAM_ERROR";
       const errorPayload: AiChatErrorPayload = {
-        code: typeof parsed.code === "string" ? parsed.code : "AI_STREAM_ERROR",
+        code: errorCode,
         message:
           typeof parsed.message === "string" && parsed.message.trim()
             ? parsed.message
@@ -372,7 +403,7 @@ export const aiApi = {
 
     if (response.status === 401 && !options?.signal?.aborted) {
       void response.body?.cancel?.();
-      await apiClient.get("/auth/me");
+      await apiClient.get("/auth/me", { signal: options?.signal });
       if (options?.signal?.aborted) return;
       if (!isCurrentAuthSession(session)) {
         throw new ApiError("Your session changed. Please try again.", "AUTH_SESSION_CHANGED", 409);
@@ -385,7 +416,7 @@ export const aiApi = {
     }
 
     const contentType = response.headers?.get("content-type") ?? "";
-    if (contentType && !contentType.toLowerCase().includes("text/event-stream")) {
+    if (!contentType.toLowerCase().includes("text/event-stream")) {
       void response.body?.cancel?.();
       throw new ApiError(
         "Unexpected response format from AI Assistant.",

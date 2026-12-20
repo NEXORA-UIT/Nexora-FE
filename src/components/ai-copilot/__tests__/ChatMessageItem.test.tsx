@@ -99,4 +99,30 @@ describe("ChatMessageItem", () => {
     expect(screen.getByText("Streaming...")).toBeDefined();
     expect(screen.getByTestId("custom-proposals").textContent).toBe("1");
   });
+
+  it("renders inline citation badges inside bold/italic markdown and blocks external images", () => {
+    const msg: ChatMessage = {
+      id: "m-3",
+      sender: "assistant",
+      text: "Check **[C1]** and *[S1]* ![tracker](https://evil.example/pixel.png)",
+      timestamp: "10:07",
+      referencedCards: [{ label: "[C1]", card_id: "card-1", title: "Auth API" }],
+      citations: [
+        {
+          chunkId: "ck-1",
+          documentId: "doc-1",
+          fileName: "Spec.pdf",
+          pageNumber: 2,
+          snippet: "Details",
+          label: "[S1]",
+        },
+      ],
+    };
+
+    const { container } = render(<ChatMessageItem message={msg} />);
+    expect(container.querySelector("img")).toBeNull();
+    expect(screen.getByText("[Image: tracker]")).toBeDefined();
+    expect(screen.getAllByRole("button", { name: /\[C1\] Auth API/i }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("button", { name: /\[S1\] Spec\.pdf page 2/i }).length).toBeGreaterThan(0);
+  });
 });

@@ -38,6 +38,7 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({
 
   const {
     isOpen,
+    activeBoardId: storeBoardId,
     closeDrawer,
     messages,
     isThinking,
@@ -51,12 +52,12 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({
     clearAiDisabledMessage,
   } = useAiCopilotStore();
 
-  // Sync activeBoardId when drawer opens for this board
+  // Sync activeBoardId when drawer opens for a different board
   useEffect(() => {
-    if (isOpen && boardId) {
+    if (isOpen && boardId && storeBoardId !== boardId) {
       setActiveBoardId(boardId);
     }
-  }, [isOpen, boardId, setActiveBoardId]);
+  }, [isOpen, boardId, storeBoardId, setActiveBoardId]);
 
   // Auto-scroll to bottom on new messages or thinking change
   useEffect(() => {
@@ -173,7 +174,7 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({
                 documents live.
               </p>
 
-              <PromptSuggestionsGrid onSelectPrompt={handleSend} />
+              {!aiDisabledMessage && <PromptSuggestionsGrid onSelectPrompt={handleSend} />}
             </div>
           ) : (
             <>
