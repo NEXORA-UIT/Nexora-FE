@@ -23,7 +23,7 @@ const PRIORITIES: AiCardPriority[] = ["LOW", "MEDIUM", "HIGH", "URGENT"];
 function formatCardLabel(cardId: string, cardsById: Map<string, KanbanCard>): string {
   const card = cardsById.get(cardId);
   if (!card) return cardId ? `Card (${cardId.slice(0, 8)})` : "Unknown card";
-  return card.cardKey ? `${card.cardKey}: ${card.title}` : card.title;
+  return card.code ? `${card.code}: ${card.title}` : card.title;
 }
 
 function formatListName(listId: string, lists: KanbanList[]): string {
@@ -34,11 +34,7 @@ function formatListName(listId: string, lists: KanbanList[]): string {
 function isDoneList(listId: string, lists: KanbanList[]): boolean {
   const list = lists.find((l) => l.id === listId);
   if (!list) return false;
-  return (
-    list.category?.toLowerCase() === "done" ||
-    list.statusGroup?.toUpperCase() === "DONE" ||
-    list.name.trim().toLowerCase() === "done"
-  );
+  return list.category === "DONE" || list.name.trim().toLowerCase() === "done";
 }
 
 export const ProposalCardEditRow: React.FC<ProposalCardEditRowProps> = ({

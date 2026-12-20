@@ -4,8 +4,28 @@ import type { AiProposalSummary, BoardMember, KanbanCard, KanbanList } from "@/t
 import { ProposalReviewCard } from "../ProposalReviewCard";
 
 const lists: KanbanList[] = [
-  { id: "list-todo", boardId: "b-1", name: "To Do", category: "todo", position: 1 },
-  { id: "list-done", boardId: "b-1", name: "Done", category: "done", position: 2 },
+  {
+    id: "list-todo",
+    boardId: "b-1",
+    name: "To Do",
+    category: "TODO",
+    position: 1,
+    status: "ACTIVE",
+    cards: [],
+    createdAt: "2026-12-20T00:00:00.000Z",
+    updatedAt: "2026-12-20T00:00:00.000Z",
+  },
+  {
+    id: "list-done",
+    boardId: "b-1",
+    name: "Done",
+    category: "DONE",
+    position: 2,
+    status: "ACTIVE",
+    cards: [],
+    createdAt: "2026-12-20T00:00:00.000Z",
+    updatedAt: "2026-12-20T00:00:00.000Z",
+  },
 ];
 
 const members: BoardMember[] = [
@@ -16,32 +36,36 @@ const members: BoardMember[] = [
 const cards: KanbanCard[] = [
   {
     id: "c-1",
+    boardId: "b-1",
     listId: "list-todo",
     title: "Implement Login",
-    cardKey: "CARD-001",
+    code: "CARD-001",
     position: 1,
-    priority: "high",
-    tags: [],
+    priority: "HIGH",
+    status: "ACTIVE",
+    labels: [],
     assignees: [],
-    checklistCount: 0,
-    checklistCompleted: 0,
-    commentsCount: 0,
-    attachmentsCount: 0,
-  } as unknown as KanbanCard,
+    tasksCount: 0,
+    completedTasksCount: 0,
+    createdAt: "2026-12-20T00:00:00.000Z",
+    updatedAt: "2026-12-20T00:00:00.000Z",
+  },
   {
     id: "c-2",
+    boardId: "b-1",
     listId: "list-todo",
     title: "Setup DB",
-    cardKey: "CARD-002",
+    code: "CARD-002",
     position: 2,
-    priority: "medium",
-    tags: [],
+    priority: "MEDIUM",
+    status: "ACTIVE",
+    labels: [],
     assignees: [],
-    checklistCount: 0,
-    checklistCompleted: 0,
-    commentsCount: 0,
-    attachmentsCount: 0,
-  } as unknown as KanbanCard,
+    tasksCount: 0,
+    completedTasksCount: 0,
+    createdAt: "2026-12-20T00:00:00.000Z",
+    updatedAt: "2026-12-20T00:00:00.000Z",
+  },
 ];
 
 function makeProposal(overrides: Partial<AiProposalSummary> = {}): AiProposalSummary {

@@ -344,12 +344,13 @@ describe("useAiCopilotStore", () => {
     expect(key3).not.toBe(key1);
 
     // Double-click lock blocks concurrent calls for the same proposalId
-    let resolveInFlight: ((val: Awaited<ReturnType<typeof aiApi.decideProposal>>) => void) | null =
-      null;
+    const deferred: {
+      resolve?: (val: Awaited<ReturnType<typeof aiApi.decideProposal>>) => void;
+    } = {};
     decideSpy.mockImplementationOnce(
       () =>
         new Promise((resolve) => {
-          resolveInFlight = resolve;
+          deferred.resolve = resolve;
         })
     );
     const p1 = useAiCopilotStore
@@ -361,7 +362,7 @@ describe("useAiCopilotStore", () => {
     expect(p2.ok).toBe(false);
     expect(decideSpy).toHaveBeenCalledTimes(4);
 
-    resolveInFlight?.({
+    deferred.resolve?.({
       proposal: { ...proposal, status: "APPROVED" },
       result: { card: { id: "c-9", cardKey: "CARD-009", title: "Edited" } },
       idempotentReplay: true,
@@ -457,17 +458,18 @@ describe("useAiCopilotStore", () => {
 
   it("discards stale decideProposal response if auth session or active board changes mid-flight", async () => {
     useAiCopilotStore.setState({ activeBoardId: "b-1" });
-    let resolveInFlight: ((val: Awaited<ReturnType<typeof aiApi.decideProposal>>) => void) | null =
-      null;
+    const deferred: {
+      resolve?: (val: Awaited<ReturnType<typeof aiApi.decideProposal>>) => void;
+    } = {};
     vi.spyOn(aiApi, "decideProposal").mockImplementationOnce(
       () =>
         new Promise((resolve) => {
-          resolveInFlight = resolve;
+          deferred.resolve = resolve;
         })
     );
     const pending = useAiCopilotStore.getState().decideProposal("b-1", "prop-race", "APPROVE");
     useAiCopilotStore.getState().resetStore();
-    resolveInFlight?.({
+    deferred.resolve?.({
       proposal: {
         id: "prop-race",
         boardId: "b-1",

@@ -243,7 +243,7 @@ export const ProposalReviewCard: React.FC<ProposalReviewCardProps> = ({
           <p className="text-[11px] text-neutral-600">
             Target card:{" "}
             <span className="font-medium text-neutral-800">
-              {rootCard.cardKey ? `${rootCard.cardKey}: ${rootCard.title}` : rootCard.title}
+              {rootCard.code ? `${rootCard.code}: ${rootCard.title}` : rootCard.title}
             </span>
           </p>
         )}
