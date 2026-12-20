@@ -22,8 +22,11 @@ export interface BoardMemberDto {
   userId: string;
   role: "PM" | "MEMBER";
   functionalRole?: FunctionalRole | null;
-  skills?: string[];
   appointedBy?: string | null;
+  specialty?: string | null;
+  skills?: string[] | null;
+  maxActiveCards?: number | null;
+  githubUsername?: string | null;
   createdAt: string;
   user: {
     id: string;
@@ -31,6 +34,14 @@ export interface BoardMemberDto {
     fullName: string;
     avatarUrl?: string | null;
   };
+}
+
+export interface UpdateBoardMemberRequest {
+  functionalRole?: FunctionalRole | null;
+  specialty?: string | null;
+  skills?: string[];
+  maxActiveCards?: number;
+  githubUsername?: string | null;
 }
 
 export interface ListBoardsQuery {

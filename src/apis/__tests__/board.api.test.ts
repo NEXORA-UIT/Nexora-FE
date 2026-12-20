@@ -482,4 +482,92 @@ describe("boardApi Suite", () => {
       expect(apiClient.get).toHaveBeenCalledWith("/boards/board-uuid-1/dashboard");
     });
   });
+
+  describe("boardApi.updateBoardMember", () => {
+    it("sends PATCH /boards/:boardId/members/:userId with normalized payload and maps response", async () => {
+      vi.spyOn(apiClient, "patch").mockResolvedValueOnce({
+        data: {
+          success: true,
+          data: {
+            id: "mem-1",
+            boardId: "board-uuid-1",
+            userId: "user-1",
+            role: "MEMBER",
+            specialty: "Frontend Engineering",
+            skills: ["React", "TypeScript"],
+            maxActiveCards: 6,
+            githubUsername: "phangiadat",
+            createdAt: "2026-10-09T08:00:00.000Z",
+            user: {
+              id: "user-1",
+              email: "dat@example.com",
+              fullName: "Dat Phan",
+              avatarUrl: null,
+            },
+          },
+        },
+      });
+
+      const result = await boardApi.updateBoardMember("board-uuid-1", "user-1", {
+        specialty: "  Frontend Engineering  ",
+        skills: ["  React ", "TypeScript", "react"],
+        maxActiveCards: 6,
+        githubUsername: "  @phangiadat  ",
+      });
+
+      expect(apiClient.patch).toHaveBeenCalledWith(
+        "/boards/board-uuid-1/members/user-1",
+        {
+          specialty: "Frontend Engineering",
+          skills: ["React", "TypeScript"],
+          maxActiveCards: 6,
+          githubUsername: "phangiadat",
+        }
+      );
+      expect(result.specialty).toBe("Frontend Engineering");
+      expect(result.skills).toEqual(["React", "TypeScript"]);
+      expect(result.maxActiveCards).toBe(6);
+      expect(result.githubUsername).toBe("phangiadat");
+    });
+
+    it("normalizes empty specialty and githubUsername strings to null", async () => {
+      vi.spyOn(apiClient, "patch").mockResolvedValueOnce({
+        data: {
+          success: true,
+          data: {
+            id: "mem-1",
+            boardId: "board-uuid-1",
+            userId: "user-1",
+            role: "MEMBER",
+            specialty: null,
+            skills: [],
+            maxActiveCards: 5,
+            githubUsername: null,
+            createdAt: "2026-10-09T08:00:00.000Z",
+            user: {
+              id: "user-1",
+              email: "dat@example.com",
+              fullName: "Dat Phan",
+              avatarUrl: null,
+            },
+          },
+        },
+      });
+
+      await boardApi.updateBoardMember("board-uuid-1", "user-1", {
+        specialty: "   ",
+        githubUsername: " @ ",
+        skills: [],
+      });
+
+      expect(apiClient.patch).toHaveBeenCalledWith(
+        "/boards/board-uuid-1/members/user-1",
+        {
+          specialty: null,
+          githubUsername: null,
+          skills: [],
+        }
+      );
+    });
+  });
 });

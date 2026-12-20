@@ -52,4 +52,40 @@ describe("useBoardMembership", () => {
     await act(async () => resolveOldRequest([member]));
     expect(result.current.members[0]?.id).toBe("member-2");
   });
+
+  it("updates a Board member and refreshes membership list", async () => {
+    const updatedMember: BoardMember = {
+      ...member,
+      specialty: "QA Automation",
+      skills: ["Playwright"],
+      maxActiveCards: 4,
+      githubUsername: "qa-bot",
+    };
+    vi.spyOn(boardApi, "getBoardMembers")
+      .mockResolvedValueOnce([member])
+      .mockResolvedValueOnce([updatedMember]);
+    const updateSpy = vi
+      .spyOn(boardApi, "updateBoardMember")
+      .mockResolvedValueOnce(updatedMember);
+
+    const { result } = renderHook(() => useBoardMembership("board-1", "workspace-1"));
+    await waitFor(() => expect(result.current.members).toHaveLength(1));
+
+    await act(async () => {
+      await result.current.updateMember("member-1", {
+        specialty: "QA Automation",
+        skills: ["Playwright"],
+        maxActiveCards: 4,
+        githubUsername: "qa-bot",
+      });
+    });
+
+    expect(updateSpy).toHaveBeenCalledWith("board-1", "member-1", {
+      specialty: "QA Automation",
+      skills: ["Playwright"],
+      maxActiveCards: 4,
+      githubUsername: "qa-bot",
+    });
+    expect(result.current.members[0]?.specialty).toBe("QA Automation");
+  });
 });

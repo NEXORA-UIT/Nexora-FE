@@ -189,6 +189,58 @@ describe("board.mapper Suite", () => {
       expect(result.avatarUrl).toBeUndefined();
       expect(result.role).toBe("MEMBER");
     });
+
+    it("maps specialty, skills, maxActiveCards, and githubUsername when provided", () => {
+      const dto: BoardMemberDto = {
+        id: "mem-3",
+        boardId: "board-1",
+        userId: "user-3",
+        role: "MEMBER",
+        specialty: "Backend API",
+        skills: ["Node.js", "PostgreSQL"],
+        maxActiveCards: 7,
+        githubUsername: "be-dev",
+        createdAt: "2026-10-09T08:00:00.000Z",
+        user: {
+          id: "user-3",
+          email: "be@example.com",
+          fullName: "Backend Dev",
+          avatarUrl: null,
+        },
+      };
+
+      const result = mapBoardMemberDtoToBoardMember(dto);
+      expect(result.specialty).toBe("Backend API");
+      expect(result.skills).toEqual(["Node.js", "PostgreSQL"]);
+      expect(result.maxActiveCards).toBe(7);
+      expect(result.githubUsername).toBe("be-dev");
+    });
+
+    it("handles null skills safely without throwing", () => {
+      const dto: BoardMemberDto = {
+        id: "mem-4",
+        boardId: "board-1",
+        userId: "user-4",
+        role: "MEMBER",
+        specialty: null,
+        skills: null,
+        maxActiveCards: null,
+        githubUsername: null,
+        createdAt: "2026-10-09T08:00:00.000Z",
+        user: {
+          id: "user-4",
+          email: "legacy@example.com",
+          fullName: "Legacy User",
+          avatarUrl: null,
+        },
+      };
+
+      const result = mapBoardMemberDtoToBoardMember(dto);
+      expect(result.specialty).toBeNull();
+      expect(result.skills).toBeUndefined();
+      expect(result.maxActiveCards).toBeUndefined();
+      expect(result.githubUsername).toBeNull();
+    });
   });
 
   describe("mapBoardDashboardDtoToBoardDashboard", () => {

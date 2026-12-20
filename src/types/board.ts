@@ -16,7 +16,10 @@ export interface BoardMember {
   avatarUrl?: string;
   role?: string;
   functionalRole?: FunctionalRole | null;
+  specialty?: string | null;
   skills?: string[];
+  maxActiveCards?: number;
+  githubUsername?: string | null;
 }
 
 export interface Board {
