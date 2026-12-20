@@ -69,6 +69,8 @@ describe("DocumentTableRow", () => {
     const failedDoc: KnowledgeDocument = {
       ...mockDoc,
       status: "FAILED",
+      chunkCount: 0,
+      uploadedBy: "550e8400-e29b-41d4-a716-446655440000",
       uploaderName: null,
       errorMessage: "Corrupted PDF stream",
     };
@@ -88,6 +90,8 @@ describe("DocumentTableRow", () => {
     );
 
     expect(screen.getByText(/Team member/i)).toBeDefined();
+    expect(screen.queryByText(/550e8400-e29b-41d4-a716-446655440000/i)).toBeNull();
+    expect(screen.getByText(/Indexing failed/i)).toBeDefined();
     expect(screen.getByText(/Corrupted PDF stream/i)).toBeDefined();
     expect(screen.getByLabelText(/Preview Architecture_Spec\.pdf/i)).toBeDefined();
     expect(screen.getByLabelText(/Download Architecture_Spec\.pdf/i)).toBeDefined();

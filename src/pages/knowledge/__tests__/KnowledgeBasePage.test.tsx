@@ -11,15 +11,10 @@ import { useKnowledgeBaseStore } from "@/stores/knowledge-base.store";
 import type { KnowledgeDocument, RAGAnswer } from "@/types/knowledge-base";
 import { KnowledgeBasePage } from "../KnowledgeBasePage";
 
+const mockUseWorkspaceBoards = vi.fn();
+
 vi.mock("@/hooks", () => ({
-  useWorkspaceBoards: () => ({
-    workspace: { id: "ws-1", name: "Engineering" },
-    boards: [
-      { id: "b-1", workspaceId: "ws-1", name: "Core Platform", title: "Core Platform" },
-      { id: "b-2", workspaceId: "ws-1", name: "Website Redesign", title: "Website Redesign" },
-    ],
-    isLoading: false,
-  }),
+  useWorkspaceBoards: () => mockUseWorkspaceBoards(),
 }));
 
 vi.mock("sonner", () => ({
@@ -58,9 +53,9 @@ function AiAssistantLocationProbe() {
 
 function renderPage() {
   return render(
-    <MemoryRouter initialEntries={["/knowledge-base"]}>
+    <MemoryRouter initialEntries={[ROUTES.KNOWLEDGE_BASE]}>
       <Routes>
-        <Route path="/knowledge-base" element={<KnowledgeBasePage />} />
+        <Route path={ROUTES.KNOWLEDGE_BASE} element={<KnowledgeBasePage />} />
         <Route path={ROUTES.AI_ASSISTANT} element={<AiAssistantLocationProbe />} />
       </Routes>
     </MemoryRouter>
@@ -70,6 +65,26 @@ function renderPage() {
 describe("KnowledgeBasePage", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    mockUseWorkspaceBoards.mockReturnValue({
+      workspace: { id: "ws-1", name: "Engineering" },
+      boards: [
+        {
+          id: "b-1",
+          workspaceId: "ws-1",
+          name: "Core Platform",
+          title: "Core Platform",
+          status: "active",
+        },
+        {
+          id: "b-2",
+          workspaceId: "ws-1",
+          name: "Website Redesign",
+          title: "Website Redesign",
+          status: "active",
+        },
+      ],
+      isLoading: false,
+    });
     useKnowledgeBaseStore.getState().resetStore();
     useAuthStore.setState({
       user: {
@@ -202,9 +217,7 @@ describe("KnowledgeBasePage", () => {
     expect(toast.error).toHaveBeenCalledWith("Source document is no longer available.");
 
     fireEvent.click(screen.getByRole("button", { name: /Architecture\.pdf.*Page 2/i }));
-    expect(
-      await screen.findByRole("dialog", { name: /Document preview: Architecture\.pdf/i })
-    ).toBeDefined();
+    expect(await screen.findByRole("dialog", { name: /Architecture\.pdf/i })).toBeDefined();
   });
 
   it("navigates to AI Assistant with seedContext state on Continue in AI Assistant", async () => {
@@ -256,13 +269,118 @@ describe("KnowledgeBasePage", () => {
     vi.spyOn(workspaceApi, "listWorkspaceMembers").mockResolvedValue({ items: [] });
 
     renderPage();
-    fireEvent.click(screen.getByRole("button", { name: /Playbook & Guides/i }));
-
+    fireEvent.click(screen.getByRole("tab", { name: /Playbook & Guides/i }));
     expect(screen.getByText(/Static guides/i)).toBeDefined();
     expect(screen.getByLabelText(/Search articles/i)).toBeDefined();
     expect(screen.getByText(/Filter by category/i)).toBeDefined();
     await waitFor(() => {
       expect(boardApi.getBoardMembers).toHaveBeenCalled();
     });
+  });
+
+  it("opens delete confirmation dialog instead of deleting immediately from preview drawer", async () => {
+    vi.spyOn(boardApi, "getBoardMembers").mockResolvedValue([
+      { id: "u-1", name: "Alice", initials: "A", role: "PM" },
+    ]);
+    vi.spyOn(workspaceApi, "listWorkspaceMembers").mockResolvedValue({ items: [] });
+    const deleteSpy = vi.spyOn(knowledgeBaseApi, "deleteDocument").mockResolvedValue({
+      id: "doc-1",
+      deleted: true,
+    });
+
+    renderPage();
+    fireEvent.click(await screen.findByLabelText(/Preview Architecture\.pdf/i));
+    const drawer = await screen.findByRole("dialog", { name: /Architecture\.pdf/i });
+    expect(drawer).toBeDefined();
+
+    fireEvent.click(screen.getByRole("button", { name: /^Delete$/i }));
+    expect(deleteSpy).not.toHaveBeenCalled();
+    expect(await screen.findByText(/Delete Knowledge Document/i)).toBeDefined();
+
+    fireEvent.click(screen.getByRole("button", { name: /Delete Document/i }));
+    await waitFor(() => {
+      expect(deleteSpy).toHaveBeenCalledWith("doc-1");
+    });
+  });
+
+  it("skips archived boards and selects the first active board", async () => {
+    mockUseWorkspaceBoards.mockReturnValue({
+      workspace: { id: "ws-1", name: "Engineering" },
+      boards: [
+        {
+          id: "b-archived",
+          workspaceId: "ws-1",
+          name: "Old Board",
+          title: "Old Board",
+          status: "archived",
+        },
+        {
+          id: "b-active",
+          workspaceId: "ws-1",
+          name: "Active Board",
+          title: "Active Board",
+          status: "active",
+        },
+      ],
+      isLoading: false,
+    });
+    vi.spyOn(boardApi, "getBoardMembers").mockResolvedValue([]);
+    vi.spyOn(workspaceApi, "listWorkspaceMembers").mockResolvedValue({ items: [] });
+
+    renderPage();
+    await waitFor(() => {
+      expect(knowledgeBaseApi.listDocuments).toHaveBeenCalledWith("b-active");
+    });
+    expect(useKnowledgeBaseStore.getState().activeBoardId).toBe("b-active");
+  });
+
+  it("clears previous board state when switching to a workspace with zero boards", async () => {
+    vi.spyOn(boardApi, "getBoardMembers").mockResolvedValue([]);
+    vi.spyOn(workspaceApi, "listWorkspaceMembers").mockResolvedValue({ items: [] });
+
+    const { rerender } = renderPage();
+    await waitFor(() => {
+      expect(screen.getByText("Architecture.pdf")).toBeDefined();
+    });
+
+    mockUseWorkspaceBoards.mockReturnValue({
+      workspace: { id: "ws-empty", name: "Empty" },
+      boards: [],
+      isLoading: false,
+    });
+    rerender(
+      <MemoryRouter initialEntries={[ROUTES.KNOWLEDGE_BASE]}>
+        <Routes>
+          <Route path={ROUTES.KNOWLEDGE_BASE} element={<KnowledgeBasePage />} />
+          <Route path={ROUTES.AI_ASSISTANT} element={<AiAssistantLocationProbe />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(useKnowledgeBaseStore.getState().activeBoardId).toBeNull();
+      expect(useKnowledgeBaseStore.getState().documents).toEqual([]);
+    });
+  });
+
+  it("renders ragError in the Ask RAG column and allows Try again on 503 banner", async () => {
+    vi.spyOn(boardApi, "getBoardMembers").mockResolvedValue([]);
+    vi.spyOn(workspaceApi, "listWorkspaceMembers").mockResolvedValue({ items: [] });
+
+    renderPage();
+    await waitFor(() => {
+      expect(screen.getByText("Architecture.pdf")).toBeDefined();
+    });
+
+    act(() => {
+      useKnowledgeBaseStore.setState({ ragError: "RAG query failed badly." });
+    });
+    expect(await screen.findByText(/RAG query failed badly\./i)).toBeDefined();
+
+    act(() => {
+      useKnowledgeBaseStore.setState({ aiDisabledMessage: "Maintenance mode" });
+    });
+    fireEvent.click(await screen.findByRole("button", { name: /Try again/i }));
+    expect(useKnowledgeBaseStore.getState().aiDisabledMessage).toBeNull();
   });
 });

@@ -6,7 +6,7 @@ describe("DocumentDropzone", () => {
   it("renders upload prompt and file format guidance", () => {
     render(<DocumentDropzone onUpload={vi.fn()} isUploading={false} progress={0} />);
     expect(screen.getByText(/Drag and drop project documents/i)).toBeDefined();
-    expect(screen.getByText(/PDF, DOCX, TXT, MD up to 15MB/i)).toBeDefined();
+    expect(screen.getByText(/PDF, DOCX, or TXT up to 15MB/i)).toBeDefined();
   });
 
   it("handles file selection via file input", () => {
@@ -17,6 +17,20 @@ describe("DocumentDropzone", () => {
 
     fireEvent.change(input, { target: { files: [file] } });
     expect(onUpload).toHaveBeenCalledWith(file);
+  });
+
+  it("rejects unsupported .md and empty 0-byte files without calling onUpload", () => {
+    const onUpload = vi.fn();
+    render(<DocumentDropzone onUpload={onUpload} isUploading={false} progress={0} />);
+    const input = screen.getByLabelText(/Upload document/i) as HTMLInputElement;
+
+    fireEvent.change(input, {
+      target: { files: [new File(["# hi"], "notes.md", { type: "text/markdown" })] },
+    });
+    fireEvent.change(input, {
+      target: { files: [new File([], "empty.txt", { type: "text/plain" })] },
+    });
+    expect(onUpload).not.toHaveBeenCalled();
   });
 
   it("shows uploading progress indicator when isUploading is true", () => {

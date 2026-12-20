@@ -1,6 +1,7 @@
 import * as React from "react";
 import { useNavigate } from "react-router-dom";
 import {
+  AlertCircle,
   AlertTriangle,
   ArrowLeft,
   BookOpen,
@@ -17,6 +18,7 @@ import { knowledgeBaseApi } from "@/apis/knowledge-base.api";
 import { workspaceApi } from "@/apis/workspace.api";
 import {
   BoardSelectorHeader,
+  DocumentDeleteDialog,
   DocumentPreviewDrawer,
   DocumentTable,
   DocumentUploadModal,
@@ -30,7 +32,7 @@ import { ROUTES } from "@/constants/routes";
 import { useWorkspaceBoards } from "@/hooks";
 import { KNOWLEDGE_BASE_ARTICLES } from "@/mocks/data/knowledge-base.mock";
 import { useAuthStore } from "@/stores/auth.store";
-import { useKnowledgeBaseStore } from "@/stores/knowledge-base.store";
+import { formatKbErrorMessage, useKnowledgeBaseStore } from "@/stores/knowledge-base.store";
 import type {
   AiAssistantSeedContext,
   KnowledgeBaseArticle,
@@ -57,6 +59,8 @@ export const KnowledgeBasePage: React.FC = () => {
   const [activeTab, setActiveTab] = React.useState<"rag" | "playbook">("rag");
   const [isUploadOpen, setIsUploadOpen] = React.useState(false);
   const [previewTarget, setPreviewTarget] = React.useState<PreviewTarget | null>(null);
+  const [deleteTarget, setDeleteTarget] = React.useState<KnowledgeDocument | null>(null);
+  const [isDeletingDoc, setIsDeletingDoc] = React.useState(false);
   const [canManageDocuments, setCanManageDocuments] = React.useState(false);
 
   // Playbook states (static guides)
@@ -65,7 +69,13 @@ export const KnowledgeBasePage: React.FC = () => {
   const [selectedArticle, setSelectedArticle] = React.useState<KnowledgeBaseArticle | null>(null);
 
   // Workspace and boards context
-  const { workspace, boards } = useWorkspaceBoards();
+  const { workspace, boards, isLoading: isBoardsLoading } = useWorkspaceBoards();
+
+  // Only show active boards in Knowledge Base (BE rejects archived boards with 403 RESOURCE_ARCHIVED)
+  const activeBoards = React.useMemo(
+    () => boards.filter((b) => b.status !== "archived"),
+    [boards]
+  );
 
   // Knowledge Base RAG store
   const {
@@ -78,16 +88,20 @@ export const KnowledgeBasePage: React.FC = () => {
     ragStreamingText,
     ragStreamingCitations,
     isQuerying,
+    ragError,
     aiDisabledMessage,
     ragHistory,
     isHistoryLoading,
     historyError,
+    deletingHistoryIds,
+    isClearingHistory,
     activeBoardId,
     searchQuery,
     selectedFilterStatus,
     errorMessage,
     accessDenied,
     setActiveBoard,
+    clearActiveBoard,
     uploadDocument,
     retryDocument,
     deleteDocument,
@@ -98,6 +112,7 @@ export const KnowledgeBasePage: React.FC = () => {
     deleteHistoryEntry,
     clearHistory,
     clearRAGAnswer,
+    clearAiDisabledMessage,
     setSearchQuery,
     setStatusFilter,
     stopPolling,
@@ -111,65 +126,71 @@ export const KnowledgeBasePage: React.FC = () => {
     };
   }, [stopPolling, cancelRAGQuery]);
 
-  // Synchronize active board when boards load
+  // Synchronize active board when activeBoards load or workspace switches to 0 active boards
   React.useEffect(() => {
-    if (boards.length > 0) {
-      if (!activeBoardId || !boards.some((b) => b.id === activeBoardId)) {
-        setActiveBoard(boards[0].id);
+    if (isBoardsLoading) return;
+    if (activeBoards.length === 0) {
+      if (activeBoardId !== null) {
+        clearActiveBoard();
       }
+      return;
     }
-  }, [boards, activeBoardId, setActiveBoard]);
+    if (!activeBoardId || !activeBoards.some((b) => b.id === activeBoardId)) {
+      setActiveBoard(activeBoards[0].id);
+    }
+  }, [activeBoards, activeBoardId, isBoardsLoading, setActiveBoard, clearActiveBoard]);
 
-  // Close preview drawer when board switches
+  // Close preview drawer and delete dialog when board switches
   React.useEffect(() => {
     setPreviewTarget(null);
+    setDeleteTarget(null);
   }, [activeBoardId]);
 
   const activeBoard = React.useMemo(
-    () => boards.find((b) => b.id === activeBoardId) ?? null,
-    [boards, activeBoardId]
+    () => activeBoards.find((b) => b.id === activeBoardId) ?? null,
+    [activeBoards, activeBoardId]
   );
   const resolvedWorkspaceId = activeBoard?.workspaceId || workspace?.id || "";
 
-  // Resolve RBAC: Workspace OWNER or Board PM
+  // Resolve RBAC: Workspace OWNER or Board PM (only when activeBoard matches activeBoardId)
   React.useEffect(() => {
-    if (!activeBoardId || !currentUserId) {
+    if (!activeBoard || !currentUserId) {
       setCanManageDocuments(false);
       return;
     }
 
+    const boardIdForCheck = activeBoard.id;
+    const workspaceIdForCheck = activeBoard.workspaceId || resolvedWorkspaceId;
     let cancelled = false;
     setCanManageDocuments(false);
 
     void (async () => {
-      try {
-        const [boardMembers, wsMembersResult] = await Promise.all([
-          boardApi.getBoardMembers(activeBoardId),
-          resolvedWorkspaceId
-            ? workspaceApi.listWorkspaceMembers(resolvedWorkspaceId, { bypassCache: true })
-            : Promise.resolve({ items: [] }),
-        ]);
-        if (cancelled) return;
+      const [boardMembersResult, wsMembersResult] = await Promise.allSettled([
+        boardApi.getBoardMembers(boardIdForCheck),
+        workspaceIdForCheck
+          ? workspaceApi.listWorkspaceMembers(workspaceIdForCheck, { bypassCache: true })
+          : Promise.resolve({ items: [] }),
+      ]);
+      if (cancelled) return;
 
-        const isOwner = wsMembersResult.items.some(
+      const isOwner =
+        wsMembersResult.status === "fulfilled" &&
+        wsMembersResult.value.items.some(
           (m) =>
             (m.userId === currentUserId || m.user?.id === currentUserId) &&
             m.role === "OWNER" &&
             !m.endedAt
         );
-        const isPm = boardMembers.some((m) => m.id === currentUserId && m.role === "PM");
-        setCanManageDocuments(isOwner || isPm);
-      } catch {
-        if (!cancelled) {
-          setCanManageDocuments(false);
-        }
-      }
+      const isPm =
+        boardMembersResult.status === "fulfilled" &&
+        boardMembersResult.value.some((m) => m.id === currentUserId && m.role === "PM");
+      setCanManageDocuments(isOwner || isPm);
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [activeBoardId, resolvedWorkspaceId, currentUserId]);
+  }, [activeBoard, resolvedWorkspaceId, currentUserId]);
 
   // Keep previewTarget document synced with latest store updates (e.g. after Retry)
   const activePreviewDocument = React.useMemo(() => {
@@ -212,16 +233,14 @@ export const KnowledgeBasePage: React.FC = () => {
       const updated = await retryDocument(doc.id);
       if (updated.status === "FAILED") {
         toast.error(updated.errorMessage || "Retry failed. Please check the file and try again.");
+      } else if (updated.status === "READY") {
+        toast.success(`"${doc.fileName}" re-indexed successfully.`);
       } else {
         toast.success(`Retry started for "${doc.fileName}".`);
       }
       return updated;
     } catch (err) {
-      const message =
-        err instanceof Error && err.message.trim()
-          ? err.message
-          : "Failed to retry document ingestion.";
-      toast.error(message);
+      toast.error(formatKbErrorMessage(err, "Failed to retry document ingestion."));
       throw err;
     }
   };
@@ -236,23 +255,26 @@ export const KnowledgeBasePage: React.FC = () => {
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
-      URL.revokeObjectURL(url);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (err) {
-      const message =
-        err instanceof Error && err.message.trim() ? err.message : "Failed to download document.";
-      toast.error(message);
+      toast.error(formatKbErrorMessage(err, "Failed to download document."));
     }
   };
 
-  const handleDeleteFromDrawer = async (doc: KnowledgeDocument) => {
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setIsDeletingDoc(true);
     try {
-      await deleteDocument(doc.id);
-      toast.success(`"${doc.fileName}" deleted and vector embeddings purged.`);
-      setPreviewTarget(null);
+      await deleteDocument(deleteTarget.id);
+      toast.success(`"${deleteTarget.fileName}" deleted and vector embeddings purged.`);
+      if (previewTarget?.document.id === deleteTarget.id) {
+        setPreviewTarget(null);
+      }
+      setDeleteTarget(null);
     } catch (err) {
-      const message =
-        err instanceof Error && err.message.trim() ? err.message : "Failed to delete document.";
-      toast.error(message);
+      toast.error(formatKbErrorMessage(err, "Failed to delete document."));
+    } finally {
+      setIsDeletingDoc(false);
     }
   };
 
@@ -274,7 +296,7 @@ export const KnowledgeBasePage: React.FC = () => {
   };
 
   const handleContinueInChat = (context: { question: string; citations: RAGCitation[] }) => {
-    const targetBoardId = activeBoardId || boards[0]?.id || "";
+    const targetBoardId = activeBoardId || activeBoards[0]?.id || "";
     const seedContext: AiAssistantSeedContext = {
       boardId: targetBoardId,
       question: context.question,
@@ -290,11 +312,7 @@ export const KnowledgeBasePage: React.FC = () => {
       await deleteHistoryEntry(entryId);
       toast.success("History entry removed.");
     } catch (err) {
-      const message =
-        err instanceof Error && err.message.trim()
-          ? err.message
-          : "Failed to delete history entry.";
-      toast.error(message);
+      toast.error(formatKbErrorMessage(err, "Failed to delete history entry."));
     }
   };
 
@@ -303,9 +321,7 @@ export const KnowledgeBasePage: React.FC = () => {
       await clearHistory();
       toast.success("Query history cleared.");
     } catch (err) {
-      const message =
-        err instanceof Error && err.message.trim() ? err.message : "Failed to clear query history.";
-      toast.error(message);
+      toast.error(formatKbErrorMessage(err, "Failed to clear query history."));
     }
   };
 
@@ -377,9 +393,15 @@ export const KnowledgeBasePage: React.FC = () => {
             </p>
 
             {/* Tab Navigation Switcher */}
-            <div className="mt-5 flex w-fit items-center gap-1.5 rounded-xl border border-white/20 bg-white/15 p-1">
+            <div
+              role="tablist"
+              aria-label="Knowledge Base sections"
+              className="mt-5 flex w-fit items-center gap-1.5 rounded-xl border border-white/20 bg-white/15 p-1"
+            >
               <button
                 type="button"
+                role="tab"
+                aria-selected={activeTab === "rag"}
                 onClick={() => setActiveTab("rag")}
                 className={`flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all ${
                   activeTab === "rag"
@@ -392,6 +414,8 @@ export const KnowledgeBasePage: React.FC = () => {
               </button>
               <button
                 type="button"
+                role="tab"
+                aria-selected={activeTab === "playbook"}
                 onClick={() => setActiveTab("playbook")}
                 className={`flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all ${
                   activeTab === "playbook"
@@ -405,7 +429,7 @@ export const KnowledgeBasePage: React.FC = () => {
             </div>
           </div>
 
-          {activeTab === "rag" && canManageDocuments && (
+          {activeTab === "rag" && canManageDocuments && activeBoardId && (
             <Button
               type="button"
               onClick={() => setIsUploadOpen(true)}
@@ -423,7 +447,7 @@ export const KnowledgeBasePage: React.FC = () => {
         <section className="space-y-5">
           {/* Board Selector & Metrics Header */}
           <BoardSelectorHeader
-            boards={boards.map((b) => ({ id: b.id, title: b.name || b.title }))}
+            boards={activeBoards.map((b) => ({ id: b.id, title: b.name || b.title }))}
             activeBoardId={activeBoardId}
             onSelectBoard={setActiveBoard}
             documents={documents}
@@ -450,7 +474,7 @@ export const KnowledgeBasePage: React.FC = () => {
                 onPreview={(doc) => setPreviewTarget({ document: doc, initialPage: null })}
                 onDownload={(doc) => void handleDownloadDocument(doc)}
                 onRetry={(doc) => void handleRetryDocument(doc)}
-                onDeleteDoc={deleteDocument}
+                onRequestDelete={(doc) => setDeleteTarget(doc)}
                 isLoading={isDocsLoading}
                 errorMessage={errorMessage}
                 accessDenied={accessDenied}
@@ -478,21 +502,42 @@ export const KnowledgeBasePage: React.FC = () => {
               {aiDisabledMessage && (
                 <div
                   role="alert"
-                  className="flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-800"
+                  className="flex items-start justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-800"
                 >
-                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-                  <div className="space-y-0.5">
-                    <p className="font-semibold text-amber-900">AI service unavailable</p>
-                    <p>{aiDisabledMessage}</p>
+                  <div className="flex items-start gap-2.5">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                    <div className="space-y-0.5">
+                      <p className="font-semibold text-amber-900">AI service unavailable</p>
+                      <p>{aiDisabledMessage}</p>
+                    </div>
                   </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={clearAiDisabledMessage}
+                    className="h-7 shrink-0 border-amber-300 bg-white px-2.5 text-[11px] text-amber-900 hover:bg-amber-100"
+                  >
+                    Try again
+                  </Button>
                 </div>
               )}
 
               <SemanticSearchBox
                 onSearch={handleSearchQuestion}
                 isLoading={isQuerying}
-                disabled={Boolean(aiDisabledMessage)}
+                disabled={Boolean(aiDisabledMessage) || !activeBoardId}
               />
+
+              {ragError && !aiDisabledMessage && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700"
+                >
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+                  <span>{ragError}</span>
+                </div>
+              )}
 
               <SemanticAnswerCard
                 answer={ragAnswer}
@@ -511,6 +556,8 @@ export const KnowledgeBasePage: React.FC = () => {
                 entries={ragHistory}
                 isLoading={isHistoryLoading}
                 error={historyError}
+                deletingIds={deletingHistoryIds}
+                isClearing={isClearingHistory}
                 onSelect={handleSelectHistory}
                 onDelete={(id) => void handleDeleteHistoryEntry(id)}
                 onClearAll={() => void handleClearHistory()}
@@ -606,7 +653,7 @@ export const KnowledgeBasePage: React.FC = () => {
         onUpload={handleUpload}
         onRetry={handleRetryDocument}
         isUploading={isUploading}
-        isRetrying={retryingIds.length > 0}
+        retryingIds={retryingIds}
         uploadProgress={uploadProgress}
       />
 
@@ -621,7 +668,16 @@ export const KnowledgeBasePage: React.FC = () => {
         onClose={() => setPreviewTarget(null)}
         onDownload={(doc) => void handleDownloadDocument(doc)}
         onRetry={(doc) => void handleRetryDocument(doc)}
-        onDelete={(doc) => void handleDeleteFromDrawer(doc)}
+        onDelete={(doc) => setDeleteTarget(doc)}
+      />
+
+      {/* Shared Delete Confirmation Dialog (used by both Table and Preview Drawer) */}
+      <DocumentDeleteDialog
+        isOpen={Boolean(deleteTarget)}
+        document={deleteTarget}
+        isDeleting={isDeletingDoc}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={() => void handleConfirmDelete()}
       />
     </main>
   );

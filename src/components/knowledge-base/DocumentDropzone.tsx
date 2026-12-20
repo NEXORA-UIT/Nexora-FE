@@ -9,7 +9,7 @@ export interface DocumentDropzoneProps {
   className?: string;
 }
 
-const ALLOWED_EXTENSIONS = ["pdf", "docx", "txt", "md"];
+const ALLOWED_EXTENSIONS = ["pdf", "docx", "txt"];
 const MAX_FILE_SIZE_BYTES = 15 * 1024 * 1024; // 15 MB
 
 export const DocumentDropzone: React.FC<DocumentDropzoneProps> = ({
@@ -24,7 +24,12 @@ export const DocumentDropzone: React.FC<DocumentDropzoneProps> = ({
   const validateAndUpload = (file: File) => {
     const ext = file.name.split(".").pop()?.toLowerCase() || "";
     if (!ALLOWED_EXTENSIONS.includes(ext)) {
-      toast.error(`Unsupported format ".${ext}". Please upload PDF, DOCX, TXT, or MD.`);
+      toast.error(`Unsupported format ".${ext}". Please upload PDF, DOCX, or TXT.`);
+      return;
+    }
+
+    if (file.size === 0) {
+      toast.error("File is empty. Please upload a non-empty document.");
       return;
     }
 
@@ -83,7 +88,7 @@ export const DocumentDropzone: React.FC<DocumentDropzoneProps> = ({
         type="file"
         id="kb-file-upload"
         aria-label="Upload document"
-        accept=".pdf,.docx,.txt,.md"
+        accept=".pdf,.docx,.txt"
         onChange={handleFileChange}
         className="hidden"
         disabled={isUploading}
@@ -107,7 +112,7 @@ export const DocumentDropzone: React.FC<DocumentDropzoneProps> = ({
             {isUploading ? "Uploading and indexing document..." : "Drag and drop project documents, or browse"}
           </p>
           <p className="mt-1 text-xs text-neutral-500">
-            PDF, DOCX, TXT, MD up to 15MB. Automatically segmented and vectorized for AI Copilot.
+            PDF, DOCX, or TXT up to 15MB. Automatically segmented and vectorized for AI Copilot.
           </p>
         </div>
 

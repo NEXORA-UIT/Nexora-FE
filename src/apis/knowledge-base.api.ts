@@ -1,5 +1,6 @@
-import { ApiError, apiClient, getAuthSessionGeneration } from "@/apis/client";
+import { ApiError, apiClient } from "@/apis/client";
 import { useAuthStore } from "@/stores/auth.store";
+import { captureAuthSession, isCurrentAuthSession } from "@/utils/auth-session-generation";
 import type { ApiSuccessResponse } from "@/types";
 import type {
   DownloadedKnowledgeDocument,
@@ -72,6 +73,54 @@ function parseCitation(raw: Record<string, unknown>): RAGCitation {
     snippet: typeof raw.snippet === "string" ? raw.snippet : null,
     ...(typeof raw.score === "number" ? { score: raw.score } : {}),
   };
+}
+
+function dispatchSseFrames(
+  frames: Array<{ event: string; data: string }>,
+  callbacks: RagStreamCallbacks,
+  state: { receivedDone: boolean; receivedError: boolean }
+) {
+  for (const frame of frames) {
+    let parsed: Record<string, unknown>;
+    try {
+      const raw = JSON.parse(frame.data) as unknown;
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
+      parsed = raw as Record<string, unknown>;
+    } catch {
+      continue;
+    }
+
+    if (frame.event === "answer.delta") {
+      if (typeof parsed.delta === "string") callbacks.onDelta?.(parsed.delta);
+    } else if (frame.event === "citation") {
+      callbacks.onCitation?.(parseCitation(parsed));
+    } else if (frame.event === "done") {
+      state.receivedDone = true;
+      const citations = Array.isArray(parsed.citations)
+        ? parsed.citations
+            .filter((item): item is Record<string, unknown> =>
+              Boolean(item && typeof item === "object" && !Array.isArray(item))
+            )
+            .map(parseCitation)
+        : [];
+      const donePayload: RagStreamDonePayload = {
+        refused: Boolean(parsed.refused),
+        historyEntryId: typeof parsed.historyEntryId === "string" ? parsed.historyEntryId : "",
+        citations,
+      };
+      callbacks.onDone?.(donePayload);
+    } else if (frame.event === "error") {
+      state.receivedError = true;
+      const errorPayload: RagStreamErrorPayload = {
+        code: typeof parsed.code === "string" ? parsed.code : "RAG_QUERY_FAILED",
+        message:
+          typeof parsed.message === "string"
+            ? parsed.message
+            : "Unable to complete Knowledge Base query.",
+      };
+      callbacks.onError?.(errorPayload);
+    }
+  }
 }
 
 async function readErrorResponse(response: Response): Promise<ApiError> {
@@ -199,7 +248,7 @@ export const knowledgeBaseApi = {
     callbacks: RagStreamCallbacks,
     options?: { signal?: AbortSignal }
   ): Promise<void> {
-    const requestSession = getAuthSessionGeneration();
+    const session = captureAuthSession();
     const url = `${API_BASE_URL}/boards/${encodeURIComponent(boardId)}/rag/query`;
 
     const doFetch = (token: string | null) =>
@@ -217,9 +266,10 @@ export const knowledgeBaseApi = {
     let response = await doFetch(useAuthStore.getState().accessToken);
 
     if (response.status === 401 && !options?.signal?.aborted) {
+      void response.body?.cancel?.();
       await apiClient.get("/auth/me");
       if (options?.signal?.aborted) return;
-      if (getAuthSessionGeneration() !== requestSession) {
+      if (!isCurrentAuthSession(session)) {
         throw new ApiError("Your session changed. Please try again.", "AUTH_SESSION_CHANGED", 409);
       }
       response = await doFetch(useAuthStore.getState().accessToken);
@@ -229,6 +279,16 @@ export const knowledgeBaseApi = {
       throw await readErrorResponse(response);
     }
 
+    const contentType = response.headers?.get("content-type") ?? "";
+    if (contentType && !contentType.toLowerCase().includes("text/event-stream")) {
+      void response.body?.cancel?.();
+      throw new ApiError(
+        "Unexpected response format from Knowledge Base query service.",
+        "RAG_STREAM_INVALID",
+        502
+      );
+    }
+
     if (!response.body) {
       throw new ApiError("Streaming response body is missing.", "RAG_STREAM_EMPTY", 502);
     }
@@ -236,6 +296,7 @@ export const knowledgeBaseApi = {
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = "";
+    const streamState = { receivedDone: false, receivedError: false };
 
     try {
       while (true) {
@@ -244,47 +305,21 @@ export const knowledgeBaseApi = {
         buffer += decoder.decode(value, { stream: true });
         const { frames, rest } = parseSseFrames(buffer);
         buffer = rest;
+        dispatchSseFrames(frames, callbacks, streamState);
+      }
 
-        for (const frame of frames) {
-          let parsed: Record<string, unknown>;
-          try {
-            const raw = JSON.parse(frame.data) as unknown;
-            if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
-            parsed = raw as Record<string, unknown>;
-          } catch {
-            continue;
-          }
+      buffer += decoder.decode();
+      if (buffer.trim()) {
+        const { frames } = parseSseFrames(`${buffer}\n\n`);
+        dispatchSseFrames(frames, callbacks, streamState);
+      }
 
-          if (frame.event === "answer.delta") {
-            if (typeof parsed.delta === "string") callbacks.onDelta?.(parsed.delta);
-          } else if (frame.event === "citation") {
-            callbacks.onCitation?.(parseCitation(parsed));
-          } else if (frame.event === "done") {
-            const citations = Array.isArray(parsed.citations)
-              ? parsed.citations
-                  .filter((item): item is Record<string, unknown> =>
-                    Boolean(item && typeof item === "object" && !Array.isArray(item))
-                  )
-                  .map(parseCitation)
-              : [];
-            const donePayload: RagStreamDonePayload = {
-              refused: Boolean(parsed.refused),
-              historyEntryId:
-                typeof parsed.historyEntryId === "string" ? parsed.historyEntryId : "",
-              citations,
-            };
-            callbacks.onDone?.(donePayload);
-          } else if (frame.event === "error") {
-            const errorPayload: RagStreamErrorPayload = {
-              code: typeof parsed.code === "string" ? parsed.code : "RAG_QUERY_FAILED",
-              message:
-                typeof parsed.message === "string"
-                  ? parsed.message
-                  : "Unable to complete Knowledge Base query.",
-            };
-            callbacks.onError?.(errorPayload);
-          }
-        }
+      if (!options?.signal?.aborted && !streamState.receivedDone && !streamState.receivedError) {
+        throw new ApiError(
+          "Response stream ended unexpectedly before completing. Please try again.",
+          "RAG_STREAM_INCOMPLETE",
+          502
+        );
       }
     } finally {
       reader.releaseLock();

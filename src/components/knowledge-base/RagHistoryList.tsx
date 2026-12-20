@@ -7,6 +7,8 @@ export interface RagHistoryListProps {
   entries: RagHistoryEntry[];
   isLoading: boolean;
   error: string | null;
+  deletingIds?: string[];
+  isClearing?: boolean;
   onSelect: (entry: RagHistoryEntry) => void;
   onDelete: (entryId: string) => void;
   onClearAll: () => void;
@@ -28,6 +30,8 @@ export const RagHistoryList: React.FC<RagHistoryListProps> = ({
   entries,
   isLoading,
   error,
+  deletingIds = [],
+  isClearing = false,
   onSelect,
   onDelete,
   onClearAll,
@@ -78,6 +82,7 @@ export const RagHistoryList: React.FC<RagHistoryListProps> = ({
               type="button"
               size="sm"
               variant="outline"
+              disabled={isClearing}
               onClick={() => setConfirmingClear(false)}
               className="h-6 px-2 text-[11px]"
             >
@@ -86,10 +91,11 @@ export const RagHistoryList: React.FC<RagHistoryListProps> = ({
             <Button
               type="button"
               size="sm"
+              disabled={isClearing}
               onClick={handleConfirmClear}
               className="h-6 bg-rose-600 px-2 text-[11px] text-white hover:bg-rose-700"
             >
-              Confirm clear
+              {isClearing ? "Clearing..." : "Confirm clear"}
             </Button>
           </div>
         )}
@@ -147,7 +153,7 @@ export const RagHistoryList: React.FC<RagHistoryListProps> = ({
                     {entry.createdAt && <span>{formatHistoryTime(entry.createdAt)}</span>}
                     {entry.refused && (
                       <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700">
-                        Not found
+                        Not grounded in documents
                       </span>
                     )}
                     {!entry.refused && entry.citations.length > 0 && (
@@ -160,11 +166,16 @@ export const RagHistoryList: React.FC<RagHistoryListProps> = ({
                 </button>
                 <button
                   type="button"
-                  aria-label="Delete history entry"
+                  disabled={deletingIds.includes(entry.id) || isClearing}
+                  aria-label={`Delete history entry: ${entry.question}`}
                   onClick={() => onDelete(entry.id)}
-                  className="mt-0.5 shrink-0 rounded-md p-1 text-neutral-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
+                  className="mt-0.5 shrink-0 rounded-md p-1 text-neutral-400 transition-colors hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50"
                 >
-                  <Trash2 className="h-3.5 w-3.5" />
+                  {deletingIds.includes(entry.id) ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Trash2 className="h-3.5 w-3.5" />
+                  )}
                 </button>
               </li>
             ))}

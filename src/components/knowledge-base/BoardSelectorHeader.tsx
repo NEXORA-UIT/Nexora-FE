@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Database, FileText, CheckCircle2, Layers } from "lucide-react";
+import { AlertCircle, CheckCircle2, Database, FileText, Layers } from "lucide-react";
 import type { KnowledgeDocument } from "@/types/knowledge-base";
 
 export interface BoardOption {
@@ -23,6 +23,7 @@ export const BoardSelectorHeader: React.FC<BoardSelectorHeaderProps> = ({
   className = "",
 }) => {
   const readyCount = documents.filter((d) => d.status === "READY").length;
+  const failedCount = documents.filter((d) => d.status === "FAILED").length;
   const totalChunks = documents.reduce((sum, d) => sum + (d.chunkCount || 0), 0);
 
   return (
@@ -74,7 +75,7 @@ export const BoardSelectorHeader: React.FC<BoardSelectorHeaderProps> = ({
       </div>
 
       {/* Quick Metrics Bar */}
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className="flex items-center gap-3 rounded-xl border border-neutral-200/80 bg-white p-3 shadow-2xs">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-neutral-100 text-neutral-600">
             <FileText className="h-4 w-4" />
@@ -92,6 +93,16 @@ export const BoardSelectorHeader: React.FC<BoardSelectorHeaderProps> = ({
           <div>
             <p className="text-[11px] font-medium text-neutral-500">Indexed & Ready</p>
             <p className="text-sm font-bold text-emerald-700">{readyCount}</p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-3 rounded-xl border border-neutral-200/80 bg-white p-3 shadow-2xs">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-rose-50 text-rose-600">
+            <AlertCircle className="h-4 w-4" />
+          </div>
+          <div>
+            <p className="text-[11px] font-medium text-neutral-500">Failed</p>
+            <p className="text-sm font-bold text-rose-700">{failedCount}</p>
           </div>
         </div>
 

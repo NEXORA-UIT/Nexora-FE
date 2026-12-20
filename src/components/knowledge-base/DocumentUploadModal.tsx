@@ -19,6 +19,7 @@ export interface DocumentUploadModalProps {
   onUpload: (file: File) => Promise<KnowledgeDocument>;
   onRetry?: (doc: KnowledgeDocument) => Promise<KnowledgeDocument>;
   isUploading: boolean;
+  retryingIds?: string[];
   isRetrying?: boolean;
   uploadProgress: number;
 }
@@ -29,6 +30,7 @@ export const DocumentUploadModal: React.FC<DocumentUploadModalProps> = ({
   onUpload,
   onRetry,
   isUploading,
+  retryingIds,
   isRetrying = false,
   uploadProgress,
 }) => {
@@ -42,7 +44,9 @@ export const DocumentUploadModal: React.FC<DocumentUploadModalProps> = ({
     }
   }, [open]);
 
-  const busy = isUploading || isRetrying;
+  const isRetryingFailedDoc =
+    isRetrying || (failedDoc && retryingIds ? retryingIds.includes(failedDoc.id) : false);
+  const busy = isUploading || isRetryingFailedDoc;
 
   const handleUpload = async (file: File) => {
     setFailedDoc(null);
@@ -99,7 +103,7 @@ export const DocumentUploadModal: React.FC<DocumentUploadModalProps> = ({
                 Upload Knowledge Document
               </DialogTitle>
               <DialogDescription className="text-xs text-neutral-500">
-                Supported formats: PDF, DOCX, TXT, or MD up to 15 MB.
+                Supported formats: PDF, DOCX, or TXT up to 15 MB.
               </DialogDescription>
             </div>
           </div>
@@ -128,14 +132,14 @@ export const DocumentUploadModal: React.FC<DocumentUploadModalProps> = ({
                       type="button"
                       size="sm"
                       variant="outline"
-                      disabled={isRetrying}
+                      disabled={isRetryingFailedDoc}
                       onClick={() => void handleRetry()}
                       className="border-rose-300 bg-white text-rose-700 hover:bg-rose-100"
                     >
                       <RefreshCw
-                        className={`mr-1.5 h-3.5 w-3.5 ${isRetrying ? "animate-spin" : ""}`}
+                        className={`mr-1.5 h-3.5 w-3.5 ${isRetryingFailedDoc ? "animate-spin" : ""}`}
                       />
-                      {isRetrying ? "Retrying..." : "Retry Ingestion"}
+                      {isRetryingFailedDoc ? "Retrying..." : "Retry Ingestion"}
                     </Button>
                   )}
                 </div>

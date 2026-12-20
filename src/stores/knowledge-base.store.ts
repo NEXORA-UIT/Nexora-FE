@@ -1,7 +1,11 @@
 import { create } from "zustand";
 import { ApiError } from "@/apis/client";
 import { knowledgeBaseApi } from "@/apis/knowledge-base.api";
-import { subscribeAuthSessionChange } from "@/utils/auth-session-generation";
+import {
+  captureAuthSession,
+  isCurrentAuthSession,
+  subscribeAuthSessionChange,
+} from "@/utils/auth-session-generation";
 import type {
   DocumentStatus,
   KnowledgeDocument,
@@ -21,10 +25,13 @@ export interface KnowledgeBaseState {
   ragStreamingText: string;
   ragStreamingCitations: RAGCitation[];
   isQuerying: boolean;
+  ragError: string | null;
   aiDisabledMessage: string | null;
   ragHistory: RagHistoryEntry[];
   isHistoryLoading: boolean;
   historyError: string | null;
+  deletingHistoryIds: string[];
+  isClearingHistory: boolean;
   activeBoardId: string | null;
   searchQuery: string;
   selectedFilterStatus: DocumentStatus | "ALL";
@@ -32,6 +39,7 @@ export interface KnowledgeBaseState {
   accessDenied: boolean;
 
   setActiveBoard: (boardId: string) => void;
+  clearActiveBoard: () => void;
   loadDocuments: (boardId: string) => Promise<void>;
   uploadDocument: (boardId: string, file: File) => Promise<KnowledgeDocument>;
   retryDocument: (documentId: string) => Promise<KnowledgeDocument>;
@@ -43,6 +51,7 @@ export interface KnowledgeBaseState {
   deleteHistoryEntry: (entryId: string) => Promise<void>;
   clearHistory: () => Promise<void>;
   clearRAGAnswer: () => void;
+  clearAiDisabledMessage: () => void;
   setSearchQuery: (query: string) => void;
   setStatusFilter: (status: DocumentStatus | "ALL") => void;
   pollProcessingDocuments: () => void;
@@ -61,10 +70,13 @@ const initialState = {
   ragStreamingText: "",
   ragStreamingCitations: [] as RAGCitation[],
   isQuerying: false,
+  ragError: null as string | null,
   aiDisabledMessage: null as string | null,
   ragHistory: [] as RagHistoryEntry[],
   isHistoryLoading: false,
   historyError: null as string | null,
+  deletingHistoryIds: [] as string[],
+  isClearingHistory: false,
   activeBoardId: null as string | null,
   searchQuery: "",
   selectedFilterStatus: "ALL" as DocumentStatus | "ALL",
@@ -72,14 +84,35 @@ const initialState = {
   accessDenied: false,
 };
 
-let activePollingTimer: ReturnType<typeof setInterval> | null = null;
+const POLL_INTERVAL_MS = 2000;
+
+let activePollingTimer: ReturnType<typeof setTimeout> | null = null;
+let pollToken = 0;
 let ragAbortController: AbortController | null = null;
 let documentsRequestSeq = 0;
 let historyRequestSeq = 0;
 let ragRequestSeq = 0;
 
-function extractErrorMessage(error: unknown, fallback: string): string {
-  if (error instanceof ApiError && error.message.trim()) return error.message;
+export function formatKbErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof ApiError) {
+    switch (error.code) {
+      case "FORBIDDEN":
+        return "You do not have permission to access or modify this board's Knowledge Base.";
+      case "RESOURCE_ARCHIVED":
+        return "This board or workspace is archived. Knowledge Base actions are unavailable.";
+      case "WORKSPACE_FROZEN":
+        return "This workspace is frozen. Knowledge Base actions are temporarily disabled.";
+      case "PROMPT_INJECTION_BLOCKED":
+        return "Your question was blocked by the security filter. Please rephrase and try again.";
+      case "AI_SERVICE_UNREACHABLE":
+        return "AI service is temporarily unreachable. Please try again in a moment.";
+      case "NOT_FOUND":
+        return "The requested resource could not be found.";
+      default:
+        break;
+    }
+    if (error.message.trim()) return error.message;
+  }
   if (error instanceof Error && error.message.trim()) return error.message;
   return fallback;
 }
@@ -92,8 +125,9 @@ function isAbortError(error: unknown): boolean {
 }
 
 function clearPolling() {
+  pollToken += 1;
   if (activePollingTimer) {
-    clearInterval(activePollingTimer);
+    clearTimeout(activePollingTimer);
     activePollingTimer = null;
   }
 }
@@ -123,13 +157,18 @@ export const useKnowledgeBaseStore = create<KnowledgeBaseState>((set, get) => ({
         ragStreamingText: "",
         ragStreamingCitations: [],
         isQuerying: false,
+        ragError: null,
         aiDisabledMessage: null,
         ragHistory: [],
         historyError: null,
+        deletingHistoryIds: [],
+        isClearingHistory: false,
         errorMessage: null,
         accessDenied: false,
         retryingIds: [],
         deletingIds: [],
+        isUploading: false,
+        uploadProgress: 0,
       });
     } else {
       set({ activeBoardId: boardId });
@@ -138,38 +177,65 @@ export const useKnowledgeBaseStore = create<KnowledgeBaseState>((set, get) => ({
     void get().loadHistory(boardId);
   },
 
+  clearActiveBoard: () => {
+    clearPolling();
+    abortActiveRag();
+    documentsRequestSeq += 1;
+    historyRequestSeq += 1;
+    set({ ...initialState });
+  },
+
   loadDocuments: async (boardId: string) => {
+    const session = captureAuthSession();
     const reqId = ++documentsRequestSeq;
     set({ isLoading: true, errorMessage: null, accessDenied: false, activeBoardId: boardId });
     try {
       const docs = await knowledgeBaseApi.listDocuments(boardId);
-      if (reqId !== documentsRequestSeq || get().activeBoardId !== boardId) return;
+      if (
+        !isCurrentAuthSession(session) ||
+        reqId !== documentsRequestSeq ||
+        get().activeBoardId !== boardId
+      ) {
+        return;
+      }
       set({ documents: docs, isLoading: false, accessDenied: false });
       if (docs.some((d) => d.status === "PENDING" || d.status === "PROCESSING")) {
         get().pollProcessingDocuments();
       }
     } catch (err) {
-      if (reqId !== documentsRequestSeq || get().activeBoardId !== boardId) return;
-      const denied = err instanceof ApiError && err.status === 403;
+      if (
+        !isCurrentAuthSession(session) ||
+        reqId !== documentsRequestSeq ||
+        get().activeBoardId !== boardId
+      ) {
+        return;
+      }
+      const denied =
+        err instanceof ApiError && (err.status === 403 || err.code === "RESOURCE_ARCHIVED");
       set({
         documents: denied ? [] : get().documents,
         accessDenied: denied,
-        errorMessage: extractErrorMessage(err, "Failed to load documents."),
+        errorMessage: formatKbErrorMessage(err, "Failed to load documents."),
         isLoading: false,
       });
     }
   },
 
   uploadDocument: async (boardId: string, file: File) => {
+    const session = captureAuthSession();
+    const isStillActive = () => isCurrentAuthSession(session) && get().activeBoardId === boardId;
+
     set({ isUploading: true, uploadProgress: 10, errorMessage: null });
     try {
       const newDoc = await knowledgeBaseApi.uploadDocument(boardId, file, (pct) => {
-        set({ uploadProgress: pct });
+        if (isStillActive()) {
+          set({ uploadProgress: pct });
+        }
       });
-      if (get().activeBoardId === boardId || get().activeBoardId === null) {
+      if (isStillActive()) {
+        documentsRequestSeq += 1;
         const current = get().documents;
         set({
-          activeBoardId: boardId,
           documents: [newDoc, ...current.filter((d) => d.id !== newDoc.id)],
           isUploading: false,
           uploadProgress: 100,
@@ -181,22 +247,26 @@ export const useKnowledgeBaseStore = create<KnowledgeBaseState>((set, get) => ({
         if (newDoc.status === "PENDING" || newDoc.status === "PROCESSING") {
           get().pollProcessingDocuments();
         }
-      } else {
-        set({ isUploading: false, uploadProgress: 100 });
       }
       return newDoc;
     } catch (err) {
-      set({
-        errorMessage: extractErrorMessage(err, "Failed to upload document."),
-        isUploading: false,
-        uploadProgress: 0,
-      });
+      if (isStillActive()) {
+        set({
+          errorMessage: formatKbErrorMessage(err, "Failed to upload document."),
+          isUploading: false,
+          uploadProgress: 0,
+        });
+      }
       throw err;
     }
   },
 
   retryDocument: async (documentId: string) => {
+    const session = captureAuthSession();
     const boardId = get().activeBoardId;
+    const isStillActive = () =>
+      Boolean(boardId) && isCurrentAuthSession(session) && get().activeBoardId === boardId;
+
     set((state) => ({
       retryingIds: state.retryingIds.includes(documentId)
         ? state.retryingIds
@@ -205,7 +275,8 @@ export const useKnowledgeBaseStore = create<KnowledgeBaseState>((set, get) => ({
     }));
     try {
       const updated = await knowledgeBaseApi.retryDocument(documentId);
-      if (get().activeBoardId === boardId) {
+      if (isStillActive()) {
+        documentsRequestSeq += 1;
         set((state) => ({
           documents: state.documents.map((doc) => (doc.id === documentId ? updated : doc)),
           errorMessage:
@@ -219,19 +290,25 @@ export const useKnowledgeBaseStore = create<KnowledgeBaseState>((set, get) => ({
       }
       return updated;
     } catch (err) {
-      if (get().activeBoardId === boardId) {
-        set({ errorMessage: extractErrorMessage(err, "Failed to retry document ingestion.") });
+      if (isStillActive()) {
+        set({ errorMessage: formatKbErrorMessage(err, "Failed to retry document ingestion.") });
       }
       throw err;
     } finally {
-      set((state) => ({
-        retryingIds: state.retryingIds.filter((id) => id !== documentId),
-      }));
+      if (isStillActive()) {
+        set((state) => ({
+          retryingIds: state.retryingIds.filter((id) => id !== documentId),
+        }));
+      }
     }
   },
 
   deleteDocument: async (documentId: string) => {
+    const session = captureAuthSession();
     const boardId = get().activeBoardId;
+    const isStillActive = () =>
+      Boolean(boardId) && isCurrentAuthSession(session) && get().activeBoardId === boardId;
+
     set((state) => ({
       deletingIds: state.deletingIds.includes(documentId)
         ? state.deletingIds
@@ -240,20 +317,23 @@ export const useKnowledgeBaseStore = create<KnowledgeBaseState>((set, get) => ({
     }));
     try {
       await knowledgeBaseApi.deleteDocument(documentId);
-      if (get().activeBoardId === boardId) {
+      if (isStillActive()) {
+        documentsRequestSeq += 1;
         set((state) => ({
           documents: state.documents.filter((d) => d.id !== documentId),
         }));
       }
     } catch (err) {
-      if (get().activeBoardId === boardId) {
-        set({ errorMessage: extractErrorMessage(err, "Failed to delete document.") });
+      if (isStillActive()) {
+        set({ errorMessage: formatKbErrorMessage(err, "Failed to delete document.") });
       }
       throw err;
     } finally {
-      set((state) => ({
-        deletingIds: state.deletingIds.filter((id) => id !== documentId),
-      }));
+      if (isStillActive()) {
+        set((state) => ({
+          deletingIds: state.deletingIds.filter((id) => id !== documentId),
+        }));
+      }
     }
   },
 
@@ -261,18 +341,25 @@ export const useKnowledgeBaseStore = create<KnowledgeBaseState>((set, get) => ({
     const trimmed = question.trim();
     if (!trimmed) return;
 
+    const session = captureAuthSession();
     abortActiveRag();
     const reqId = ragRequestSeq;
     const controller = new AbortController();
     ragAbortController = controller;
 
+    const isCurrentQuery = () =>
+      isCurrentAuthSession(session) &&
+      reqId === ragRequestSeq &&
+      get().activeBoardId === boardId;
+
     let streamedText = "";
     let streamedCitations: RAGCitation[] = [];
     let receivedDone = false;
+    let receivedError = false;
 
     set({
       isQuerying: true,
-      errorMessage: null,
+      ragError: null,
       aiDisabledMessage: null,
       ragAnswer: null,
       ragStreamingText: "",
@@ -285,17 +372,17 @@ export const useKnowledgeBaseStore = create<KnowledgeBaseState>((set, get) => ({
         { question: trimmed },
         {
           onDelta: (delta) => {
-            if (reqId !== ragRequestSeq || get().activeBoardId !== boardId) return;
+            if (!isCurrentQuery()) return;
             streamedText += delta;
             set({ ragStreamingText: streamedText });
           },
           onCitation: (citation) => {
-            if (reqId !== ragRequestSeq || get().activeBoardId !== boardId) return;
+            if (!isCurrentQuery()) return;
             streamedCitations = [...streamedCitations, citation];
             set({ ragStreamingCitations: streamedCitations });
           },
           onDone: (payload) => {
-            if (reqId !== ragRequestSeq || get().activeBoardId !== boardId) return;
+            if (!isCurrentQuery()) return;
             receivedDone = true;
             set({
               ragAnswer: {
@@ -308,15 +395,18 @@ export const useKnowledgeBaseStore = create<KnowledgeBaseState>((set, get) => ({
               },
               ragStreamingText: "",
               ragStreamingCitations: [],
+              ragError: null,
               isQuerying: false,
             });
             void get().loadHistory(boardId);
           },
           onError: (payload) => {
-            if (reqId !== ragRequestSeq || get().activeBoardId !== boardId) return;
+            if (!isCurrentQuery()) return;
+            receivedError = true;
             if (payload.code === "AI_SERVICE_DISABLED") {
               set({
                 aiDisabledMessage: payload.message,
+                ragError: null,
                 isQuerying: false,
                 ragStreamingText: "",
                 ragStreamingCitations: [],
@@ -324,7 +414,10 @@ export const useKnowledgeBaseStore = create<KnowledgeBaseState>((set, get) => ({
               return;
             }
             set({
-              errorMessage: payload.message,
+              ragError: formatKbErrorMessage(
+                new ApiError(payload.message, payload.code, 502),
+                payload.message
+              ),
               isQuerying: false,
               ragStreamingText: "",
               ragStreamingCitations: [],
@@ -334,12 +427,17 @@ export const useKnowledgeBaseStore = create<KnowledgeBaseState>((set, get) => ({
         { signal: controller.signal }
       );
 
-      if (reqId === ragRequestSeq && !receivedDone && get().isQuerying) {
-        set({ isQuerying: false });
+      if (isCurrentQuery() && !receivedDone && !receivedError) {
+        set({
+          ragError: "Response stream ended unexpectedly before completing. Please try again.",
+          isQuerying: false,
+          ragStreamingText: "",
+          ragStreamingCitations: [],
+        });
       }
     } catch (err) {
-      if (isAbortError(err) || reqId !== ragRequestSeq || get().activeBoardId !== boardId) {
-        if (reqId === ragRequestSeq) {
+      if (isAbortError(err) || !isCurrentQuery()) {
+        if (isCurrentAuthSession(session) && reqId === ragRequestSeq) {
           set({ isQuerying: false, ragStreamingText: "", ragStreamingCitations: [] });
         }
         return;
@@ -347,6 +445,7 @@ export const useKnowledgeBaseStore = create<KnowledgeBaseState>((set, get) => ({
       if (err instanceof ApiError && err.code === "AI_SERVICE_DISABLED") {
         set({
           aiDisabledMessage: err.message,
+          ragError: null,
           isQuerying: false,
           ragStreamingText: "",
           ragStreamingCitations: [],
@@ -354,7 +453,7 @@ export const useKnowledgeBaseStore = create<KnowledgeBaseState>((set, get) => ({
         return;
       }
       set({
-        errorMessage: extractErrorMessage(err, "Failed to query Knowledge Base."),
+        ragError: formatKbErrorMessage(err, "Failed to query Knowledge Base."),
         isQuerying: false,
         ragStreamingText: "",
         ragStreamingCitations: [],
@@ -375,6 +474,7 @@ export const useKnowledgeBaseStore = create<KnowledgeBaseState>((set, get) => ({
     abortActiveRag();
     set({
       isQuerying: false,
+      ragError: null,
       ragStreamingText: "",
       ragStreamingCitations: [],
       ragAnswer: {
@@ -389,43 +489,92 @@ export const useKnowledgeBaseStore = create<KnowledgeBaseState>((set, get) => ({
   },
 
   loadHistory: async (boardId: string) => {
+    const session = captureAuthSession();
     const reqId = ++historyRequestSeq;
     set({ isHistoryLoading: true, historyError: null });
     try {
       const items = await knowledgeBaseApi.listRagHistory(boardId);
-      if (reqId !== historyRequestSeq || get().activeBoardId !== boardId) return;
+      if (
+        !isCurrentAuthSession(session) ||
+        reqId !== historyRequestSeq ||
+        get().activeBoardId !== boardId
+      ) {
+        return;
+      }
       set({ ragHistory: items, isHistoryLoading: false, historyError: null });
     } catch (err) {
-      if (reqId !== historyRequestSeq || get().activeBoardId !== boardId) return;
+      if (
+        !isCurrentAuthSession(session) ||
+        reqId !== historyRequestSeq ||
+        get().activeBoardId !== boardId
+      ) {
+        return;
+      }
       set({
-        historyError: extractErrorMessage(err, "Failed to load query history."),
+        historyError: formatKbErrorMessage(err, "Failed to load query history."),
         isHistoryLoading: false,
       });
     }
   },
 
   deleteHistoryEntry: async (entryId: string) => {
+    const session = captureAuthSession();
     const boardId = get().activeBoardId;
     if (!boardId) return;
-    await knowledgeBaseApi.deleteRagHistoryEntry(boardId, entryId);
-    if (get().activeBoardId === boardId) {
-      set((state) => ({
-        ragHistory: state.ragHistory.filter((entry) => entry.id !== entryId),
-      }));
+    if (get().deletingHistoryIds.includes(entryId)) return;
+
+    const isStillActive = () =>
+      isCurrentAuthSession(session) && get().activeBoardId === boardId;
+
+    set((state) => ({ deletingHistoryIds: [...state.deletingHistoryIds, entryId] }));
+    try {
+      await knowledgeBaseApi.deleteRagHistoryEntry(boardId, entryId);
+      if (isStillActive()) {
+        historyRequestSeq += 1;
+        set((state) => ({
+          ragHistory: state.ragHistory.filter((entry) => entry.id !== entryId),
+        }));
+      }
+    } finally {
+      if (isStillActive()) {
+        set((state) => ({
+          deletingHistoryIds: state.deletingHistoryIds.filter((id) => id !== entryId),
+        }));
+      }
     }
   },
 
   clearHistory: async () => {
+    const session = captureAuthSession();
     const boardId = get().activeBoardId;
-    if (!boardId) return;
-    await knowledgeBaseApi.clearRagHistory(boardId);
-    if (get().activeBoardId === boardId) {
-      set({ ragHistory: [] });
+    if (!boardId || get().isClearingHistory) return;
+
+    const isStillActive = () =>
+      isCurrentAuthSession(session) && get().activeBoardId === boardId;
+
+    set({ isClearingHistory: true });
+    try {
+      await knowledgeBaseApi.clearRagHistory(boardId);
+      if (isStillActive()) {
+        historyRequestSeq += 1;
+        set({ ragHistory: [] });
+      }
+    } finally {
+      if (isStillActive()) {
+        set({ isClearingHistory: false });
+      }
     }
   },
 
   clearRAGAnswer: () =>
-    set({ ragAnswer: null, ragStreamingText: "", ragStreamingCitations: [] }),
+    set({
+      ragAnswer: null,
+      ragError: null,
+      ragStreamingText: "",
+      ragStreamingCitations: [],
+    }),
+
+  clearAiDisabledMessage: () => set({ aiDisabledMessage: null }),
 
   setSearchQuery: (searchQuery: string) => set({ searchQuery }),
 
@@ -436,10 +585,16 @@ export const useKnowledgeBaseStore = create<KnowledgeBaseState>((set, get) => ({
     const boardId = get().activeBoardId;
     if (!boardId) return;
 
+    const session = captureAuthSession();
     clearPolling();
-    activePollingTimer = setInterval(async () => {
-      if (get().activeBoardId !== boardId) {
-        clearPolling();
+    const token = pollToken;
+
+    const scheduleNext = () => {
+      if (
+        token !== pollToken ||
+        !isCurrentAuthSession(session) ||
+        get().activeBoardId !== boardId
+      ) {
         return;
       }
       const hasProcessing = get().documents.some(
@@ -449,18 +604,42 @@ export const useKnowledgeBaseStore = create<KnowledgeBaseState>((set, get) => ({
         clearPolling();
         return;
       }
-      try {
-        const refreshed = await knowledgeBaseApi.listDocuments(boardId);
-        if (get().activeBoardId === boardId) {
-          set({ documents: refreshed });
-          if (!refreshed.some((d) => d.status === "PENDING" || d.status === "PROCESSING")) {
-            clearPolling();
+      activePollingTimer = setTimeout(() => {
+        void (async () => {
+          if (
+            token !== pollToken ||
+            !isCurrentAuthSession(session) ||
+            get().activeBoardId !== boardId
+          ) {
+            return;
           }
-        }
-      } catch {
-        clearPolling();
-      }
-    }, 2000);
+          const reqId = documentsRequestSeq;
+          try {
+            const refreshed = await knowledgeBaseApi.listDocuments(boardId);
+            if (
+              token !== pollToken ||
+              !isCurrentAuthSession(session) ||
+              get().activeBoardId !== boardId ||
+              reqId !== documentsRequestSeq
+            ) {
+              return;
+            }
+            set({ documents: refreshed });
+            if (refreshed.some((d) => d.status === "PENDING" || d.status === "PROCESSING")) {
+              scheduleNext();
+            } else {
+              clearPolling();
+            }
+          } catch {
+            if (token === pollToken) {
+              clearPolling();
+            }
+          }
+        })();
+      }, POLL_INTERVAL_MS);
+    };
+
+    scheduleNext();
   },
 
   stopPolling: () => {

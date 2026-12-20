@@ -33,10 +33,10 @@ describe("RagHistoryList", () => {
       />
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /How does authentication work/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^How does authentication work/i }));
     expect(onSelect).toHaveBeenCalledWith(entry);
 
-    fireEvent.click(screen.getByRole("button", { name: /Delete history entry/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Delete history entry: How does authentication work/i }));
     expect(onDelete).toHaveBeenCalledWith("hist-1");
   });
 

@@ -285,8 +285,14 @@ describe("knowledgeBaseApi REST endpoints", () => {
 
   it("aborts pre-flight 401 retry when auth session changes during refresh", async () => {
     vi.spyOn(apiClient, "get").mockImplementationOnce(async () => {
-      // Simulate logout + login as a different user (changes refreshToken -> bumps sessionGeneration)
-      useAuthStore.setState({ accessToken: "other-token", refreshToken: "other-refresh" });
+      // Simulate logout + login as a different user (advances AuthSessionTicket)
+      useAuthStore.getState().clearAuth();
+      useAuthStore.setState({
+        accessToken: "other-token",
+        refreshToken: "other-refresh",
+        isAuthenticated: true,
+        user: { id: "u-other", email: "other@nexora.dev", fullName: "Other", avatarUrl: null } as never,
+      });
       return { data: { success: true } };
     });
     const fetchMock = vi.fn().mockResolvedValueOnce(
@@ -301,5 +307,59 @@ describe("knowledgeBaseApi REST endpoints", () => {
       knowledgeBaseApi.streamRagQuery(BOARD_ID, { question: "hi" }, {})
     ).rejects.toMatchObject({ code: "AUTH_SESSION_CHANGED" });
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects truncated SSE stream when EOF arrives without done or error", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValueOnce(
+        new Response(makeSseStream(['event: answer.delta\ndata: {"delta":"Partial"}\n\n']), {
+          status: 200,
+          headers: { "Content-Type": "text/event-stream" },
+        })
+      )
+    );
+
+    const onDelta = vi.fn();
+    await expect(
+      knowledgeBaseApi.streamRagQuery(BOARD_ID, { question: "hi" }, { onDelta })
+    ).rejects.toMatchObject({ code: "RAG_STREAM_INCOMPLETE" });
+    expect(onDelta).toHaveBeenCalledWith("Partial");
+  });
+
+  it("rejects HTTP 200 response with non-SSE content type", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValueOnce(
+        new Response("<html>ok</html>", {
+          status: 200,
+          headers: { "Content-Type": "text/html" },
+        })
+      )
+    );
+
+    await expect(
+      knowledgeBaseApi.streamRagQuery(BOARD_ID, { question: "hi" }, {})
+    ).rejects.toMatchObject({ code: "RAG_STREAM_INVALID" });
+  });
+
+  it("flushes trailing SSE done frame without final blank line on EOF", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValueOnce(
+        new Response(
+          makeSseStream(['event: done\ndata: {"refused":false,"historyEntryId":"h-eof","citations":[]}']),
+          { status: 200, headers: { "Content-Type": "text/event-stream" } }
+        )
+      )
+    );
+
+    const onDone = vi.fn();
+    await knowledgeBaseApi.streamRagQuery(BOARD_ID, { question: "hi" }, { onDone });
+    expect(onDone).toHaveBeenCalledWith({
+      refused: false,
+      historyEntryId: "h-eof",
+      citations: [],
+    });
   });
 });

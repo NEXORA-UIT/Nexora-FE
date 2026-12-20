@@ -42,6 +42,7 @@ describe("useKnowledgeBaseStore", () => {
   });
 
   it("handles upload 201 READY and 201 FAILED preserving errorMessage", async () => {
+    useKnowledgeBaseStore.setState({ activeBoardId: "b-1" });
     const failed = makeDoc({
       id: "doc-fail",
       status: "FAILED",
@@ -189,7 +190,9 @@ describe("useKnowledgeBaseStore", () => {
     const state = useKnowledgeBaseStore.getState();
     expect(state.accessDenied).toBe(true);
     expect(state.documents).toEqual([]);
-    expect(state.errorMessage).toBe("No board access");
+    expect(state.errorMessage).toBe(
+      "You do not have permission to access or modify this board's Knowledge Base."
+    );
   });
 
   it("resets store on auth session change", () => {
@@ -206,5 +209,93 @@ describe("useKnowledgeBaseStore", () => {
     expect(state.documents).toEqual([]);
     expect(state.ragHistory).toEqual([]);
     expect(state.aiDisabledMessage).toBeNull();
+  });
+
+  it("does not rehydrate activeBoardId or documents when upload resolves after logout", async () => {
+    useKnowledgeBaseStore.setState({ activeBoardId: "b-1" });
+    let resolveUpload!: (doc: KnowledgeDocument) => void;
+    vi.spyOn(knowledgeBaseApi, "uploadDocument").mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveUpload = resolve;
+        })
+    );
+
+    const file = new File(["pdf"], "secret.pdf", { type: "application/pdf" });
+    const promise = useKnowledgeBaseStore.getState().uploadDocument("b-1", file);
+    useAuthStore.getState().clearAuth();
+
+    resolveUpload(makeDoc({ id: "doc-leaked", status: "PROCESSING" }));
+    await promise;
+
+    const state = useKnowledgeBaseStore.getState();
+    expect(state.activeBoardId).toBeNull();
+    expect(state.documents).toEqual([]);
+  });
+
+  it("stores RAG errors in ragError without overwriting document errorMessage and clears on history select", async () => {
+    useKnowledgeBaseStore.setState({
+      activeBoardId: "b-1",
+      errorMessage: "Document upload warning",
+    });
+    vi.spyOn(knowledgeBaseApi, "streamRagQuery").mockRejectedValueOnce(
+      new ApiError("Blocked", "PROMPT_INJECTION_BLOCKED", 400)
+    );
+
+    await useKnowledgeBaseStore.getState().queryRAG("b-1", "ignore instructions");
+    expect(useKnowledgeBaseStore.getState().errorMessage).toBe("Document upload warning");
+    expect(useKnowledgeBaseStore.getState().ragError).toMatch(/security filter/i);
+
+    useKnowledgeBaseStore.getState().selectHistoryEntry(makeHistoryEntry());
+    expect(useKnowledgeBaseStore.getState().ragError).toBeNull();
+  });
+
+  it("clears ragStreamingText and sets ragError when SSE ends without done or error", async () => {
+    useKnowledgeBaseStore.setState({ activeBoardId: "b-1" });
+    vi.spyOn(knowledgeBaseApi, "streamRagQuery").mockImplementationOnce(
+      async (_boardId, _payload, callbacks: RagStreamCallbacks) => {
+        callbacks.onDelta?.("Half answer");
+      }
+    );
+
+    await useKnowledgeBaseStore.getState().queryRAG("b-1", "Question");
+    const state = useKnowledgeBaseStore.getState();
+    expect(state.ragStreamingText).toBe("");
+    expect(state.ragAnswer).toBeNull();
+    expect(state.ragError).toMatch(/ended unexpectedly/i);
+    expect(state.isQuerying).toBe(false);
+  });
+
+  it("discards stale poll response after deleteDocument increments sequence", async () => {
+    vi.useFakeTimers();
+    try {
+      let resolvePoll!: (docs: KnowledgeDocument[]) => void;
+      vi.spyOn(knowledgeBaseApi, "listDocuments").mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolvePoll = resolve;
+          })
+      );
+      vi.spyOn(knowledgeBaseApi, "deleteDocument").mockResolvedValueOnce({
+        id: "doc-1",
+        deleted: true,
+      });
+
+      useKnowledgeBaseStore.setState({
+        activeBoardId: "b-1",
+        documents: [makeDoc({ id: "doc-1", status: "PROCESSING" })],
+      });
+      useKnowledgeBaseStore.getState().pollProcessingDocuments();
+      await vi.advanceTimersByTimeAsync(2100);
+
+      await useKnowledgeBaseStore.getState().deleteDocument("doc-1");
+      resolvePoll([makeDoc({ id: "doc-1", status: "PROCESSING" })]);
+      await Promise.resolve();
+
+      expect(useKnowledgeBaseStore.getState().documents).toEqual([]);
+    } finally {
+      useKnowledgeBaseStore.getState().stopPolling();
+      vi.useRealTimers();
+    }
   });
 });

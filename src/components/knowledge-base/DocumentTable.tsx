@@ -16,7 +16,8 @@ export interface DocumentTableProps {
   onPreview: (doc: KnowledgeDocument) => void;
   onDownload: (doc: KnowledgeDocument) => void;
   onRetry?: (doc: KnowledgeDocument) => void;
-  onDeleteDoc: (id: string) => Promise<void> | void;
+  onDeleteDoc?: (id: string) => Promise<void> | void;
+  onRequestDelete?: (doc: KnowledgeDocument) => void;
   isLoading?: boolean;
   errorMessage?: string | null;
   accessDenied?: boolean;
@@ -48,6 +49,7 @@ export const DocumentTable: React.FC<DocumentTableProps> = ({
   onDownload,
   onRetry,
   onDeleteDoc,
+  onRequestDelete,
   isLoading = false,
   errorMessage = null,
   accessDenied = false,
@@ -65,7 +67,7 @@ export const DocumentTable: React.FC<DocumentTableProps> = ({
   }, [documents, searchQuery, statusFilter]);
 
   const handleDeleteConfirm = async () => {
-    if (!deleteTarget) return;
+    if (!deleteTarget || !onDeleteDoc) return;
     setIsDeleting(true);
     try {
       await onDeleteDoc(deleteTarget.id);
@@ -88,6 +90,7 @@ export const DocumentTable: React.FC<DocumentTableProps> = ({
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
           <input
             type="text"
+            aria-label="Search documents by name"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder="Search documents by name..."
@@ -187,7 +190,9 @@ export const DocumentTable: React.FC<DocumentTableProps> = ({
                     onPreview={onPreview}
                     onDownload={onDownload}
                     onRetry={onRetry}
-                    onDelete={() => setDeleteTarget(doc)}
+                    onDelete={() =>
+                      onRequestDelete ? onRequestDelete(doc) : setDeleteTarget(doc)
+                    }
                   />
                 ))
               )}
@@ -196,14 +201,16 @@ export const DocumentTable: React.FC<DocumentTableProps> = ({
         </div>
       </div>
 
-      {/* Delete Confirmation Dialog */}
-      <DocumentDeleteDialog
-        isOpen={Boolean(deleteTarget)}
-        document={deleteTarget}
-        isDeleting={isDeleting}
-        onClose={() => setDeleteTarget(null)}
-        onConfirm={handleDeleteConfirm}
-      />
+      {/* Delete Confirmation Dialog (internal fallback when parent doesn't manage dialog) */}
+      {!onRequestDelete && (
+        <DocumentDeleteDialog
+          isOpen={Boolean(deleteTarget)}
+          document={deleteTarget}
+          isDeleting={isDeleting}
+          onClose={() => setDeleteTarget(null)}
+          onConfirm={handleDeleteConfirm}
+        />
+      )}
     </div>
   );
 };

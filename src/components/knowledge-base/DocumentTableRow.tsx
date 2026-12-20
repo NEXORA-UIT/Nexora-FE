@@ -49,7 +49,15 @@ export const DocumentTableRow: React.FC<DocumentTableRowProps> = ({
     }
   }, [document.createdAt]);
 
-  const uploaderLabel = document.uploaderName || document.uploadedBy || "Team member";
+  const uploaderLabel = document.uploaderName?.trim() || "Team member";
+  const chunkLabel =
+    document.status === "FAILED"
+      ? "Indexing failed"
+      : document.chunkCount && document.chunkCount > 0
+        ? `${document.chunkCount} chunks`
+        : document.status === "READY"
+          ? "0 chunks"
+          : "Pending indexing";
 
   return (
     <tr className="border-b border-neutral-100 transition-colors hover:bg-neutral-50/70">
@@ -75,8 +83,7 @@ export const DocumentTableRow: React.FC<DocumentTableRowProps> = ({
               </p>
             )}
             <p className="text-[11px] text-neutral-500">
-              {document.chunkCount ? `${document.chunkCount} chunks` : "Pending indexing"} ·{" "}
-              {uploaderLabel}
+              {chunkLabel} · {uploaderLabel}
             </p>
           </div>
         </div>
