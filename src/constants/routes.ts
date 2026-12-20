@@ -16,6 +16,7 @@ export const ROUTES = {
   AI_ASSISTANT: "/assistant",
   SETTINGS: "/settings",
   PROFILE: "/profile",
+  SYSTEM_ADMIN: "/admin",
   HELP: "/help",
   UNDER_DEVELOPMENT: "/under-development",
   OAUTH_CALLBACK: "/oauth/callback/:provider",

@@ -1,6 +1,6 @@
 import * as React from "react";
 import { useNavigate } from "react-router-dom";
-import { ChevronDown, User as UserIcon, LogOut } from "lucide-react";
+import { ChevronDown, User as UserIcon, LogOut, ShieldAlert } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -25,6 +25,12 @@ export const UserMenu: React.FC<UserMenuProps> = ({
   const handleProfileClick = () => {
     navigate(ROUTES.SETTINGS);
   };
+
+  const handleSystemAdminClick = () => {
+    navigate(ROUTES.SYSTEM_ADMIN);
+  };
+
+  const isSystemAdmin = user?.systemRole === "SYSTEM_ADMIN";
 
   return (
     <DropdownMenu>
@@ -83,6 +89,13 @@ export const UserMenu: React.FC<UserMenuProps> = ({
           <UserIcon className="h-3.5 w-3.5 text-neutral-500" />
           <span>Profile</span>
         </DropdownMenuItem>
+
+        {isSystemAdmin && (
+          <DropdownMenuItem onClick={handleSystemAdminClick}>
+            <ShieldAlert className="h-3.5 w-3.5 text-primary-600" />
+            <span>System Admin</span>
+          </DropdownMenuItem>
+        )}
 
         <DropdownMenuSeparator />
 

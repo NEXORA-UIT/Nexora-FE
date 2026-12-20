@@ -1,0 +1,232 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { SystemAdminPage } from "../SystemAdminPage";
+import { systemAdminApi } from "@/apis/system-admin.api";
+import { useAuthStore } from "@/stores/auth.store";
+
+vi.mock("@/apis/system-admin.api", () => ({
+  systemAdminApi: {
+    getAiKillSwitch: vi.fn(),
+    setAiKillSwitch: vi.fn(),
+    listUsers: vi.fn(),
+    updateUserStatus: vi.fn(),
+    listWorkspaces: vi.fn(),
+    updateWorkspaceFreeze: vi.fn(),
+  },
+}));
+
+vi.mock("sonner", () => ({
+  toast: {
+    success: vi.fn(),
+    error: vi.fn(),
+  },
+}));
+
+const adminUser = {
+  id: "admin-1",
+  email: "admin@nexora.dev",
+  fullName: "System Admin",
+  avatarUrl: null,
+  systemRole: "SYSTEM_ADMIN" as const,
+  status: "ACTIVE" as const,
+  createdAt: "2026-01-01T00:00:00.000Z",
+  updatedAt: "2026-01-01T00:00:00.000Z",
+};
+
+const memberUser = {
+  id: "user-2",
+  email: "member@nexora.dev",
+  fullName: "Regular Member",
+  avatarUrl: null,
+  systemRole: "USER" as const,
+  status: "ACTIVE" as const,
+  createdAt: "2026-01-05T00:00:00.000Z",
+  updatedAt: "2026-01-05T00:00:00.000Z",
+};
+
+const lockedUser = {
+  id: "user-3",
+  email: "locked@nexora.dev",
+  fullName: "Locked Account",
+  avatarUrl: null,
+  systemRole: "USER" as const,
+  status: "LOCKED" as const,
+  createdAt: "2026-01-06T00:00:00.000Z",
+  updatedAt: "2026-01-06T00:00:00.000Z",
+};
+
+const activeWorkspace = {
+  id: "ws-1",
+  name: "Core Platform",
+  description: "Main engineering workspace",
+  domainCategory: "Software Engineering",
+  isFrozen: false,
+  archivedAt: null,
+  memberCount: 8,
+  boardCount: 3,
+  createdAt: "2026-01-02T00:00:00.000Z",
+  updatedAt: "2026-01-02T00:00:00.000Z",
+};
+
+const frozenWorkspace = {
+  id: "ws-2",
+  name: "Suspended Workspace",
+  description: null,
+  domainCategory: "Operations",
+  isFrozen: true,
+  archivedAt: null,
+  memberCount: 2,
+  boardCount: 1,
+  createdAt: "2026-01-03T00:00:00.000Z",
+  updatedAt: "2026-01-03T00:00:00.000Z",
+};
+
+describe("SystemAdminPage", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useAuthStore.setState({
+      accessToken: "token",
+      refreshToken: "refresh",
+      isAuthenticated: true,
+      user: adminUser,
+    });
+
+    vi.mocked(systemAdminApi.getAiKillSwitch).mockResolvedValue({
+      isAiDisabled: false,
+      maintenanceMessage: null,
+      updatedBy: null,
+      updatedAt: "2026-12-19T10:00:00.000Z",
+    });
+
+    vi.mocked(systemAdminApi.listUsers).mockResolvedValue({
+      items: [adminUser, memberUser, lockedUser],
+      total: 3,
+      page: 1,
+      limit: 20,
+    });
+
+    vi.mocked(systemAdminApi.listWorkspaces).mockResolvedValue({
+      items: [activeWorkspace, frozenWorkspace],
+      total: 2,
+      page: 1,
+      limit: 20,
+    });
+  });
+
+  it("renders kill-switch status, users table, and workspaces table", async () => {
+    render(<SystemAdminPage />);
+
+    expect((await screen.findByTestId("ai-kill-switch-badge")).textContent).toBe("ACTIVE");
+    expect(await screen.findByText("Regular Member")).toBeTruthy();
+    expect(screen.getByText("Locked Account")).toBeTruthy();
+    expect(await screen.findByText("Core Platform")).toBeTruthy();
+    expect(screen.getByText("Suspended Workspace")).toBeTruthy();
+
+    // Admin cannot lock their own account
+    const selfRow = screen.getByText("admin@nexora.dev").closest("tr");
+    expect(selfRow).not.toBeNull();
+    expect(
+      (within(selfRow!).getByRole("button", { name: /lock/i }) as HTMLButtonElement).disabled
+    ).toBe(true);
+  });
+
+  it("toggles AI kill-switch after confirming in Radix ConfirmDialog", async () => {
+    vi.mocked(systemAdminApi.setAiKillSwitch).mockResolvedValue({
+      isAiDisabled: true,
+      maintenanceMessage: "Billing incident",
+      updatedBy: adminUser.id,
+      updatedAt: "2026-12-19T12:00:00.000Z",
+    });
+
+    render(<SystemAdminPage />);
+
+    expect((await screen.findByTestId("ai-kill-switch-badge")).textContent).toBe("ACTIVE");
+
+    fireEvent.change(screen.getByLabelText(/maintenance notice/i), {
+      target: { value: "Billing incident" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /disable ai services/i }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/disable all ai services/i)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: /^disable ai$/i }));
+
+    await waitFor(() => {
+      expect(systemAdminApi.setAiKillSwitch).toHaveBeenCalledWith({
+        isAiDisabled: true,
+        maintenanceMessage: "Billing incident",
+      });
+    });
+
+    expect((await screen.findByTestId("ai-kill-switch-badge")).textContent).toBe("DISABLED");
+  });
+
+  it("locks a user account after confirming in ConfirmDialog", async () => {
+    vi.mocked(systemAdminApi.updateUserStatus).mockResolvedValue({
+      ...memberUser,
+      status: "LOCKED",
+      updatedAt: "2026-12-19T12:05:00.000Z",
+    });
+
+    render(<SystemAdminPage />);
+
+    const memberRow = (await screen.findByText("member@nexora.dev")).closest("tr");
+    expect(memberRow).not.toBeNull();
+    fireEvent.click(within(memberRow!).getByRole("button", { name: /^lock$/i }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/lock regular member/i)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: /lock user/i }));
+
+    await waitFor(() => {
+      expect(systemAdminApi.updateUserStatus).toHaveBeenCalledWith("user-2", {
+        status: "LOCKED",
+      });
+    });
+
+    expect(within(memberRow!).getByText("LOCKED")).toBeTruthy();
+  });
+
+  it("freezes and unfreezes workspaces via ConfirmDialog", async () => {
+    vi.mocked(systemAdminApi.updateWorkspaceFreeze).mockResolvedValue({
+      id: "ws-1",
+      name: "Core Platform",
+      isFrozen: true,
+      archivedAt: null,
+      updatedAt: "2026-12-19T12:10:00.000Z",
+    });
+
+    render(<SystemAdminPage />);
+
+    const wsRow = (await screen.findByText("Core Platform")).closest("tr");
+    expect(wsRow).not.toBeNull();
+    expect(within(wsRow!).getByText("Active")).toBeTruthy();
+
+    fireEvent.click(within(wsRow!).getByRole("button", { name: /^freeze$/i }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/freeze workspace "core platform"/i)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: /freeze workspace/i }));
+
+    await waitFor(() => {
+      expect(systemAdminApi.updateWorkspaceFreeze).toHaveBeenCalledWith("ws-1", {
+        isFrozen: true,
+      });
+    });
+
+    expect(within(wsRow!).getByText("Frozen")).toBeTruthy();
+  });
+
+  it("shows error alerts and allows retrying when API calls fail", async () => {
+    vi.mocked(systemAdminApi.getAiKillSwitch).mockRejectedValueOnce(new Error("Service unavailable"));
+
+    render(<SystemAdminPage />);
+
+    expect((await screen.findByRole("alert")).textContent).toMatch(
+      /failed to load ai kill-switch status/i
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /^retry$/i }));
+    expect((await screen.findByTestId("ai-kill-switch-badge")).textContent).toBe("ACTIVE");
+  });
+});
