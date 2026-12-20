@@ -3,7 +3,7 @@ import { UploadCloud, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 export interface DocumentDropzoneProps {
-  onUpload: (file: File) => void | Promise<any>;
+  onUpload: (file: File) => void | Promise<unknown>;
   isUploading: boolean;
   progress: number;
   className?: string;
