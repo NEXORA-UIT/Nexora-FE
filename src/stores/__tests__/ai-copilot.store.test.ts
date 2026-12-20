@@ -1,8 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/apis/client";
 import { aiApi } from "@/apis/ai.api";
+import { boardApi } from "@/apis/board.api";
+import { cardCoreApi } from "@/apis/card";
+import { listApi } from "@/apis/list.api";
 import { useAuthStore } from "@/stores/auth.store";
-import type { AiChatStreamCallbacks, AiConversationSummary } from "@/types/ai";
+import { useWorkspaceStore } from "@/stores/workspace.store";
+import type { AiChatStreamCallbacks, AiConversationSummary, AiProposalSummary } from "@/types/ai";
 import { useAiCopilotStore } from "../ai-copilot.store";
 
 function makeConv(overrides: Partial<AiConversationSummary> = {}): AiConversationSummary {
@@ -297,5 +301,188 @@ describe("useAiCopilotStore", () => {
       expect.any(Object),
       expect.any(Object)
     );
+  });
+
+  it("preserves Idempotency-Key across transient errors, rotates on edit/decision change, and blocks double-click", async () => {
+    const proposal: AiProposalSummary = {
+      id: "prop-1",
+      boardId: "b-1",
+      conversationId: "conv-1",
+      requestedBy: "u-1",
+      actionType: "CREATE_CARD",
+      status: "PENDING",
+      summary: "Create card",
+      createdAt: "2026-12-20T00:00:00.000Z",
+    };
+    useAiCopilotStore.setState({
+      activeBoardId: "b-1",
+      proposalsByBoard: { "b-1": [proposal] },
+      allProposalsByBoard: { "b-1": [proposal] },
+      proposalsByConversation: { "conv-1": [proposal] },
+      pendingProposalCount: 1,
+    });
+
+    const decideSpy = vi.spyOn(aiApi, "decideProposal");
+    decideSpy.mockRejectedValueOnce(new ApiError("Network down", "NETWORK_ERROR", 0));
+    const first = await useAiCopilotStore.getState().decideProposal("b-1", "prop-1", "APPROVE");
+    expect(first.ok).toBe(false);
+    expect(first.error?.preserveIdempotencyKey).toBe(true);
+    const key1 = decideSpy.mock.calls[0][3];
+
+    // Same decision + payload reuses the exact same Idempotency-Key
+    decideSpy.mockRejectedValueOnce(new ApiError("Still down", "INTERNAL_ERROR", 500));
+    await useAiCopilotStore.getState().decideProposal("b-1", "prop-1", "APPROVE");
+    const key2 = decideSpy.mock.calls[1][3];
+    expect(key2).toBe(key1);
+
+    // Changing editedPayload rotates to a new Idempotency-Key
+    decideSpy.mockRejectedValueOnce(new ApiError("Still down", "INTERNAL_ERROR", 500));
+    await useAiCopilotStore
+      .getState()
+      .decideProposal("b-1", "prop-1", "APPROVE", { title: "Edited" });
+    const key3 = decideSpy.mock.calls[2][3];
+    expect(key3).not.toBe(key1);
+
+    // Double-click lock blocks concurrent calls for the same proposalId
+    let resolveInFlight: ((val: Awaited<ReturnType<typeof aiApi.decideProposal>>) => void) | null =
+      null;
+    decideSpy.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveInFlight = resolve;
+        })
+    );
+    const p1 = useAiCopilotStore
+      .getState()
+      .decideProposal("b-1", "prop-1", "APPROVE", { title: "Edited" });
+    const p2 = await useAiCopilotStore
+      .getState()
+      .decideProposal("b-1", "prop-1", "APPROVE", { title: "Edited" });
+    expect(p2.ok).toBe(false);
+    expect(decideSpy).toHaveBeenCalledTimes(4);
+
+    resolveInFlight?.({
+      proposal: { ...proposal, status: "APPROVED" },
+      result: { card: { id: "c-9", cardKey: "CARD-009", title: "Edited" } },
+      idempotentReplay: true,
+    });
+    const res1 = await p1;
+    expect(res1.ok).toBe(true);
+    expect(useAiCopilotStore.getState().proposalReplays["prop-1"]).toBe(true);
+    expect(useAiCopilotStore.getState().pendingProposalCount).toBe(0);
+    expect(useAiCopilotStore.getState().proposalsByConversation["conv-1"][0].status).toBe(
+      "APPROVED"
+    );
+    expect(useAiCopilotStore.getState().idempotencyKeys["prop-1"]).toBeUndefined();
+  });
+
+  it("handles conflict, expired, forbidden, and AI_SERVICE_DISABLED errors properly", async () => {
+    useAiCopilotStore.setState({ activeBoardId: "b-1", activeConversationId: "conv-1" });
+    const listPropSpy = vi.spyOn(aiApi, "listProposals").mockResolvedValue([]);
+    vi.spyOn(aiApi, "getConversation").mockResolvedValue({
+      ...makeConv(),
+      messages: [],
+      proposals: [],
+    });
+
+    vi.spyOn(aiApi, "decideProposal")
+      .mockRejectedValueOnce(new ApiError("Conflict", "OCC_CONFLICT", 409))
+      .mockRejectedValueOnce(new ApiError("Expired", "PROPOSAL_EXPIRED", 410))
+      .mockRejectedValueOnce(new ApiError("Denied", "FORBIDDEN", 403))
+      .mockRejectedValueOnce(new ApiError("Kill switch", "AI_SERVICE_DISABLED", 503));
+
+    const r1 = await useAiCopilotStore.getState().decideProposal("b-1", "prop-a", "APPROVE");
+    expect(r1.error?.kind).toBe("OCC_CONFLICT");
+
+    const r2 = await useAiCopilotStore.getState().decideProposal("b-1", "prop-b", "APPROVE");
+    expect(r2.error?.kind).toBe("PROPOSAL_EXPIRED");
+    expect(listPropSpy).toHaveBeenCalled();
+
+    const r3 = await useAiCopilotStore.getState().decideProposal("b-1", "prop-c", "REJECT");
+    expect(r3.error?.lockActions).toBe(true);
+
+    const r4 = await useAiCopilotStore.getState().decideProposal("b-1", "prop-d", "APPROVE");
+    expect(r4.error?.disableAi).toBe(true);
+    expect(useAiCopilotStore.getState().aiDisabledMessage).toBe("Kill switch");
+  });
+
+  it("fails closed in loadBoardProposalMeta when members lookup fails and resolves OWNER/PM when ok", async () => {
+    useAiCopilotStore.setState({ activeBoardId: "b-1" });
+    useWorkspaceStore.setState({ workspaces: [], activeWorkspaceId: null });
+    vi.spyOn(listApi, "getBoardLists").mockResolvedValue([]);
+    vi.spyOn(cardCoreApi, "getBoardCards").mockResolvedValue([]);
+    vi.spyOn(boardApi, "getBoardMembers").mockRejectedValueOnce(new Error("Boom"));
+
+    await useAiCopilotStore.getState().loadBoardProposalMeta("b-1", { force: true });
+    expect(useAiCopilotStore.getState().boardMetaByBoard["b-1"]).toMatchObject({
+      canDecide: false,
+      roleResolved: false,
+    });
+
+    vi.spyOn(boardApi, "getBoardMembers").mockResolvedValueOnce([
+      { id: "u-1", name: "Alice", initials: "AL", role: "PM" },
+    ]);
+    await useAiCopilotStore.getState().loadBoardProposalMeta("b-1", { force: true });
+    expect(useAiCopilotStore.getState().boardMetaByBoard["b-1"]).toMatchObject({
+      canDecide: true,
+      roleResolved: true,
+    });
+  });
+
+  it("handles AI_PROPOSAL_UPDATED realtime events and suppresses toast for self-submitted decisions", async () => {
+    useAiCopilotStore.setState({
+      activeBoardId: "b-1",
+      decidingProposalIds: ["prop-self"],
+    });
+    const listPropSpy = vi.spyOn(aiApi, "listProposals").mockResolvedValue([]);
+
+    const unrelated = useAiCopilotStore
+      .getState()
+      .handleProposalUpdatedEvent({ boardId: "b-other", proposalId: "p-1", status: "APPROVED" });
+    expect(unrelated.shouldNotify).toBe(false);
+    expect(listPropSpy).not.toHaveBeenCalled();
+
+    const selfEv = useAiCopilotStore
+      .getState()
+      .handleProposalUpdatedEvent({ boardId: "b-1", proposalId: "prop-self", status: "APPROVED" });
+    expect(selfEv.shouldNotify).toBe(false);
+    expect(listPropSpy).toHaveBeenCalled();
+
+    const extEv = useAiCopilotStore
+      .getState()
+      .handleProposalUpdatedEvent({ boardId: "b-1", proposalId: "prop-ext", status: "EXPIRED" });
+    expect(extEv.shouldNotify).toBe(true);
+    expect(extEv.message).toMatch(/EXPIRED/i);
+  });
+
+  it("discards stale decideProposal response if auth session or active board changes mid-flight", async () => {
+    useAiCopilotStore.setState({ activeBoardId: "b-1" });
+    let resolveInFlight: ((val: Awaited<ReturnType<typeof aiApi.decideProposal>>) => void) | null =
+      null;
+    vi.spyOn(aiApi, "decideProposal").mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveInFlight = resolve;
+        })
+    );
+    const pending = useAiCopilotStore.getState().decideProposal("b-1", "prop-race", "APPROVE");
+    useAiCopilotStore.getState().resetStore();
+    resolveInFlight?.({
+      proposal: {
+        id: "prop-race",
+        boardId: "b-1",
+        conversationId: null,
+        requestedBy: "u-1",
+        actionType: "CREATE_CARD",
+        status: "APPROVED",
+        summary: "Race",
+        createdAt: "2026-12-20T00:00:00.000Z",
+      },
+      result: null,
+      idempotentReplay: true,
+    });
+    const out = await pending;
+    expect(out.ok).toBe(false);
+    expect(useAiCopilotStore.getState().proposalReplays["prop-race"]).toBeUndefined();
   });
 });

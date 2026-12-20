@@ -1,20 +1,49 @@
 import { create } from "zustand";
 import { ApiError } from "@/apis/client";
 import { aiApi, normalizeAiCitation, normalizeReferencedCard } from "@/apis/ai.api";
+import { boardApi } from "@/apis/board.api";
+import { cardCoreApi } from "@/apis/card";
+import { listApi } from "@/apis/list.api";
+import {
+  canonicalizeDecisionSignature,
+  generateIdempotencyKey,
+  mapProposalError,
+} from "@/components/ai-copilot/proposal-utils";
+import { useAuthStore } from "@/stores/auth.store";
 import {
   captureAuthSession,
   isCurrentAuthSession,
   subscribeAuthSessionChange,
 } from "@/utils/auth-session-generation";
+import type { BoardMember, KanbanCard, KanbanList } from "@/types";
 import type {
   AiAgentStatus,
   AiCitation,
   AiConversationSummary,
   AiPersistedMessageDto,
+  AiProposalDecision,
+  AiProposalFilterStatus,
   AiProposalSummary,
+  AiProposalUpdatedEventPayload,
   ChatMessage,
+  DecideProposalResponse,
+  ProposalActionError,
   ReferencedCard,
 } from "@/types/ai";
+
+export interface BoardProposalMeta {
+  lists: KanbanList[];
+  members: BoardMember[];
+  cards: KanbanCard[];
+  canDecide: boolean;
+  roleResolved: boolean;
+}
+
+export interface DecideProposalOutcome {
+  ok: boolean;
+  response?: DecideProposalResponse;
+  error?: ProposalActionError;
+}
 
 export interface AiCopilotStoreState {
   isOpen: boolean;
@@ -32,8 +61,15 @@ export interface AiCopilotStoreState {
   chatError: string | null;
   aiDisabledMessage: string | null;
   proposalsByBoard: Record<string, AiProposalSummary[]>;
+  allProposalsByBoard: Record<string, AiProposalSummary[]>;
   proposalsByConversation: Record<string, AiProposalSummary[]>;
   pendingProposalCount: number;
+  isLoadingProposals: boolean;
+  decidingProposalIds: string[];
+  proposalErrors: Record<string, ProposalActionError>;
+  proposalReplays: Record<string, boolean>;
+  idempotencyKeys: Record<string, { signature: string; key: string }>;
+  boardMetaByBoard: Record<string, BoardProposalMeta>;
 
   openDrawer: (boardId?: string) => void;
   closeDrawer: () => void;
@@ -48,6 +84,21 @@ export interface AiCopilotStoreState {
   sendMessage: (question: string, boardId?: string) => Promise<void>;
   cancelStream: () => void;
   loadPendingProposals: (boardId: string) => Promise<void>;
+  loadBoardProposals: (boardId: string, status?: AiProposalFilterStatus) => Promise<void>;
+  loadBoardProposalMeta: (
+    boardId: string,
+    options?: { force?: boolean; isWorkspaceOwner?: boolean }
+  ) => Promise<void>;
+  decideProposal: (
+    boardId: string,
+    proposalId: string,
+    decision: AiProposalDecision,
+    editedPayload?: Record<string, unknown>
+  ) => Promise<DecideProposalOutcome>;
+  handleProposalUpdatedEvent: (
+    payload: AiProposalUpdatedEventPayload
+  ) => { shouldNotify: boolean; message?: string };
+  clearProposalError: (proposalId: string) => void;
   clearAiDisabledMessage: () => void;
   resetStore: () => void;
 }
@@ -68,8 +119,15 @@ const initialState = {
   chatError: null as string | null,
   aiDisabledMessage: null as string | null,
   proposalsByBoard: {} as Record<string, AiProposalSummary[]>,
+  allProposalsByBoard: {} as Record<string, AiProposalSummary[]>,
   proposalsByConversation: {} as Record<string, AiProposalSummary[]>,
   pendingProposalCount: 0,
+  isLoadingProposals: false,
+  decidingProposalIds: [] as string[],
+  proposalErrors: {} as Record<string, ProposalActionError>,
+  proposalReplays: {} as Record<string, boolean>,
+  idempotencyKeys: {} as Record<string, { signature: string; key: string }>,
+  boardMetaByBoard: {} as Record<string, BoardProposalMeta>,
 };
 
 let chatAbortController: AbortController | null = null;
@@ -77,7 +135,11 @@ let conversationsSeq = 0;
 let messagesSeq = 0;
 let chatSeq = 0;
 let proposalsSeq = 0;
+let allProposalsSeq = 0;
+let metaSeq = 0;
+let decideEpoch = 0;
 let activeStreamMessageId: string | null = null;
+const recentlySelfDecidedIds = new Set<string>();
 
 export function formatAiErrorMessage(error: unknown, fallback: string): string {
   if (error instanceof ApiError) {
@@ -690,6 +752,271 @@ export const useAiCopilotStore = create<AiCopilotStoreState>((set, get) => ({
     }
   },
 
+  loadBoardProposals: async (boardId: string, status: AiProposalFilterStatus = "ALL") => {
+    const session = captureAuthSession();
+    const reqId = ++allProposalsSeq;
+    set({ isLoadingProposals: true });
+    try {
+      const items = await aiApi.listProposals(boardId, status === "ALL" ? undefined : status);
+      if (
+        !isCurrentAuthSession(session) ||
+        reqId !== allProposalsSeq ||
+        get().activeBoardId !== boardId
+      ) {
+        return;
+      }
+      set((state) => {
+        const nextPending =
+          status === "PENDING"
+            ? items
+            : status === "ALL"
+              ? items.filter((p) => p.status === "PENDING")
+              : state.proposalsByBoard[boardId] ?? [];
+        return {
+          allProposalsByBoard: { ...state.allProposalsByBoard, [boardId]: items },
+          ...(status === "PENDING" || status === "ALL"
+            ? {
+                proposalsByBoard: { ...state.proposalsByBoard, [boardId]: nextPending },
+                pendingProposalCount: nextPending.length,
+              }
+            : {}),
+          isLoadingProposals: false,
+        };
+      });
+    } catch {
+      if (isCurrentAuthSession(session) && reqId === allProposalsSeq) {
+        set({ isLoadingProposals: false });
+      }
+    }
+  },
+
+  loadBoardProposalMeta: async (
+    boardId: string,
+    options?: { force?: boolean; isWorkspaceOwner?: boolean }
+  ) => {
+    const existing = get().boardMetaByBoard[boardId];
+    if (existing && !options?.force) {
+      if (options?.isWorkspaceOwner && !existing.canDecide) {
+        set((state) => ({
+          boardMetaByBoard: {
+            ...state.boardMetaByBoard,
+            [boardId]: { ...existing, canDecide: true, roleResolved: true },
+          },
+        }));
+      }
+      return;
+    }
+
+    const session = captureAuthSession();
+    const currentUserId = useAuthStore.getState().user?.id ?? null;
+    const reqId = ++metaSeq;
+    const [listsRes, membersRes, cardsRes] = await Promise.allSettled([
+      listApi.getBoardLists(boardId, { includeArchived: false }),
+      boardApi.getBoardMembers(boardId),
+      cardCoreApi.getBoardCards(boardId, { includeArchived: false }),
+    ]);
+
+    if (!isCurrentAuthSession(session) || reqId !== metaSeq || get().activeBoardId !== boardId) {
+      return;
+    }
+
+    const lists = listsRes.status === "fulfilled" ? listsRes.value : existing?.lists ?? [];
+    const members = membersRes.status === "fulfilled" ? membersRes.value : existing?.members ?? [];
+    const cards = cardsRes.status === "fulfilled" ? cardsRes.value : existing?.cards ?? [];
+
+    let roleResolved = false;
+    let canDecide = false;
+    if (options?.isWorkspaceOwner) {
+      roleResolved = true;
+      canDecide = true;
+    } else if (membersRes.status === "fulfilled") {
+      roleResolved = true;
+      const selfMember = currentUserId
+        ? members.find((m) => m.id === currentUserId)
+        : undefined;
+      const role = selfMember?.role?.toUpperCase();
+      canDecide = role === "OWNER" || role === "PM";
+    } else {
+      // Fail-closed when role lookup fails
+      roleResolved = false;
+      canDecide = false;
+    }
+
+    set((state) => ({
+      boardMetaByBoard: {
+        ...state.boardMetaByBoard,
+        [boardId]: { lists, members, cards, canDecide, roleResolved },
+      },
+    }));
+  },
+
+  decideProposal: async (
+    boardId: string,
+    proposalId: string,
+    decision: AiProposalDecision,
+    editedPayload?: Record<string, unknown>
+  ): Promise<DecideProposalOutcome> => {
+    if (get().decidingProposalIds.includes(proposalId)) {
+      return { ok: false };
+    }
+
+    const session = captureAuthSession();
+    const epoch = decideEpoch;
+    const signature = canonicalizeDecisionSignature(decision, editedPayload);
+    const existingEntry = get().idempotencyKeys[proposalId];
+    const idempotencyKey =
+      existingEntry && existingEntry.signature === signature
+        ? existingEntry.key
+        : generateIdempotencyKey();
+
+    set((state) => {
+      const nextErrors = { ...state.proposalErrors };
+      delete nextErrors[proposalId];
+      return {
+        decidingProposalIds: [...state.decidingProposalIds, proposalId],
+        proposalErrors: nextErrors,
+        idempotencyKeys: {
+          ...state.idempotencyKeys,
+          [proposalId]: { signature, key: idempotencyKey },
+        },
+      };
+    });
+
+    try {
+      const response = await aiApi.decideProposal(
+        boardId,
+        proposalId,
+        { decision, editedPayload },
+        idempotencyKey
+      );
+      if (
+        !isCurrentAuthSession(session) ||
+        epoch !== decideEpoch ||
+        get().activeBoardId !== boardId
+      ) {
+        return { ok: false };
+      }
+
+      recentlySelfDecidedIds.add(proposalId);
+      setTimeout(() => recentlySelfDecidedIds.delete(proposalId), 5_000);
+
+      const updated = response.proposal;
+      set((state) => {
+        const nextKeys = { ...state.idempotencyKeys };
+        delete nextKeys[proposalId];
+        const nextErrors = { ...state.proposalErrors };
+        delete nextErrors[proposalId];
+
+        const updateList = (list: AiProposalSummary[]) =>
+          list.map((item) => (item.id === updated.id ? { ...item, ...updated } : item));
+
+        const nextAll = state.allProposalsByBoard[boardId]
+          ? updateList(state.allProposalsByBoard[boardId])
+          : [updated];
+        const prevPending = state.proposalsByBoard[boardId] ?? [];
+        const nextPending =
+          updated.status === "PENDING"
+            ? updateList(prevPending)
+            : prevPending.filter((item) => item.id !== updated.id);
+
+        const nextByConv: Record<string, AiProposalSummary[]> = {};
+        for (const [convId, items] of Object.entries(state.proposalsByConversation)) {
+          nextByConv[convId] = updateList(items);
+        }
+
+        return {
+          decidingProposalIds: state.decidingProposalIds.filter((id) => id !== proposalId),
+          idempotencyKeys: nextKeys,
+          proposalErrors: nextErrors,
+          proposalReplays: response.idempotentReplay
+            ? { ...state.proposalReplays, [proposalId]: true }
+            : state.proposalReplays,
+          allProposalsByBoard: { ...state.allProposalsByBoard, [boardId]: nextAll },
+          proposalsByBoard: { ...state.proposalsByBoard, [boardId]: nextPending },
+          proposalsByConversation: nextByConv,
+          pendingProposalCount: nextPending.length,
+        };
+      });
+
+      return { ok: true, response };
+    } catch (err) {
+      if (
+        !isCurrentAuthSession(session) ||
+        epoch !== decideEpoch ||
+        get().activeBoardId !== boardId
+      ) {
+        return { ok: false };
+      }
+
+      const mapped = mapProposalError(err);
+      set((state) => {
+        const nextKeys = { ...state.idempotencyKeys };
+        if (!mapped.preserveIdempotencyKey) {
+          delete nextKeys[proposalId];
+        }
+        return {
+          decidingProposalIds: state.decidingProposalIds.filter((id) => id !== proposalId),
+          idempotencyKeys: nextKeys,
+          proposalErrors: { ...state.proposalErrors, [proposalId]: mapped },
+          ...(mapped.disableAi ? { aiDisabledMessage: mapped.message } : {}),
+        };
+      });
+
+      if (mapped.shouldRefresh) {
+        void get().loadPendingProposals(boardId);
+        void get().loadBoardProposals(boardId, "ALL");
+        const activeConvId = get().activeConversationId;
+        if (activeConvId) {
+          void get().selectConversation(activeConvId, boardId);
+        }
+      }
+
+      return { ok: false, error: mapped };
+    }
+  },
+
+  handleProposalUpdatedEvent: (payload: AiProposalUpdatedEventPayload) => {
+    const activeBoardId = get().activeBoardId;
+    if (!activeBoardId || payload.boardId !== activeBoardId) {
+      return { shouldNotify: false };
+    }
+
+    const isSelfTriggered =
+      get().decidingProposalIds.includes(payload.proposalId) ||
+      recentlySelfDecidedIds.has(payload.proposalId);
+
+    void get().loadPendingProposals(activeBoardId);
+    if (get().allProposalsByBoard[activeBoardId]) {
+      void get().loadBoardProposals(activeBoardId, "ALL");
+    }
+
+    set((state) => {
+      const nextByConv: Record<string, AiProposalSummary[]> = {};
+      for (const [convId, items] of Object.entries(state.proposalsByConversation)) {
+        nextByConv[convId] = items.map((item) =>
+          item.id === payload.proposalId ? { ...item, status: payload.status } : item
+        );
+      }
+      return { proposalsByConversation: nextByConv };
+    });
+
+    if (isSelfTriggered) {
+      return { shouldNotify: false };
+    }
+    return {
+      shouldNotify: true,
+      message: `An AI proposal was updated to ${payload.status}.`,
+    };
+  },
+
+  clearProposalError: (proposalId: string) => {
+    set((state) => {
+      const next = { ...state.proposalErrors };
+      delete next[proposalId];
+      return { proposalErrors: next };
+    });
+  },
+
   clearAiDisabledMessage: () => set({ aiDisabledMessage: null }),
 
   resetStore: () => {
@@ -697,6 +1024,10 @@ export const useAiCopilotStore = create<AiCopilotStoreState>((set, get) => ({
     conversationsSeq += 1;
     messagesSeq += 1;
     proposalsSeq += 1;
+    allProposalsSeq += 1;
+    metaSeq += 1;
+    decideEpoch += 1;
+    recentlySelfDecidedIds.clear();
     set({ ...initialState });
   },
 }));
