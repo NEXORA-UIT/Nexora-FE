@@ -11,8 +11,9 @@ import {
   type ClientRect,
 } from "@dnd-kit/core";
 import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
-import { calculateMidpointPosition } from "@/utils";
 import type { KanbanList, KanbanCard, MoveCardInput } from "@/types";
+import type { CardMoveResult } from "@/types";
+import { useCardMoveFeedback } from "./useCardMoveFeedback";
 
 export const LIST_DROP_TARGET_PREFIX = "list-drop:";
 
@@ -110,17 +111,75 @@ function getRect(rect: { current: { translated: ClientRect | null } }): ClientRe
   return rect.current.translated;
 }
 
-export interface UseKanbanDndProps {
-  lists: KanbanList[];
-  onCommitMoveCard: (cardId: string, payload: MoveCardInput) => Promise<void> | void;
+function applyPendingPlacements(
+  lists: KanbanList[],
+  pending: Map<string, { listId: string; index: number }>
+): KanbanList[] {
+  let next = lists;
+  for (const [id, placement] of pending) {
+    const card = lists.flatMap((l) => l.cards).find((c) => c.id === id);
+    if (!card) continue;
+    next = next.map((l) => ({ ...l, cards: l.cards.filter((c) => c.id !== id) }));
+    next = next.map((l) => {
+      if (l.id !== placement.listId) return l;
+      const cards = [...l.cards];
+      cards.splice(Math.min(placement.index, cards.length), 0, { ...card, listId: l.id });
+      return { ...l, cards };
+    });
+  }
+  return next;
 }
 
-export function useKanbanDnd({ lists, onCommitMoveCard }: UseKanbanDndProps) {
+export interface UseKanbanDndProps {
+  lists: KanbanList[];
+  onCommitMoveCard: (
+    cardId: string,
+    payload: MoveCardInput
+  ) => Promise<CardMoveResult> | CardMoveResult;
+  confirmedLists?: KanbanList[];
+  refreshVersion?: number;
+  onCheckMove?: () => Promise<void>;
+}
+
+export function useKanbanDnd({
+  lists,
+  onCommitMoveCard,
+  confirmedLists = lists,
+  refreshVersion,
+  onCheckMove,
+}: UseKanbanDndProps) {
   const [activeCard, setActiveCard] = React.useState<KanbanCard | null>(null);
   const [previewLists, setPreviewLists] = React.useState<KanbanList[]>(lists);
+  const listsRef = React.useRef(lists);
+  listsRef.current = lists;
+  const pendingPlacements = React.useRef(new Map<string, { listId: string; index: number }>());
+  const feedback = useCardMoveFeedback({
+    lists: confirmedLists,
+    onCommitMoveCard,
+    refreshVersion,
+    onCheckMove,
+  });
+
+  const restoreCard = (current: KanbanList[], id: string): KanbanList[] => {
+    const source = listsRef.current.find((l) => l.cards.some((c) => c.id === id));
+    const card = source?.cards.find((c) => c.id === id);
+    const stripped = current.map((l) => ({ ...l, cards: l.cards.filter((c) => c.id !== id) }));
+    if (!source || !card) return stripped;
+    return stripped.map((l) => {
+      if (l.id !== source.id) return l;
+      const sourceIndex = source.cards.findIndex((c) => c.id === id);
+      const following = source.cards
+        .slice(sourceIndex + 1)
+        .find((c) => l.cards.some((existing) => existing.id === c.id));
+      const index = following ? l.cards.findIndex((c) => c.id === following.id) : l.cards.length;
+      const cards = [...l.cards];
+      cards.splice(index, 0, card);
+      return { ...l, cards };
+    });
+  };
 
   React.useEffect(() => {
-    setPreviewLists(lists);
+    setPreviewLists(applyPendingPlacements(lists, pendingPlacements.current));
   }, [lists]);
 
   const sensors = useSensors(
@@ -134,6 +193,8 @@ export function useKanbanDnd({ lists, onCommitMoveCard }: UseKanbanDndProps) {
 
   const handleDragStart = (event: DragStartEvent) => {
     const cardId = String(event.active.id);
+    if (feedback.isPending(cardId)) return;
+    feedback.dismiss(cardId);
     const card = lists.flatMap((list) => list.cards).find((item) => item.id === cardId);
     setActiveCard(card ?? null);
   };
@@ -157,26 +218,31 @@ export function useKanbanDnd({ lists, onCommitMoveCard }: UseKanbanDndProps) {
     setActiveCard(null);
 
     if (!over || !currentActiveCard) {
-      setPreviewLists(lists);
+      setPreviewLists(applyPendingPlacements(listsRef.current, pendingPlacements.current));
       return;
     }
 
     const activeId = String(active.id);
     const overId = String(over.id);
-    const finalLists = moveCardInPreview(
-      previewLists,
-      activeId,
-      overId,
-      currentActiveCard,
-      getRect(active.rect),
-      over.rect
-    );
+    // Recompute from confirmed order, not an already-reordered preview. Otherwise
+    // a same-list drop applies its insertion twice and can move back one slot.
+    const finalLists =
+      overId === activeId
+        ? previewLists
+        : moveCardInPreview(
+            lists,
+            activeId,
+            overId,
+            currentActiveCard,
+            getRect(active.rect),
+            over.rect
+          );
     const targetListId = getTargetListId(finalLists, overId);
     const targetList = finalLists.find((list) => list.id === targetListId);
     const sourceList = lists.find((list) => list.cards.some((card) => card.id === activeId));
 
     if (!targetList) {
-      setPreviewLists(lists);
+      setPreviewLists(applyPendingPlacements(listsRef.current, pendingPlacements.current));
       return;
     }
 
@@ -184,27 +250,60 @@ export function useKanbanDnd({ lists, onCommitMoveCard }: UseKanbanDndProps) {
     if (sourceList?.id === targetList.id) {
       const originalIndex = sourceList.cards.findIndex((card) => card.id === activeId);
       if (finalIndex === originalIndex) {
-        setPreviewLists(lists);
+        setPreviewLists(applyPendingPlacements(listsRef.current, pendingPlacements.current));
         return;
       }
     }
 
     const targetCardsExcludingActive = targetList.cards.filter((card) => card.id !== activeId);
-    const position = calculateMidpointPosition(
-      targetCardsExcludingActive,
-      finalIndex >= 0 ? finalIndex : targetCardsExcludingActive.length
-    );
+    const position = finalIndex >= 0 ? finalIndex : targetCardsExcludingActive.length;
 
-    await onCommitMoveCard(activeId, {
-      targetListId: targetList.id,
-      position,
-      updatedAt: currentActiveCard.updatedAt,
-    });
+    if (feedback.isPending(activeId)) return;
+    pendingPlacements.current.set(activeId, { listId: targetList.id, index: finalIndex });
+    const result = await feedback.commit(
+      activeId,
+      {
+        targetListId: targetList.id,
+        position,
+        updatedAt: currentActiveCard.updatedAt,
+      },
+      finalLists
+    );
+    pendingPlacements.current.delete(activeId);
+    if (result.status !== "saved") {
+      setPreviewLists((current) =>
+        applyPendingPlacements(restoreCard(current, activeId), pendingPlacements.current)
+      );
+    } else {
+      // Siblings still have pre-normalization positions until the full GET arrives.
+      // Preserve the requested insertion order rather than sorting those stale numbers.
+      setPreviewLists((current) => {
+        const enriched =
+          listsRef.current.flatMap((l) => l.cards).find((c) => c.id === activeId) ??
+          current.flatMap((l) => l.cards).find((c) => c.id === activeId) ??
+          currentActiveCard;
+        const saved = {
+          ...enriched,
+          listId: result.card.listId,
+          position: result.card.position,
+          updatedAt: result.card.updatedAt,
+          statusGroup: result.card.statusGroup ?? enriched.statusGroup,
+        };
+        return applyPendingPlacements(
+          current.map((l) => {
+            const cards = l.cards.filter((c) => c.id !== activeId);
+            if (l.id === saved.listId) cards.splice(Math.min(position, cards.length), 0, saved);
+            return { ...l, cards };
+          }),
+          pendingPlacements.current
+        );
+      });
+    }
   };
 
   const handleDragCancel = (_event: DragCancelEvent) => {
     setActiveCard(null);
-    setPreviewLists(lists);
+    setPreviewLists(applyPendingPlacements(listsRef.current, pendingPlacements.current));
   };
 
   return {
@@ -215,5 +314,8 @@ export function useKanbanDnd({ lists, onCommitMoveCard }: UseKanbanDndProps) {
     handleDragOver,
     handleDragEnd,
     handleDragCancel,
+    moveFeedback: feedback.attempts,
+    dismissMoveError: feedback.dismiss,
+    checkMove: feedback.check,
   };
 }

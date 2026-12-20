@@ -1,8 +1,4 @@
-import axios, {
-  type AxiosError,
-  type AxiosInstance,
-  type InternalAxiosRequestConfig,
-} from "axios";
+import axios, { type AxiosError, type AxiosInstance, type InternalAxiosRequestConfig } from "axios";
 import { useAuthStore } from "@/stores/auth.store";
 import type { ApiErrorResponse, AuthTokens } from "@/types";
 
@@ -35,34 +31,90 @@ export const apiClient: AxiosInstance = axios.create({
   timeout: 15000,
 });
 
-// Flag and queue to avoid multiple simultaneous refresh calls
-let isRefreshing = false;
-let failedQueue: Array<{
-  resolve: (value?: unknown) => void;
-  reject: (reason?: unknown) => void;
-}> = [];
-
-const processQueue = (error: ApiError | null = null) => {
-  const queue = failedQueue;
-  failedQueue = [];
-  queue.forEach((prom) => {
-    if (error) {
-      prom.reject(error);
-    } else {
-      prom.resolve();
-    }
-  });
+type SessionRequestConfig = InternalAxiosRequestConfig & {
+  _retry?: boolean;
+  _authSession?: number;
 };
 
+const sessionChangedError = () =>
+  new ApiError("Your session changed. Please try again.", "AUTH_SESSION_CHANGED", 409);
+
+let sessionGeneration = 0;
+let expectedRotation: { previous: string; next: string } | null = null;
+let refreshFlight: { session: number; promise: Promise<void> } | null = null;
+
+export function getAuthSessionGeneration(): number {
+  return sessionGeneration;
+}
+
+// A successful refresh rotates credentials inside the same login session.
+// Login/logout outside this refresh path starts a new request generation.
+useAuthStore.subscribe((state, previous) => {
+  if (state.refreshToken === previous.refreshToken) return;
+  if (
+    expectedRotation?.previous === previous.refreshToken &&
+    expectedRotation.next === state.refreshToken
+  )
+    return;
+  sessionGeneration++;
+  refreshFlight = null;
+});
+
+function refreshSession(session: number, refreshToken: string): Promise<void> {
+  if (refreshFlight?.session === session) return refreshFlight.promise;
+  const flight = { session, promise: Promise.resolve() };
+  flight.promise = (async () => {
+    try {
+      const response = await axios.post<{ success: boolean; data: AuthTokens }>(
+        `${API_BASE_URL}/auth/refresh`,
+        { refreshToken },
+        { timeout: 15000 }
+      );
+      if (session !== sessionGeneration) throw sessionChangedError();
+      const tokens = response.data.data;
+      expectedRotation = { previous: refreshToken, next: tokens.refreshToken };
+      try {
+        useAuthStore.getState().setAuth(tokens);
+      } finally {
+        expectedRotation = null;
+      }
+    } catch (cause) {
+      if (session !== sessionGeneration) throw sessionChangedError();
+      const error = axios.isAxiosError(cause)
+        ? transformAxiosError(cause as AxiosError<ApiErrorResponse>)
+        : cause instanceof ApiError
+          ? cause
+          : new ApiError(
+              cause instanceof Error ? cause.message : "Token refresh failed",
+              "REFRESH_FAILED",
+              0
+            );
+      // Network/timeout/rate-limit/server failures do not prove the session invalid.
+      if (axios.isAxiosError(cause) && cause.response?.status === 401) {
+        useAuthStore.getState().clearAuth();
+      }
+      throw error;
+    }
+  })().finally(() => {
+    // An old account's completion must not release the new account's flight.
+    if (refreshFlight === flight) refreshFlight = null;
+  });
+  refreshFlight = flight;
+  return flight.promise;
+}
+
 export const _resetClientStateForTesting = () => {
-  isRefreshing = false;
-  failedQueue = [];
+  refreshFlight = null;
 };
 
 // Request Interceptor: Attach Access Token
 apiClient.interceptors.request.use(
-  (config: InternalAxiosRequestConfig) => {
-    const accessToken = useAuthStore.getState().accessToken;
+  (config: SessionRequestConfig) => {
+    const { accessToken } = useAuthStore.getState();
+    if (config._authSession !== undefined && config._authSession !== sessionGeneration) {
+      throw sessionChangedError();
+    }
+    config._authSession = sessionGeneration;
     if (accessToken && !config.headers.Authorization) {
       config.headers.Authorization = `Bearer ${accessToken}`;
     }
@@ -75,9 +127,8 @@ apiClient.interceptors.request.use(
 apiClient.interceptors.response.use(
   (response) => response,
   async (error: AxiosError<ApiErrorResponse>) => {
-    const originalRequest = error.config as InternalAxiosRequestConfig & {
-      _retry?: boolean;
-    };
+    if (error instanceof ApiError) return Promise.reject(error);
+    const originalRequest = error.config as SessionRequestConfig;
 
     const status = error.response?.status;
     const url = originalRequest?.url || "";
@@ -93,69 +144,33 @@ apiClient.interceptors.response.use(
     if (status === 401 && !originalRequest?._retry && !isAuthRoute) {
       const refreshToken = useAuthStore.getState().refreshToken;
 
+      if (
+        originalRequest?._authSession !== undefined &&
+        originalRequest._authSession !== sessionGeneration
+      ) {
+        return Promise.reject(sessionChangedError());
+      }
+
       if (!refreshToken) {
         useAuthStore.getState().clearAuth();
         return Promise.reject(transformAxiosError(error));
       }
 
-      if (isRefreshing) {
-        originalRequest._retry = true;
-        return new Promise((resolve, reject) => {
-          failedQueue.push({ resolve, reject });
-        })
-          .then(() => {
-            const token = useAuthStore.getState().accessToken;
-            if (token) {
-              originalRequest.headers.Authorization = `Bearer ${token}`;
-            }
-            return apiClient(originalRequest);
-          })
-          .catch((err) => {
-            return Promise.reject(
-              err instanceof ApiError
-                ? err
-                : axios.isAxiosError(err)
-                  ? transformAxiosError(err)
-                  : err
-            );
-          });
-      }
-
       originalRequest._retry = true;
-      isRefreshing = true;
-
-      try {
-        const refreshResponse = await axios.post<{
-          success: boolean;
-          data: AuthTokens;
-        }>(`${API_BASE_URL}/auth/refresh`, { refreshToken });
-
-        const newTokens = refreshResponse.data.data;
-        useAuthStore.getState().setAuth(newTokens);
-        processQueue(null);
-
-        originalRequest.headers.Authorization = `Bearer ${newTokens.accessToken}`;
-        return apiClient(originalRequest);
-      } catch (refreshErr) {
-        const transformedError =
-          axios.isAxiosError(refreshErr)
-            ? transformAxiosError(refreshErr as AxiosError<ApiErrorResponse>)
-            : refreshErr instanceof ApiError
-              ? refreshErr
-              : new ApiError(
-                  refreshErr instanceof Error ? refreshErr.message : "Token refresh failed",
-                  "REFRESH_FAILED",
-                  401
-                );
-        processQueue(transformedError);
-        useAuthStore.getState().clearAuth();
-        return Promise.reject(transformedError);
-      } finally {
-        isRefreshing = false;
-        if (failedQueue.length > 0) {
-          processQueue(transformAxiosError(error));
-        }
+      const session = sessionGeneration;
+      originalRequest._authSession = session;
+      const currentToken = useAuthStore.getState().accessToken;
+      // Another request may already have refreshed this session while this 401 was in flight.
+      if (
+        !currentToken ||
+        !originalRequest.headers.Authorization ||
+        originalRequest.headers.Authorization === `Bearer ${currentToken}`
+      ) {
+        await refreshSession(session, refreshToken);
       }
+      if (session !== sessionGeneration) throw sessionChangedError();
+      originalRequest.headers.Authorization = `Bearer ${useAuthStore.getState().accessToken}`;
+      return apiClient(originalRequest);
     }
 
     return Promise.reject(transformAxiosError(error));
@@ -177,11 +192,7 @@ function transformAxiosError(error: AxiosError<ApiErrorResponse>): ApiError {
   }
 
   if (error.code === "ECONNABORTED" || error.message.includes("timeout")) {
-    return new ApiError(
-      "Request timed out. Please try again.",
-      "REQUEST_TIMEOUT",
-      408
-    );
+    return new ApiError("Request timed out. Please try again.", "REQUEST_TIMEOUT", 408);
   }
 
   if (!error.response) {
@@ -203,9 +214,5 @@ function transformAxiosError(error: AxiosError<ApiErrorResponse>): ApiError {
     );
   }
 
-  return new ApiError(
-    error.message || "Server communication error",
-    "UNKNOWN_ERROR",
-    status
-  );
+  return new ApiError(error.message || "Server communication error", "UNKNOWN_ERROR", status);
 }

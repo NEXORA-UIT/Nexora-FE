@@ -40,9 +40,7 @@ describe("BoardDetailPage Edit Board Flow & Access Checks", () => {
     name: "Sprint Alpha",
     description: "Alpha release goals",
     status: "ACTIVE",
-    members: [
-      { id: "user-owner", name: "Alice Owner", initials: "AO", role: "MEMBER" },
-    ],
+    members: [{ id: "user-owner", name: "Alice Owner", initials: "AO", role: "MEMBER" }],
     labels: [],
     lists: [],
     createdAt: "2026-10-10T00:00:00.000Z",
@@ -57,7 +55,10 @@ describe("BoardDetailPage Edit Board Flow & Access Checks", () => {
       filteredLists: [],
       allBoardCards: [],
       isLoading: false,
+      realtimeConnected: false,
+      realtime: { isConnected: false, isJoined: false, status: "idle" },
       error: null,
+      refreshError: null,
       reload: vi.fn(),
       wsStatus: "CONNECTED",
       isLive: true,
@@ -73,7 +74,7 @@ describe("BoardDetailPage Edit Board Flow & Access Checks", () => {
       handleCloseCardDetail: vi.fn(),
       handleUpdateBoard: vi.fn(),
       ...overrides,
-    } as unknown as ReturnType<typeof hooksModule.useBoardDetail>);
+    }) as unknown as ReturnType<typeof hooksModule.useBoardDetail>;
 
   const renderPage = () => {
     return render(
@@ -148,7 +149,8 @@ describe("BoardDetailPage Edit Board Flow & Access Checks", () => {
       currentBoard = {
         ...currentBoard,
         name: payload.name ?? currentBoard.name,
-        description: payload.description !== undefined ? payload.description : currentBoard.description,
+        description:
+          payload.description !== undefined ? payload.description : currentBoard.description,
       };
       return currentBoard;
     });
@@ -219,7 +221,10 @@ describe("BoardDetailPage Edit Board Flow & Access Checks", () => {
 
     const editMenuItemText = await screen.findByText(/Edit Board Details/i);
     const editMenuItem = editMenuItemText.closest("[role='menuitem']");
-    expect(editMenuItem?.getAttribute("aria-disabled") === "true" || editMenuItem?.hasAttribute("disabled")).toBe(true);
+    expect(
+      editMenuItem?.getAttribute("aria-disabled") === "true" ||
+        editMenuItem?.hasAttribute("disabled")
+    ).toBe(true);
     expect(editMenuItem?.getAttribute("title")).toBe("Cannot edit an archived board.");
   });
 
@@ -256,8 +261,13 @@ describe("BoardDetailPage Edit Board Flow & Access Checks", () => {
 
     const editMenuItemText = await screen.findByText(/Edit Board Details/i);
     const editMenuItem = editMenuItemText.closest("[role='menuitem']");
-    expect(editMenuItem?.getAttribute("aria-disabled") === "true" || editMenuItem?.hasAttribute("disabled")).toBe(true);
-    expect(editMenuItem?.getAttribute("title")).toBe("Cannot modify boards in an archived workspace.");
+    expect(
+      editMenuItem?.getAttribute("aria-disabled") === "true" ||
+        editMenuItem?.hasAttribute("disabled")
+    ).toBe(true);
+    expect(editMenuItem?.getAttribute("title")).toBe(
+      "Cannot modify boards in an archived workspace."
+    );
   });
 
   it("disables edit action when the workspace is frozen", async () => {
@@ -293,7 +303,12 @@ describe("BoardDetailPage Edit Board Flow & Access Checks", () => {
 
     const editMenuItemText = await screen.findByText(/Edit Board Details/i);
     const editMenuItem = editMenuItemText.closest("[role='menuitem']");
-    expect(editMenuItem?.getAttribute("aria-disabled") === "true" || editMenuItem?.hasAttribute("disabled")).toBe(true);
-    expect(editMenuItem?.getAttribute("title")).toBe("This workspace is frozen and cannot be modified.");
+    expect(
+      editMenuItem?.getAttribute("aria-disabled") === "true" ||
+        editMenuItem?.hasAttribute("disabled")
+    ).toBe(true);
+    expect(editMenuItem?.getAttribute("title")).toBe(
+      "This workspace is frozen and cannot be modified."
+    );
   });
 });

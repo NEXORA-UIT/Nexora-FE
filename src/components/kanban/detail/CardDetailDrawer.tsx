@@ -7,6 +7,8 @@ import { CardDetailChecklist } from "./CardDetailChecklist";
 import { CardDetailDependencies } from "./CardDetailDependencies";
 import { CardDetailAttachments } from "./CardDetailAttachments";
 import { CardDetailActivity } from "./CardDetailActivity";
+import { CardConflictPanel } from "./CardConflictPanel";
+import { useCardEditConflict } from "@/hooks/board/useCardEditConflict";
 import type { KanbanCard } from "@/types";
 import type {
   CardOperationsSectionProps,
@@ -33,7 +35,14 @@ export interface CardDetailDrawerProps {
   activity: CardActivitySectionProps;
 }
 
-export const CardDetailDrawer: React.FC<CardDetailDrawerProps> = ({
+export const CardDetailDrawer: React.FC<CardDetailDrawerProps> = ({ ...props }) => {
+  if (!props.card) return null;
+  return <CardDetailDrawerContent key={props.card.id} {...props} card={props.card} />;
+};
+
+type CardDetailDrawerContentProps = Omit<CardDetailDrawerProps, "card"> & { card: KanbanCard };
+
+const CardDetailDrawerContent: React.FC<CardDetailDrawerContentProps> = ({
   card,
   isOpen,
   onClose,
@@ -44,7 +53,7 @@ export const CardDetailDrawer: React.FC<CardDetailDrawerProps> = ({
   attachments,
   activity,
 }) => {
-  if (!card) return null;
+  const editModel = useCardEditConflict(card, operations.onUpdate);
 
   return (
     <DialogRoot open={isOpen} onOpenChange={(open) => !open && onClose()}>
@@ -62,7 +71,7 @@ export const CardDetailDrawer: React.FC<CardDetailDrawerProps> = ({
         <div className="shrink-0 border-b border-neutral-200 bg-white px-4 pb-1 pt-4 sm:px-6">
           <CardDetailHeader
             card={card}
-            onUpdate={operations.onUpdate}
+            editModel={editModel}
             onDelete={operations.onDelete}
             onClose={onClose}
           />
@@ -76,7 +85,9 @@ export const CardDetailDrawer: React.FC<CardDetailDrawerProps> = ({
             lists={metadata.lists}
             members={metadata.members}
             onStatusChange={metadata.onStatusChange}
-            onUpdate={operations.onUpdate}
+            onUpdate={async (payload) => {
+              await operations.onUpdate(payload);
+            }}
             onAssignMember={metadata.onAssignMember}
             onUnassignMember={metadata.onUnassignMember}
             isLoadingAssignments={metadata.isLoadingAssignments}
@@ -91,7 +102,18 @@ export const CardDetailDrawer: React.FC<CardDetailDrawerProps> = ({
           />
 
           {/* Description: Debounced Autosave + Status Indicator */}
-          <CardDetailDescription card={card} onUpdate={operations.onUpdate} />
+          <CardDetailDescription card={card} editModel={editModel} />
+          {editModel.isConflict && (
+            <CardConflictPanel
+              draft={editModel.draft}
+              latestSnapshot={editModel.latestSnapshot}
+              isSaving={editModel.isSaving}
+              saveError={editModel.saveError}
+              onTitleChange={editModel.setTitle}
+              onDescriptionChange={editModel.setDescription}
+              onSave={() => void editModel.save()}
+            />
+          )}
 
           {/* Checklist Tasks: Progress bar, Counter, Toggles, Inline Add */}
           <CardDetailChecklist

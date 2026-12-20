@@ -21,7 +21,6 @@ import type { BoardDetail } from "@/types";
 
 export interface BoardDetailHeaderProps {
   board: BoardDetail;
-  realtimeConnected?: boolean;
   workspaceName?: string;
   canManageBoard?: boolean;
   isEditDisabled?: boolean;
@@ -40,7 +39,6 @@ export interface BoardDetailHeaderProps {
 
 export const BoardDetailHeader: React.FC<BoardDetailHeaderProps> = ({
   board,
-  realtimeConnected,
   workspaceName = "Workspace",
   canManageBoard = false,
   isEditDisabled = false,
@@ -87,24 +85,10 @@ export const BoardDetailHeader: React.FC<BoardDetailHeaderProps> = ({
                 Active
               </span>
             )}
-            {realtimeConnected !== undefined && (
-              <span
-                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${realtimeConnected ? "border-emerald-200/60 bg-emerald-50 text-emerald-700" : "border-amber-200/60 bg-amber-50 text-amber-700"}`}
-                role="status"
-                aria-label={
-                  realtimeConnected ? "Live updates connected" : "Reconnecting live updates"
-                }
-              >
-                <span
-                  className={`h-1.5 w-1.5 rounded-full ${realtimeConnected ? "bg-emerald-600" : "animate-pulse bg-amber-500"}`}
-                />
-                {realtimeConnected ? "Live" : "Reconnecting"}
-              </span>
-            )}
           </div>
 
           {board.description && (
-            <p className="mt-1 max-w-2xl text-xs leading-relaxed text-neutral-500 line-clamp-2 sm:line-clamp-none">
+            <p className="mt-1 line-clamp-2 max-w-2xl text-xs leading-relaxed text-neutral-500 sm:line-clamp-none">
               {board.description}
             </p>
           )}

@@ -1,252 +1,294 @@
 import * as React from "react";
-import { io, type Socket } from "socket.io-client";
-import { apiClient, ApiError } from "@/apis/client";
+import { ApiError, apiClient } from "@/apis/client";
+import { boardApi } from "@/apis/board.api";
 import { useAuthStore } from "@/stores/auth.store";
-import type { KanbanCard, MoveCardInput } from "@/types";
+import type { RealtimeClient, RealtimeEvent, RealtimeStatus } from "@/types/realtime";
+import { createRealtimeClient } from "./realtime-client";
 
-type Ack<T> = { ok: true; data?: T } | { ok: false; code: string };
-type ClientEvents = {
-  "board:join": (
-    input: { boardId: string },
-    acknowledge: (result: Ack<{ boardId: string }>) => void
-  ) => void;
-  "board:leave": (
-    input: { boardId: string },
-    acknowledge: (result: Ack<{ boardId: string }>) => void
-  ) => void;
-  "workspace:join": (
-    input: { workspaceId: string },
-    acknowledge: (result: Ack<{ workspaceId: string }>) => void
-  ) => void;
-  "workspace:leave": (
-    input: { workspaceId: string },
-    acknowledge: (result: Ack<{ workspaceId: string }>) => void
-  ) => void;
-  "card:move": (
-    input: MoveCardInput & { boardId: string; cardId: string },
-    acknowledge: (result: Ack<KanbanCard>) => void
-  ) => void;
-};
-type ServerEvents = {
-  "board:changed": (event: {
-    boardId: string;
-    change: string;
-    occurredAt: string;
-    eventId: string;
-    schemaVersion: 1;
-  }) => void;
-  "workspace:changed": (event: {
-    workspaceId: string;
-    change: string;
-    occurredAt: string;
-    eventId: string;
-    schemaVersion: 1;
-  }) => void;
-  "notifications:changed": (event: { change: "notifications" }) => void;
-  "session:expired": () => void;
-};
+interface RealtimeContextValue {
+  client: RealtimeClient | null;
+  status: RealtimeStatus;
+}
 
-type RealtimeSocket = Socket<ServerEvents, ClientEvents>;
-const RealtimeContext = React.createContext<RealtimeSocket | null>(null);
+interface RealtimeClientEntry extends RealtimeContextValue {
+  token: string;
+  client: RealtimeClient;
+}
+
+const RealtimeContext = React.createContext<RealtimeContextValue>({
+  client: null,
+  status: "idle",
+});
 
 export function RealtimeProvider({ children }: React.PropsWithChildren) {
   const accessToken = useAuthStore((state) => state.accessToken);
-  const socket = React.useMemo(() => {
-    if (!accessToken) return null;
-    const origin = import.meta.env.VITE_SOCKET_URL || window.location.origin;
-    return io(origin, {
-      path: "/realtime/socket.io",
-      transports: ["websocket"],
-      auth: { token: accessToken },
-      autoConnect: false,
-      reconnection: true,
-    }) as RealtimeSocket;
-  }, [accessToken]);
+  const [entry, setEntry] = React.useState<RealtimeClientEntry | null>(null);
 
   React.useEffect(() => {
-    if (!socket) return;
-    socket.connect();
-    let sessionExpired = false;
-    const refreshSession = () => {
-      sessionExpired = true;
-      void apiClient.get("/auth/me").catch(() => useAuthStore.getState().clearAuth());
-    };
-    const handleConnectError = (error: Error & { data?: { code?: string } }) => {
-      if (error.data?.code === "AUTH_INVALID") refreshSession();
-    };
-    const handleDisconnect = (reason: string) => {
-      if (reason === "io server disconnect" && !sessionExpired) socket.connect();
-    };
-    socket.on("session:expired", refreshSession);
-    socket.on("connect_error", handleConnectError);
-    socket.on("disconnect", handleDisconnect);
-    return () => {
-      socket.removeAllListeners();
-      socket.disconnect();
-    };
-  }, [socket]);
+    if (!accessToken) {
+      setEntry(null);
+      return;
+    }
 
-  return <RealtimeContext.Provider value={socket}>{children}</RealtimeContext.Provider>;
+    const client = createRealtimeClient({
+      token: accessToken,
+      origin: import.meta.env.VITE_SOCKET_URL || window.location.origin,
+      onAuthExpired: async () => {
+        await apiClient.get("/auth/me");
+      },
+    });
+    setEntry({ token: accessToken, client, status: client.getStatus() });
+    const unsubscribeStatus = client.onStatus((status) => {
+      setEntry((current) => (current?.client === client ? { ...current, status } : current));
+    });
+
+    return () => {
+      unsubscribeStatus();
+      client.dispose();
+    };
+  }, [accessToken]);
+
+  const currentEntry = entry?.token === accessToken ? entry : null;
+  const value = React.useMemo<RealtimeContextValue>(
+    () => ({
+      client: currentEntry?.client ?? null,
+      status: currentEntry?.status ?? (accessToken ? "connecting" : "idle"),
+    }),
+    [accessToken, currentEntry]
+  );
+
+  return <RealtimeContext.Provider value={value}>{children}</RealtimeContext.Provider>;
 }
 
-export function useRealtimeSocket() {
+export function useRealtime(): RealtimeContextValue {
   return React.useContext(RealtimeContext);
 }
 
+const JOIN_RETRY_BACKOFF_MS = [0, 2000, 4000, 8000, 16000, 30000] as const;
+
 export function useBoardRealtime(boardId: string | undefined, reloadBoard: () => Promise<void>) {
-  const socket = useRealtimeSocket();
+  const { client, status } = useRealtime();
   const reloadRef = React.useRef(reloadBoard);
   const [isJoined, setIsJoined] = React.useState(false);
-  const [isConnected, setIsConnected] = React.useState(Boolean(socket?.connected));
 
   React.useEffect(() => {
     reloadRef.current = reloadBoard;
   }, [reloadBoard]);
 
   React.useEffect(() => {
-    if (!socket || !boardId) {
+    if (!client || !boardId) {
       setIsJoined(false);
-      setIsConnected(false);
       return;
     }
 
-    let refreshTimer: number | undefined;
+    let disposed = false;
+    let refreshTimer: number | null = null;
+    let joinRetryTimer: number | null = null;
+    let joinRetryAttempt = 0;
     let refreshInProgress = false;
     let refreshRequested = false;
-    let disposed = false;
-    const refreshSnapshot = async () => {
-      refreshRequested = true;
-      if (refreshInProgress) return;
-      refreshInProgress = true;
-      try {
-        while (refreshRequested && !disposed) {
-          refreshRequested = false;
-          await reloadRef.current();
-        }
-      } finally {
-        refreshInProgress = false;
-        if (refreshRequested && !disposed) void refreshSnapshot();
+    let followUpUsed = false;
+    let accessCheckInProgress = false;
+    let unsubscribeBoard: () => void = () => undefined;
+
+    const clearJoinRetryTimer = () => {
+      if (joinRetryTimer !== null) {
+        window.clearTimeout(joinRetryTimer);
+        joinRetryTimer = null;
       }
     };
-    const refreshBoard = () => {
-      window.clearTimeout(refreshTimer);
-      refreshTimer = window.setTimeout(() => void refreshSnapshot(), 80);
-    };
-    const joinBoard = () => {
-      setIsConnected(true);
-      socket.emit("board:join", { boardId }, (result) => {
-        if (disposed) return;
-        setIsJoined(result.ok);
-        void refreshSnapshot();
-      });
-    };
-    const leaveBoard = () => {
-      setIsConnected(false);
-      setIsJoined(false);
-    };
-    const handleBoardChange = (event: { boardId: string }) => {
-      if (event.boardId === boardId) refreshBoard();
+
+    const runRefresh = async (isFollowUp = false) => {
+      if (disposed) return;
+      refreshInProgress = true;
+      try {
+        await reloadRef.current();
+      } catch {
+        // The owning data hook presents refresh errors without losing its snapshot.
+      } finally {
+        refreshInProgress = false;
+        if (refreshRequested && !isFollowUp && !disposed) {
+          refreshRequested = false;
+          followUpUsed = true;
+          void runRefresh(true);
+        } else {
+          refreshRequested = false;
+          followUpUsed = false;
+        }
+      }
     };
 
-    socket.on("connect", joinBoard);
-    socket.on("disconnect", leaveBoard);
-    socket.on("board:changed", handleBoardChange);
-    if (socket.connected) joinBoard();
+    const scheduleRefresh = () => {
+      if (disposed) return;
+      if (refreshInProgress) {
+        if (!followUpUsed) refreshRequested = true;
+        return;
+      }
+      if (refreshTimer !== null) return;
+      refreshTimer = window.setTimeout(() => {
+        refreshTimer = null;
+        void runRefresh();
+      }, 80);
+    };
+
+    const scheduleJoinReconnect = () => {
+      if (disposed || joinRetryAttempt >= JOIN_RETRY_BACKOFF_MS.length) return;
+      const delay = JOIN_RETRY_BACKOFF_MS[joinRetryAttempt];
+      joinRetryAttempt += 1;
+      clearJoinRetryTimer();
+      if (delay === 0) {
+        client.reconnect();
+        return;
+      }
+      joinRetryTimer = window.setTimeout(() => {
+        joinRetryTimer = null;
+        if (!disposed) client.reconnect();
+      }, delay);
+    };
+
+    const verifyBoardAccess = async () => {
+      if (accessCheckInProgress || disposed) return;
+      accessCheckInProgress = true;
+      let accessDenied = false;
+      try {
+        await boardApi.getBoard(boardId);
+      } catch (error) {
+        if (disposed) return;
+        if (error instanceof ApiError && (error.status === 403 || error.status === 404)) {
+          accessDenied = true;
+          clearJoinRetryTimer();
+          unsubscribeBoard();
+          setIsJoined(false);
+          void reloadRef.current().catch(() => undefined);
+        }
+      } finally {
+        accessCheckInProgress = false;
+        if (!disposed && !accessDenied) scheduleJoinReconnect();
+      }
+    };
+
+    unsubscribeBoard = client.subscribeBoard(boardId, (joined) => {
+      if (disposed) return;
+      setIsJoined(joined);
+      if (joined) {
+        joinRetryAttempt = 0;
+        clearJoinRetryTimer();
+        scheduleRefresh();
+      }
+    });
+
+    const unsubscribeEvents = client.onEvent((event: RealtimeEvent) => {
+      if (
+        event.boardId === boardId &&
+        event.event !== "JOIN_ERROR" &&
+        event.event !== "JOIN_TIMEOUT"
+      ) {
+        scheduleRefresh();
+        return;
+      }
+      if (
+        event.boardId === boardId &&
+        (event.event === "JOIN_ERROR" || event.event === "JOIN_TIMEOUT")
+      ) {
+        void verifyBoardAccess();
+      }
+    });
 
     return () => {
       disposed = true;
-      window.clearTimeout(refreshTimer);
-      socket.off("connect", joinBoard);
-      socket.off("disconnect", leaveBoard);
-      socket.off("board:changed", handleBoardChange);
-      if (socket.connected) socket.emit("board:leave", { boardId }, () => undefined);
+      if (refreshTimer !== null) window.clearTimeout(refreshTimer);
+      clearJoinRetryTimer();
+      unsubscribeEvents();
+      unsubscribeBoard();
+      setIsJoined(false);
     };
-  }, [socket, boardId]);
+  }, [client, boardId]);
 
-  const moveCardRealtime = React.useCallback(
-    async (cardId: string, payload: MoveCardInput): Promise<KanbanCard | null> => {
-      if (!socket?.connected || !isJoined || !boardId) return null;
-      return new Promise((resolve, reject) => {
-        socket
-          .timeout(8_000)
-          .emit("card:move", { ...payload, boardId, cardId }, (timeoutError, result) => {
-            if (timeoutError) {
-              reject(
-                new ApiError(
-                  "Realtime move timed out. Refreshing Board data.",
-                  "REALTIME_TIMEOUT",
-                  408
-                )
-              );
-              return;
-            }
-            if (!result.ok) {
-              reject(
-                new ApiError("Card move was rejected. Refreshing Board data.", result.code, 409)
-              );
-              return;
-            }
-            if (!result.data) {
-              reject(
-                new ApiError("Realtime server returned no Card.", "INVALID_REALTIME_RESPONSE", 502)
-              );
-              return;
-            }
-            resolve(result.data);
-          });
-      });
-    },
-    [socket, isJoined, boardId]
-  );
-
-  return { isConnected, isJoined, moveCardRealtime };
+  return { isConnected: status === "connected", isJoined, status };
 }
 
 export function useWorkspaceRealtime(
   workspaceId: string | undefined,
   reloadWorkspace: () => Promise<void>
 ) {
-  const socket = useRealtimeSocket();
+  const { client } = useRealtime();
   const reloadRef = React.useRef(reloadWorkspace);
+
   React.useEffect(() => {
     reloadRef.current = reloadWorkspace;
   }, [reloadWorkspace]);
 
   React.useEffect(() => {
-    if (!socket || !workspaceId) return;
+    if (!client || !workspaceId) return;
+
+    let disposed = false;
+    let refreshQueued = false;
     let refreshInProgress = false;
     let refreshRequested = false;
-    let disposed = false;
-    const refreshSnapshot = async () => {
-      refreshRequested = true;
-      if (refreshInProgress) return;
+    let followUpUsed = false;
+    let hasConnected = client.getStatus() === "connected";
+    let wasConnected = hasConnected;
+
+    const runRefresh = async (isFollowUp = false) => {
+      if (disposed) return;
       refreshInProgress = true;
       try {
-        while (refreshRequested && !disposed) {
-          refreshRequested = false;
-          await reloadRef.current();
-        }
+        await reloadRef.current();
+      } catch {
+        // Keep workspace refresh failures local to the owning hook.
       } finally {
         refreshInProgress = false;
-        if (refreshRequested && !disposed) void refreshSnapshot();
+        if (refreshRequested && !isFollowUp && !disposed) {
+          refreshRequested = false;
+          followUpUsed = true;
+          void runRefresh(true);
+        } else {
+          refreshRequested = false;
+          followUpUsed = false;
+        }
       }
     };
-    const joinWorkspace = () => {
-      socket.emit("workspace:join", { workspaceId }, () => {
-        if (!disposed) void refreshSnapshot();
+
+    const requestRefresh = () => {
+      if (disposed) return;
+      if (refreshInProgress) {
+        if (!followUpUsed) refreshRequested = true;
+        return;
+      }
+      if (refreshQueued) return;
+      refreshQueued = true;
+      queueMicrotask(() => {
+        refreshQueued = false;
+        if (!disposed) void runRefresh();
       });
     };
-    const handleWorkspaceChange = (event: { workspaceId: string }) => {
-      if (event.workspaceId === workspaceId) void refreshSnapshot();
+
+    const unsubscribeStatus = client.onStatus((status) => {
+      if (status === "reconnecting") {
+        wasConnected = false;
+        return;
+      }
+      if (status !== "connected") return;
+      if (hasConnected && !wasConnected) requestRefresh();
+      hasConnected = true;
+      wasConnected = true;
+    });
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") requestRefresh();
     };
-    socket.on("connect", joinWorkspace);
-    socket.on("workspace:changed", handleWorkspaceChange);
-    if (socket.connected) joinWorkspace();
+    const handleFocus = () => {
+      if (document.visibilityState === "visible") requestRefresh();
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("focus", handleFocus);
+
     return () => {
       disposed = true;
-      socket.off("connect", joinWorkspace);
-      socket.off("workspace:changed", handleWorkspaceChange);
-      if (socket.connected) socket.emit("workspace:leave", { workspaceId }, () => undefined);
+      unsubscribeStatus();
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("focus", handleFocus);
     };
-  }, [socket, workspaceId]);
+  }, [client, workspaceId]);
 }

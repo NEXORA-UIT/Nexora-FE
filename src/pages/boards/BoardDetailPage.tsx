@@ -8,6 +8,7 @@ import {
   ArchivedListsModal,
   BoardDetailHeader,
   BoardDetailToolbar,
+  BoardRealtimeStatus,
   BoardMembersDialog,
   GitHubConfigModal,
   KanbanBoard,
@@ -52,8 +53,6 @@ export const BoardDetailPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const cardIdFromUrl = searchParams.get("cardId");
 
-
-
   const {
     board,
     filteredLists,
@@ -61,6 +60,9 @@ export const BoardDetailPage: React.FC = () => {
     error,
     reload,
     realtimeConnected,
+    realtime,
+    refreshError,
+    boardRefreshVersion,
     searchQuery,
     setSearchQuery,
     cardFilters,
@@ -421,78 +423,85 @@ export const BoardDetailPage: React.FC = () => {
       {board && (
         <>
           <div ref={boardContainerRef} className="flex min-h-0 flex-1 flex-col">
-          {/* Header */}
-          <BoardDetailHeader
-            board={board}
-            workspaceName={workspace?.name || "Workspace"}
-            realtimeConnected={realtimeConnected}
-            canManageBoard={canManageBoard}
-            canLeaveBoard={
-              isOwnerContextVerified &&
-              currentUserRole === "MEMBER" &&
-              !isWorkspaceOwner &&
-              Boolean(workspace) &&
-              !isWorkspaceArchivedVal &&
-              !isWorkspaceFrozenVal &&
-              board.status === "ACTIVE"
-            }
-            leaveBoardDisabledReason={leaveBoardDisabledReason}
-            onManageMembers={() => setIsMembersDialogOpen(true)}
-            onOpenGitHubConfig={() => setIsGitHubConfigOpen(true)}
-            onEditBoard={handleEditBoardClick}
-            onArchiveBoard={() => void handleArchiveOrRestoreBoard()}
-            onLeaveBoard={() => void handleLeaveBoard()}
-            isEditDisabled={isEditDisabled}
-            editDisabledReason={editDisabledReason}
-          />
+            {/* Header */}
+            <BoardDetailHeader
+              board={board}
+              workspaceName={workspace?.name || "Workspace"}
+              canManageBoard={canManageBoard}
+              canLeaveBoard={
+                isOwnerContextVerified &&
+                currentUserRole === "MEMBER" &&
+                !isWorkspaceOwner &&
+                Boolean(workspace) &&
+                !isWorkspaceArchivedVal &&
+                !isWorkspaceFrozenVal &&
+                board.status === "ACTIVE"
+              }
+              leaveBoardDisabledReason={leaveBoardDisabledReason}
+              onManageMembers={() => setIsMembersDialogOpen(true)}
+              onOpenGitHubConfig={() => setIsGitHubConfigOpen(true)}
+              onEditBoard={handleEditBoardClick}
+              onArchiveBoard={() => void handleArchiveOrRestoreBoard()}
+              onLeaveBoard={() => void handleLeaveBoard()}
+              isEditDisabled={isEditDisabled}
+              editDisabledReason={editDisabledReason}
+            />
+            <BoardRealtimeStatus
+              status={realtime.status}
+              isJoined={realtimeConnected}
+              refreshError={refreshError}
+            />
 
-          {/* Toolbar */}
-          <BoardDetailToolbar
-            activeView={activeView}
-            onViewChange={setActiveView}
-            backgroundPreset={backgroundPreset}
-            onBackgroundChange={handleBackgroundChange}
-            searchQuery={searchQuery}
-            onSearchChange={setSearchQuery}
-            filters={cardFilters}
-            onFiltersChange={setCardFilters}
-            members={board.members}
-            labels={board.labels}
-            archivedListsCount={board.archivedListsCount}
-            onArchivedListsClick={handleArchivedListsClick}
-            onFilterClick={handleFilterClick}
-            onToggleAiCopilot={() => toggleAiCopilot(board.id)}
-          />
+            {/* Toolbar */}
+            <BoardDetailToolbar
+              activeView={activeView}
+              onViewChange={setActiveView}
+              backgroundPreset={backgroundPreset}
+              onBackgroundChange={handleBackgroundChange}
+              searchQuery={searchQuery}
+              onSearchChange={setSearchQuery}
+              filters={cardFilters}
+              onFiltersChange={setCardFilters}
+              members={board.members}
+              labels={board.labels}
+              archivedListsCount={board.archivedListsCount}
+              onArchivedListsClick={handleArchivedListsClick}
+              onFilterClick={handleFilterClick}
+              onToggleAiCopilot={() => toggleAiCopilot(board.id)}
+            />
 
-          {/* Canvas Views */}
-          {activeView === "calendar" ? (
-            <div className="min-h-0 flex-1">
-              <BoardCalendar lists={filteredLists} onCardClick={handleSelectCard} />
-            </div>
-          ) : activeView === "planning" ? (
-            <div className="min-h-0 flex-1">
-              <BoardPlanningView
-                boardId={board.id}
-                lists={filteredLists}
-                onCardClick={handleSelectCard}
-              />
-            </div>
-          ) : (
-            <div className="min-h-0 flex-1">
-              <KanbanBoard
-                lists={filteredLists}
-                backgroundPreset={backgroundPreset}
-                onCommitMoveCard={handleCommitMoveCard}
-                onAddCard={handleAddCard}
-                onAddColumn={handleAddColumn}
-                onCardClick={handleSelectCard}
-                onUpdateList={handleUpdateList}
-                onMoveList={handleMoveList}
-                onArchiveList={handleArchiveList}
-              />
-            </div>
-          )}
-
+            {/* Canvas Views */}
+            {activeView === "calendar" ? (
+              <div className="min-h-0 flex-1">
+                <BoardCalendar lists={filteredLists} onCardClick={handleSelectCard} />
+              </div>
+            ) : activeView === "planning" ? (
+              <div className="min-h-0 flex-1">
+                <BoardPlanningView
+                  boardId={board.id}
+                  lists={filteredLists}
+                  onCardClick={handleSelectCard}
+                />
+              </div>
+            ) : (
+              <div className="min-h-0 flex-1">
+                <KanbanBoard
+                  key={board.id}
+                  lists={filteredLists}
+                  confirmedLists={board.lists}
+                  refreshVersion={boardRefreshVersion}
+                  onCheckMove={reload}
+                  backgroundPreset={backgroundPreset}
+                  onCommitMoveCard={handleCommitMoveCard}
+                  onAddCard={handleAddCard}
+                  onAddColumn={handleAddColumn}
+                  onCardClick={handleSelectCard}
+                  onUpdateList={handleUpdateList}
+                  onMoveList={handleMoveList}
+                  onArchiveList={handleArchiveList}
+                />
+              </div>
+            )}
           </div>
 
           {/* Card Detail Side Panel Drawer */}

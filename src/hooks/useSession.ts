@@ -1,12 +1,13 @@
 import * as React from "react";
 import { useAuthStore } from "@/stores/auth.store";
 import { authApi } from "@/apis/auth.api";
+import { ApiError } from "@/apis/client";
 
 /**
  * Hook to restore and validate the user session on application mount.
  * If credentials exist in local storage, synchronizes profile with GET /api/v1/auth/me.
  * If the access token is expired, the apiClient transparently refreshes it.
- * If refresh fails, cleans up the session and reverts to unauthenticated state.
+ * Temporary verification failures retain the session; confirmed invalid sessions are cleared.
  */
 export function useSession() {
   const [isValidating, setIsValidating] = React.useState(false);
@@ -46,14 +47,21 @@ export function useSession() {
           validatedSessionRef.current = currentSessionIdentity;
           setUser(profile);
         }
-      } catch {
+      } catch (cause) {
         if (!isMounted) return;
 
         // Only clear auth if the failed request still belongs to the active session
         const activeIdentity =
           useAuthStore.getState().refreshToken || useAuthStore.getState().accessToken;
 
-        if (activeIdentity === currentSessionIdentity && activeIdentity !== null) {
+        const invalidSession =
+          cause instanceof ApiError &&
+          (cause.status === 401 || (cause.status === 403 && cause.code === "ACCOUNT_LOCKED"));
+        if (
+          invalidSession &&
+          activeIdentity === currentSessionIdentity &&
+          activeIdentity !== null
+        ) {
           validatedSessionRef.current = null;
           clearAuth();
         }
