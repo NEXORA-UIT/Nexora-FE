@@ -43,6 +43,7 @@
   - `parseContentDispositionFileName(header: string | undefined, fallbackName: string): string`
   - `parseSseFrames(buffer: string): { frames: Array<{ event: string; data: string }>; rest: string }`
   - `knowledgeBaseApi.{ listDocuments, uploadDocument, downloadDocument, retryDocument, deleteDocument, streamRagQuery, listRagHistory, deleteRagHistoryEntry, clearRagHistory }`
+  - `streamRagQuery` retry `401` pre-flight **đúng 1 lần** qua `apiClient.get("/auth/me")`, kiểm tra `getAuthSessionGeneration()` và `AbortSignal.aborted` trước/sau khi refresh để không lặp hoặc gửi token của phiên mới vào request phiên cũ.
 
 - [ ] **Step 1:** Viết failing tests trong `src/apis/__tests__/knowledge-base.api.test.ts` phủ đủ 9 endpoint `/api/v1`, `parseContentDispositionFileName` UTF-8 + malformed escape, `parseSseFrames` cắt giữa chunk & CRLF, `streamRagQuery` retry `401` pre-flight đúng 1 lần, và ném `ApiError` cho `403` / `503 AI_SERVICE_DISABLED`.
 - [ ] **Step 2:** Chạy `npm test -- --run --pool=forks src/apis/__tests__/knowledge-base.api.test.ts` xác nhận fail.
@@ -88,11 +89,15 @@
 - Test: `src/components/knowledge-base/__tests__/RagHistoryList.test.tsx`
 
 **Interfaces:**
-- `DocumentUploadModalProps`: `{ open: boolean; onOpenChange: (open: boolean) => void; onUpload: (file: File) => Promise<KnowledgeDocument>; isUploading: boolean; uploadProgress: number }`
+- `DocumentUploadModalProps`: `{ open: boolean; onOpenChange: (open: boolean) => void; onUpload: (file: File) => Promise<KnowledgeDocument>; onRetry?: (doc: KnowledgeDocument) => Promise<KnowledgeDocument>; isUploading: boolean; isRetrying?: boolean; uploadProgress: number }`
+  - Khi BE trả `201` với `status === "FAILED"`, **giữ modal mở**, hiện banner đỏ kèm `errorMessage` và nút **`Retry Ingestion`** ngay trong modal (đồng thời bảng tài liệu bên ngoài vẫn cập nhật dòng `FAILED`).
 - `DocumentPreviewDrawerProps`: `{ document: KnowledgeDocument | null; initialPage?: number | null; canManage: boolean; isRetrying?: boolean; onClose: () => void; onDownload: (doc: KnowledgeDocument) => void; onRetry?: (doc: KnowledgeDocument) => void; onDelete?: (doc: KnowledgeDocument) => void }`
+  - Cho phép mở Preview cả với tài liệu `FAILED`/`PROCESSING` (hiện banner trạng thái + `errorMessage` + nút Retry/Download gốc).
+  - Preview `.txt`/`.md` cắt hiển thị tối đa **200 KB** (`MAX_TEXT_PREVIEW_BYTES = 200 * 1024`) kèm ghi chú truncated và nút Download full file.
 - `RagHistoryListProps`: `{ entries: RagHistoryEntry[]; isLoading: boolean; error: string | null; onSelect: (entry: RagHistoryEntry) => void; onDelete: (entryId: string) => void; onClearAll: () => void; onRetryLoad?: () => void }`
+  - `Clear all` xác nhận **inline** ngay trên header (`Clear all` → `Confirm clear` / `Cancel`); xóa từng mục thực hiện ngay kèm toast.
 
-- [ ] **Step 1:** Viết failing component tests cho 3 component mới (bao gồm: modal giữ mở & hiện lỗi khi `status === "FAILED"`, PDF blob URL + `#page=N` + `revokeObjectURL` khi đóng/đổi doc, TXT/MD plain text không HTML injection, DOCX metadata + download, `403` error state, `RagHistoryList` click/delete/clear all).
+- [ ] **Step 1:** Viết failing component tests cho 3 component mới (bao gồm: modal giữ mở + hiện lỗi + nút `Retry Ingestion` khi `status === "FAILED"`, mở Preview cho `FAILED`/`PROCESSING`, PDF blob URL + `#page=N` + `revokeObjectURL` khi đóng/đổi doc, TXT/MD plain text không HTML injection + cắt 200 KB, DOCX metadata + download, `403` error state, `RagHistoryList` click/delete/inline `Clear all` confirm).
 - [ ] **Step 2:** Chạy test xác nhận fail.
 - [ ] **Step 3:** Implement 3 component + gỡ `any` trong `DocumentDropzone.tsx` + export ở `index.ts`.
 - [ ] **Step 4:** Chạy test 3 suite + `DocumentDropzone.test.tsx` + `eslint` các file đã đụng xác nhận PASS.
