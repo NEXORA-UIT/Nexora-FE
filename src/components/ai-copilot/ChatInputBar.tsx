@@ -1,10 +1,12 @@
 import React, { useState, useRef, useEffect } from "react";
-import { Send, Loader2 } from "lucide-react";
+import { Send, Square } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export interface ChatInputBarProps {
   onSendMessage: (text: string) => void;
+  onCancel?: () => void;
   isThinking?: boolean;
+  initialValue?: string;
   placeholder?: string;
   className?: string;
   disabled?: boolean;
@@ -12,13 +14,22 @@ export interface ChatInputBarProps {
 
 export const ChatInputBar: React.FC<ChatInputBarProps> = ({
   onSendMessage,
+  onCancel,
   isThinking = false,
+  initialValue = "",
   placeholder = "Ask AI Copilot about this board...",
   className,
   disabled = false,
 }) => {
-  const [value, setValue] = useState("");
+  const [value, setValue] = useState(initialValue);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (initialValue) {
+      setValue(initialValue);
+      textareaRef.current?.focus();
+    }
+  }, [initialValue]);
 
   // Auto-resize textarea height
   useEffect(() => {
@@ -48,8 +59,11 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
   };
 
   return (
-    <form onSubmit={handleSubmit} className={cn("p-3 bg-white border-t border-neutral-200", className)}>
-      <div className="flex items-end gap-2 bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 focus-within:bg-white focus-within:border-primary-500 focus-within:ring-2 focus-within:ring-primary-500/20 transition-all">
+    <form
+      onSubmit={handleSubmit}
+      className={cn("border-t border-neutral-200 bg-white p-3", className)}
+    >
+      <div className="flex items-end gap-2 rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 transition-all focus-within:border-primary-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-primary-500/20">
         <textarea
           ref={textareaRef}
           value={value}
@@ -58,29 +72,42 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
           placeholder={placeholder}
           disabled={disabled || isThinking}
           rows={1}
-          className="flex-1 bg-transparent resize-none border-0 text-sm text-neutral-800 placeholder:text-neutral-400 focus:outline-none focus:ring-0 max-h-[120px] py-1 leading-relaxed"
+          aria-label="Message AI Assistant"
+          className="max-h-[120px] flex-1 resize-none border-0 bg-transparent py-1 text-sm leading-relaxed text-neutral-800 placeholder:text-neutral-400 focus:outline-none focus:ring-0"
         />
 
-        <button
-          type="submit"
-          disabled={!value.trim() || isThinking || disabled}
-          aria-label="Send"
-          className={cn(
-            "p-2 rounded-lg transition-all shrink-0 cursor-pointer",
-            value.trim() && !isThinking && !disabled
-              ? "bg-primary-600 text-white hover:bg-primary-700 shadow-xs active:scale-95"
-              : "bg-neutral-200 text-neutral-400 cursor-not-allowed"
-          )}
-        >
-          {isThinking ? (
-            <Loader2 className="w-4 h-4 animate-spin" />
-          ) : (
-            <Send className="w-4 h-4" />
-          )}
-        </button>
+        {isThinking && onCancel ? (
+          <button
+            type="button"
+            onClick={onCancel}
+            aria-label="Stop generating"
+            title="Stop generating"
+            className="shrink-0 cursor-pointer rounded-lg bg-rose-600 p-2 text-white shadow-xs transition-all hover:bg-rose-700"
+          >
+            <Square className="h-4 w-4 fill-current" />
+          </button>
+        ) : (
+          <button
+            type="submit"
+            disabled={!value.trim() || isThinking || disabled}
+            aria-label="Send"
+            className={cn(
+              "shrink-0 rounded-lg p-2 transition-all",
+              value.trim() && !isThinking && !disabled
+                ? "cursor-pointer bg-primary-600 text-white shadow-xs hover:bg-primary-700 active:scale-95"
+                : "cursor-not-allowed bg-neutral-200 text-neutral-400"
+            )}
+          >
+            <Send className="h-4 w-4" />
+          </button>
+        )}
       </div>
-      <div className="flex items-center justify-between text-[11px] text-neutral-400 px-1 mt-1.5">
-        <span>Press Enter to send, Shift + Enter for new line</span>
+      <div className="mt-1.5 flex items-center justify-between px-1 text-[11px] text-neutral-400">
+        <span>
+          {isThinking
+            ? "Streaming response... click Stop to cancel."
+            : "Press Enter to send, Shift + Enter for new line"}
+        </span>
       </div>
     </form>
   );

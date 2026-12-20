@@ -1,9 +1,29 @@
-import { render, screen, fireEvent } from "@testing-library/react";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { AiCopilotDrawer } from "../AiCopilotDrawer";
-import { useAiCopilotStore } from "@/stores/ai-copilot.store";
+import { aiApi } from "@/apis/ai.api";
+import { boardApi } from "@/apis/board.api";
+import { cardCoreApi } from "@/apis/card";
+import { listApi } from "@/apis/list.api";
 import { ROUTES } from "@/constants/routes";
+import { useAiCopilotStore } from "@/stores/ai-copilot.store";
+import { useAuthStore } from "@/stores/auth.store";
+import type { RealtimeEvent } from "@/types/realtime";
+import { AiCopilotDrawer } from "../AiCopilotDrawer";
+
+let drawerRealtimeHandler: ((event: RealtimeEvent) => void) | null = null;
+const mockDrawerClient = {
+  onEvent: vi.fn((cb: (event: RealtimeEvent) => void) => {
+    drawerRealtimeHandler = cb;
+    return () => {
+      if (drawerRealtimeHandler === cb) drawerRealtimeHandler = null;
+    };
+  }),
+};
+
+vi.mock("@/providers/RealtimeProvider", () => ({
+  useRealtime: () => ({ client: mockDrawerClient, status: "connected" }),
+}));
 
 const mockNavigate = vi.fn();
 vi.mock("react-router-dom", async () => {
@@ -16,28 +36,40 @@ vi.mock("react-router-dom", async () => {
 
 describe("AiCopilotDrawer", () => {
   beforeEach(() => {
+    vi.restoreAllMocks();
+    drawerRealtimeHandler = null;
+    useAuthStore.setState({
+      isAuthenticated: true,
+      accessToken: "tok-1",
+      user: {
+        id: "u-1",
+        email: "alice@nexora.dev",
+        fullName: "Alice",
+        avatarUrl: null,
+      } as never,
+    });
+    vi.spyOn(aiApi, "listConversations").mockResolvedValue([]);
+    vi.spyOn(aiApi, "listProposals").mockResolvedValue([]);
+    vi.spyOn(listApi, "getBoardLists").mockResolvedValue([]);
+    vi.spyOn(boardApi, "getBoardMembers").mockResolvedValue([
+      { id: "u-1", name: "Alice", initials: "AL", role: "PM" },
+    ]);
+    vi.spyOn(cardCoreApi, "getBoardCards").mockResolvedValue([]);
+    useAiCopilotStore.getState().resetStore();
     useAiCopilotStore.setState({
       isOpen: true,
       activeBoardId: "b-1",
-      threads: {
-        "b-1": [
-          {
-            id: "m-1",
-            sender: "assistant",
-            text: "Xin chào! Tôi có thể giúp gì cho bảng này?",
-            timestamp: "10:00",
-            citations: [],
-            referencedCards: [
-              { label: "[C1]", card_id: "c-1", title: "Thẻ đầu tiên" }
-            ],
-          },
-        ],
-      },
-      isThinking: false,
-      thinkingStep: null,
-      error: null,
+      messages: [
+        {
+          id: "m-1",
+          sender: "assistant",
+          text: "Hello! How can I help with this board?",
+          timestamp: "10:00",
+          citations: [],
+          referencedCards: [{ label: "[C1]", card_id: "c-1", title: "First Card" }],
+        },
+      ],
     });
-    vi.clearAllMocks();
   });
 
   it("renders when open and displays messages and input", () => {
@@ -48,9 +80,8 @@ describe("AiCopilotDrawer", () => {
     );
 
     expect(screen.getByText(/AI Copilot/i)).toBeDefined();
-    expect(screen.getByText(/Xin chào|Hello/i)).toBeDefined();
-    expect(screen.getByPlaceholderText(/Ask AI Copilot|Hỏi AI Copilot/i)).toBeDefined();
-    expect(screen.getByText("Thẻ đầu tiên")).toBeDefined();
+    expect(screen.getByText(/Hello! How can I help with this board\?/i)).toBeDefined();
+    expect(screen.getByText("First Card")).toBeDefined();
   });
 
   it("calls onSelectCard when card chip in message is clicked", () => {
@@ -61,8 +92,7 @@ describe("AiCopilotDrawer", () => {
       </MemoryRouter>
     );
 
-    const cardChip = screen.getByText("Thẻ đầu tiên");
-    fireEvent.click(cardChip);
+    fireEvent.click(screen.getByText("First Card"));
     expect(onSelectCard).toHaveBeenCalledWith("c-1");
   });
 
@@ -73,8 +103,7 @@ describe("AiCopilotDrawer", () => {
       </MemoryRouter>
     );
 
-    const closeBtn = screen.getByRole("button", { name: /Close|Đóng/i });
-    fireEvent.click(closeBtn);
+    fireEvent.click(screen.getByRole("button", { name: /^Close$/i }));
     expect(useAiCopilotStore.getState().isOpen).toBe(false);
   });
 
@@ -87,11 +116,10 @@ describe("AiCopilotDrawer", () => {
       </MemoryRouter>
     );
 
-    const input = screen.getByPlaceholderText(/Ask AI Copilot|Hỏi AI Copilot/i);
-    fireEvent.change(input, { target: { value: "Summarize progress" } });
-
-    const sendBtn = screen.getByRole("button", { name: /Send|Gửi/i });
-    fireEvent.click(sendBtn);
+    fireEvent.change(screen.getByLabelText("Message AI Assistant"), {
+      target: { value: "Summarize progress" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^Send$/i }));
 
     expect(sendMessageSpy).toHaveBeenCalledWith("Summarize progress", "b-1");
   });
@@ -103,8 +131,45 @@ describe("AiCopilotDrawer", () => {
       </MemoryRouter>
     );
 
-    const expandBtn = screen.getByRole("button", { name: /Open full page|Mở toàn màn hình/i });
-    fireEvent.click(expandBtn);
+    fireEvent.click(screen.getByRole("button", { name: /Open full page/i }));
     expect(mockNavigate).toHaveBeenCalledWith(`${ROUTES.AI_ASSISTANT}?boardId=b-1`);
+  });
+
+  it("renders ProposalReviewCard for active conversation proposals and listens to AI_PROPOSAL_UPDATED", async () => {
+    const listPropSpy = vi.spyOn(aiApi, "listProposals").mockResolvedValue([]);
+    useAiCopilotStore.setState({
+      activeConversationId: "conv-1",
+      proposalsByConversation: {
+        "conv-1": [
+          {
+            id: "prop-drawer-1",
+            boardId: "b-1",
+            conversationId: "conv-1",
+            requestedBy: "u-1",
+            actionType: "CREATE_CARD",
+            status: "PENDING",
+            summary: "Drawer proposal item",
+            payloadJson: { title: "Drawer Task", priority: "LOW" },
+            expiresAt: "2099-01-01T00:00:00.000Z",
+            createdAt: "2026-12-20T00:00:00.000Z",
+          },
+        ],
+      },
+    });
+
+    render(
+      <MemoryRouter>
+        <AiCopilotDrawer boardId="b-1" onSelectCard={vi.fn()} />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText("Drawer proposal item")).toBeDefined();
+    expect(await screen.findByTestId("proposal-card-prop-drawer-1")).toBeDefined();
+
+    drawerRealtimeHandler?.({
+      event: "AI_PROPOSAL_UPDATED",
+      data: { boardId: "b-1", proposalId: "prop-drawer-1", status: "APPROVED" },
+    });
+    expect(listPropSpy).toHaveBeenCalled();
   });
 });

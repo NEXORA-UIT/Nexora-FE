@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 export interface SemanticSearchBoxProps {
   onSearch: (question: string) => void | Promise<void>;
   isLoading?: boolean;
+  disabled?: boolean;
   className?: string;
 }
 
@@ -17,13 +18,15 @@ const SUGGESTED_QUERIES = [
 export const SemanticSearchBox: React.FC<SemanticSearchBoxProps> = ({
   onSearch,
   isLoading = false,
+  disabled = false,
   className = "",
 }) => {
   const [question, setQuestion] = React.useState("");
+  const isLocked = isLoading || disabled;
 
   const handleSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!question.trim() || isLoading) return;
+    if (!question.trim() || isLocked) return;
     onSearch(question.trim());
   };
 
@@ -45,15 +48,15 @@ export const SemanticSearchBox: React.FC<SemanticSearchBoxProps> = ({
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
           onKeyDown={handleKeyDown}
-          disabled={isLoading}
+          disabled={isLocked}
           placeholder="Ask any question against your project knowledge (RAG)..."
-          className="h-11 w-full rounded-2xl border border-neutral-200/90 bg-white pl-10 pr-28 text-xs sm:text-sm text-neutral-900 placeholder:text-neutral-400 shadow-2xs focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+          className="h-11 w-full rounded-2xl border border-neutral-200/90 bg-white pl-10 pr-28 text-xs sm:text-sm text-neutral-900 placeholder:text-neutral-400 shadow-2xs focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 disabled:bg-neutral-50 disabled:text-neutral-400"
         />
         <div className="absolute right-2">
           <Button
             type="submit"
             size="sm"
-            disabled={!question.trim() || isLoading}
+            disabled={!question.trim() || isLocked}
             className="h-8 gap-1.5 rounded-xl bg-primary-600 px-3 text-xs font-semibold text-white shadow-2xs hover:bg-primary-700"
           >
             {isLoading ? (
@@ -82,8 +85,8 @@ export const SemanticSearchBox: React.FC<SemanticSearchBoxProps> = ({
               setQuestion(suggestion);
               onSearch(suggestion);
             }}
-            disabled={isLoading}
-            className="rounded-lg border border-neutral-200/60 bg-white px-2 py-0.5 text-[11px] font-medium text-neutral-600 hover:border-primary-300 hover:bg-primary-50/50 hover:text-primary-700 transition-colors"
+            disabled={isLocked}
+            className="rounded-lg border border-neutral-200/60 bg-white px-2 py-0.5 text-[11px] font-medium text-neutral-600 hover:border-primary-300 hover:bg-primary-50/50 hover:text-primary-700 transition-colors disabled:opacity-50"
           >
             {suggestion}
           </button>

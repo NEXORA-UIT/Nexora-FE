@@ -32,9 +32,9 @@ describe("CitationsBlock", () => {
   it("renders citation items with source title and snippet", () => {
     const citations = [
       {
-        chunk_id: "chk-1",
-        source_title: "Sprint Planning Doc",
-        page: 2,
+        chunkId: "chk-1",
+        fileName: "Sprint Planning Doc",
+        pageNumber: 2,
         snippet: "Mục tiêu sprint này là hoàn thành AI integration.",
       },
     ];
