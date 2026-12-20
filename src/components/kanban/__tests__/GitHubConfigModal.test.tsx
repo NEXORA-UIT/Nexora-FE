@@ -168,5 +168,6 @@ describe("GitHubConfigModal", () => {
       expect(githubApi.disconnectConnection).toHaveBeenCalledWith("board-1", "conn-1")
     );
     await waitFor(() => expect(screen.queryByText("NEXORA-UIT/be")).toBeNull());
+    await waitFor(() => expect(screen.queryByText('Disconnect "NEXORA-UIT/be"?')).toBeNull());
   });
 });

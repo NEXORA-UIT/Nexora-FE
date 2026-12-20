@@ -567,7 +567,7 @@ export const GitHubConfigModal: React.FC<GitHubConfigModalProps> = ({
       <ConfirmDialog
         open={pendingDisconnect !== null}
         onOpenChange={(open) => {
-          if (!open && !isDisconnecting) setPendingDisconnect(null);
+          if (!open) setPendingDisconnect(null);
         }}
         title={
           pendingDisconnect

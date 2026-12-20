@@ -212,7 +212,7 @@ export const BoardDetailPage: React.FC = () => {
 
   // Auto-open GitHub config modal after completing GitHub OAuth connect_repo flow
   React.useEffect(() => {
-    if (!board) return;
+    if (!board || (!canManageBoard && !isOwnerContextVerified)) return;
     const state = location.state as
       | { githubConnected?: boolean; providerUsername?: string }
       | null;
@@ -224,7 +224,15 @@ export const BoardDetailPage: React.FC = () => {
       }
       navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
     }
-  }, [board, canManageBoard, location.pathname, location.search, location.state, navigate]);
+  }, [
+    board,
+    canManageBoard,
+    isOwnerContextVerified,
+    location.pathname,
+    location.search,
+    location.state,
+    navigate,
+  ]);
   const isBoardArchived = board?.status === "ARCHIVED";
   const isWorkspaceArchivedVal = isWorkspaceArchived(workspace);
   const isWorkspaceFrozenVal = isWorkspaceFrozen(workspace);

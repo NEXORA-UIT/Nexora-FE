@@ -279,7 +279,7 @@ export const SystemAdminPage: React.FC = () => {
       />
       <ConfirmDialog
         open={pendingAction !== null}
-        onOpenChange={(open) => { if (!open && !isSubmittingAction) setPendingAction(null); }}
+        onOpenChange={(open) => { if (!open) setPendingAction(null); }}
         title={confirmationCopy.title}
         description={confirmationCopy.description}
         confirmLabel={confirmationCopy.confirmLabel}

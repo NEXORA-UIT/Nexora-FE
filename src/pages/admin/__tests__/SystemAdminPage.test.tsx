@@ -187,6 +187,9 @@ describe("SystemAdminPage", () => {
     });
 
     expect((await screen.findByTestId("ai-kill-switch-badge")).textContent).toBe("DISABLED");
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
   });
 
   it("locks a user account after confirming in ConfirmDialog", async () => {
@@ -213,6 +216,9 @@ describe("SystemAdminPage", () => {
     });
 
     expect(within(memberRow!).getByText("LOCKED")).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
   });
 
   it("freezes and unfreezes workspaces via ConfirmDialog", async () => {
@@ -243,6 +249,9 @@ describe("SystemAdminPage", () => {
     });
 
     expect(within(wsRow!).getByText("Frozen")).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
   });
 
   it("shows error alerts and allows retrying when API calls fail", async () => {
