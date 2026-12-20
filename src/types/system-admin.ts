@@ -91,3 +91,38 @@ export interface UpdateWorkspaceFreezeResponse {
   archivedAt: string | null;
   updatedAt: string;
 }
+
+export interface PromptFirewallMetrics {
+  totalScans?: number;
+  blockedInjections?: number;
+  redactedSecrets?: number;
+  canaryAlerts?: number;
+  [key: string]: unknown;
+}
+
+export interface SecurityOverviewResponse {
+  firewall: {
+    configured: boolean;
+    reachable: boolean;
+    metrics: PromptFirewallMetrics | null;
+  };
+  vault: {
+    provider: "infisical" | "local-aes-256-gcm";
+    healthy: boolean;
+    configured: boolean;
+  };
+  gateway: {
+    litellmConfigured: boolean;
+    promptFirewallConfigured: boolean;
+  };
+  tokens: {
+    activeGithubConnections: number;
+    activeOAuthAccounts: number;
+  };
+}
+
+export interface PanicRevokeTokensResponse {
+  revokedGithubTokens: number;
+  revokedOAuthTokens: number;
+  revokedAt: string;
+}

@@ -2,12 +2,14 @@ import * as React from "react";
 import {
   AlertTriangle,
   Building2,
+  KeyRound,
   Loader2,
   Lock,
   Power,
   RefreshCw,
   Search,
   ShieldAlert,
+  ShieldCheck,
   Snowflake,
   Unlock,
   Users,
@@ -27,6 +29,7 @@ import type {
   AdminWorkspaceFilterStatus,
   AdminWorkspaceItem,
   AiKillSwitchStatus,
+  SecurityOverviewResponse,
 } from "@/types";
 
 const PAGE_LIMIT = 20;
@@ -45,6 +48,9 @@ type PendingConfirmation =
       kind: "workspace-freeze";
       workspace: AdminWorkspaceItem;
       nextFrozen: boolean;
+    }
+  | {
+      kind: "panic-revoke";
     };
 
 function formatDateTime(value?: string | null): string {
@@ -79,6 +85,12 @@ export const SystemAdminPage: React.FC = () => {
   const [maintenanceMessageInput, setMaintenanceMessageInput] = React.useState("");
   const [isLoadingKillSwitch, setIsLoadingKillSwitch] = React.useState(true);
   const [killSwitchError, setKillSwitchError] = React.useState<string | null>(null);
+
+  // Security & Vault (SOC) state
+  const [securityOverview, setSecurityOverview] =
+    React.useState<SecurityOverviewResponse | null>(null);
+  const [isLoadingSecurity, setIsLoadingSecurity] = React.useState(true);
+  const [securityError, setSecurityError] = React.useState<string | null>(null);
 
   // Users state
   const [users, setUsers] = React.useState<AdminUserItem[]>([]);
@@ -117,6 +129,21 @@ export const SystemAdminPage: React.FC = () => {
       );
     } finally {
       setIsLoadingKillSwitch(false);
+    }
+  }, []);
+
+  const loadSecurityOverview = React.useCallback(async () => {
+    setIsLoadingSecurity(true);
+    setSecurityError(null);
+    try {
+      const overview = await systemAdminApi.getSecurityOverview();
+      setSecurityOverview(overview);
+    } catch (error) {
+      setSecurityError(
+        getUserFacingApiError(error, "Failed to load Security & Vault overview.")
+      );
+    } finally {
+      setIsLoadingSecurity(false);
     }
   }, []);
 
@@ -165,6 +192,10 @@ export const SystemAdminPage: React.FC = () => {
   }, [loadKillSwitch]);
 
   React.useEffect(() => {
+    void loadSecurityOverview();
+  }, [loadSecurityOverview]);
+
+  React.useEffect(() => {
     void loadUsers();
   }, [loadUsers]);
 
@@ -173,7 +204,12 @@ export const SystemAdminPage: React.FC = () => {
   }, [loadWorkspaces]);
 
   const handleRefreshAll = () => {
-    void Promise.all([loadKillSwitch(), loadUsers(), loadWorkspaces()]);
+    void Promise.all([
+      loadKillSwitch(),
+      loadSecurityOverview(),
+      loadUsers(),
+      loadWorkspaces(),
+    ]);
   };
 
   const handleConfirmAction = async () => {
@@ -229,6 +265,12 @@ export const SystemAdminPage: React.FC = () => {
             ? `Froze workspace "${updated.name}".`
             : `Unfroze workspace "${updated.name}".`
         );
+      } else if (pendingAction.kind === "panic-revoke") {
+        const result = await systemAdminApi.panicRevokeTokens();
+        toast.success(
+          `Revoked ${result.revokedGithubTokens} GitHub token(s) and ${result.revokedOAuthTokens} OAuth token(s).`
+        );
+        await loadSecurityOverview();
       }
     } catch (error) {
       toast.error(
@@ -283,6 +325,16 @@ export const SystemAdminPage: React.FC = () => {
           };
     }
 
+    if (pendingAction.kind === "panic-revoke") {
+      return {
+        title: "Revoke all integration tokens?",
+        description:
+          "This immediately clears all active GitHub and OAuth integration tokens across every workspace. Users will need to reconnect their accounts to restore access.",
+        confirmLabel: "Revoke All Tokens",
+        variant: "destructive" as const,
+      };
+    }
+
     return pendingAction.nextFrozen
       ? {
           title: `Freeze workspace "${pendingAction.workspace.name}"?`,
@@ -315,7 +367,12 @@ export const SystemAdminPage: React.FC = () => {
             variant="outline"
             size="sm"
             onClick={handleRefreshAll}
-            disabled={isLoadingKillSwitch && isLoadingUsers && isLoadingWorkspaces}
+            disabled={
+              isLoadingKillSwitch &&
+              isLoadingSecurity &&
+              isLoadingUsers &&
+              isLoadingWorkspaces
+            }
           >
             <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
             Refresh All
@@ -417,6 +474,170 @@ export const SystemAdminPage: React.FC = () => {
               onChange={(e) => setMaintenanceMessageInput(e.target.value)}
               helperText="Included in the error message returned to users while AI services are disabled."
             />
+          </div>
+        )}
+      </section>
+
+      {/* Security & Vault (SOC) Card */}
+      <section
+        aria-labelledby="soc-security-heading"
+        className="rounded-xl border border-neutral-200 bg-white p-5 shadow-sm"
+      >
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary-50 text-primary-600">
+              <ShieldCheck className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2
+                  id="soc-security-heading"
+                  className="text-base font-semibold text-neutral-900"
+                >
+                  Security &amp; Vault (SOC)
+                </h2>
+                {!isLoadingSecurity && !securityError && securityOverview && (
+                  <>
+                    <Badge
+                      variant={securityOverview.firewall.reachable ? "success" : "error"}
+                      size="md"
+                      data-testid="firewall-status-badge"
+                    >
+                      {securityOverview.firewall.reachable
+                        ? "Firewall Online"
+                        : "Firewall Offline"}
+                    </Badge>
+                    <Badge
+                      variant={
+                        securityOverview.vault.provider === "infisical"
+                          ? "primary"
+                          : "secondary"
+                      }
+                      size="md"
+                      data-testid="vault-provider-badge"
+                    >
+                      {securityOverview.vault.provider === "infisical"
+                        ? "Infisical"
+                        : "Local AES-256-GCM"}
+                    </Badge>
+                  </>
+                )}
+              </div>
+              <p className="mt-1 text-sm text-neutral-600">
+                Live Prompt Firewall telemetry, credential vault health, and emergency
+                integration token revocation.
+              </p>
+            </div>
+          </div>
+
+          <div className="shrink-0">
+            {isLoadingSecurity ? (
+              <div className="flex items-center gap-2 text-xs text-neutral-500">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Loading telemetry...
+              </div>
+            ) : securityError ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => void loadSecurityOverview()}
+              >
+                Retry
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                disabled={isSubmittingAction}
+                onClick={() => setPendingAction({ kind: "panic-revoke" })}
+              >
+                <KeyRound className="mr-1.5 h-3.5 w-3.5" />
+                Panic Revoke All Integration Tokens
+              </Button>
+            )}
+          </div>
+        </div>
+
+        {securityError && (
+          <div
+            role="alert"
+            className="mt-4 flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700"
+          >
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            <span>{securityError}</span>
+          </div>
+        )}
+
+        {!isLoadingSecurity && !securityError && securityOverview && (
+          <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            <div className="rounded-lg border border-neutral-200 bg-neutral-50/70 p-3">
+              <div className="text-xs font-medium text-neutral-500">
+                Blocked Injections
+              </div>
+              <div
+                className="mt-1 text-xl font-semibold text-neutral-900"
+                data-testid="soc-blocked-injections"
+              >
+                {Number(securityOverview.firewall.metrics?.blockedInjections ?? 0)}
+              </div>
+            </div>
+            <div className="rounded-lg border border-neutral-200 bg-neutral-50/70 p-3">
+              <div className="text-xs font-medium text-neutral-500">
+                Redacted Secrets
+              </div>
+              <div
+                className="mt-1 text-xl font-semibold text-neutral-900"
+                data-testid="soc-redacted-secrets"
+              >
+                {Number(securityOverview.firewall.metrics?.redactedSecrets ?? 0)}
+              </div>
+            </div>
+            <div className="rounded-lg border border-neutral-200 bg-neutral-50/70 p-3">
+              <div className="text-xs font-medium text-neutral-500">
+                Canary Alerts
+              </div>
+              <div
+                className="mt-1 text-xl font-semibold text-neutral-900"
+                data-testid="soc-canary-alerts"
+              >
+                {Number(securityOverview.firewall.metrics?.canaryAlerts ?? 0)}
+              </div>
+            </div>
+            <div className="rounded-lg border border-neutral-200 bg-neutral-50/70 p-3">
+              <div className="text-xs font-medium text-neutral-500">
+                Total Scans
+              </div>
+              <div
+                className="mt-1 text-xl font-semibold text-neutral-900"
+                data-testid="soc-total-scans"
+              >
+                {Number(securityOverview.firewall.metrics?.totalScans ?? 0)}
+              </div>
+            </div>
+            <div className="rounded-lg border border-neutral-200 bg-neutral-50/70 p-3">
+              <div className="text-xs font-medium text-neutral-500">
+                GitHub Tokens
+              </div>
+              <div
+                className="mt-1 text-xl font-semibold text-neutral-900"
+                data-testid="soc-github-tokens"
+              >
+                {securityOverview.tokens.activeGithubConnections}
+              </div>
+            </div>
+            <div className="rounded-lg border border-neutral-200 bg-neutral-50/70 p-3">
+              <div className="text-xs font-medium text-neutral-500">
+                OAuth Tokens
+              </div>
+              <div
+                className="mt-1 text-xl font-semibold text-neutral-900"
+                data-testid="soc-oauth-tokens"
+              >
+                {securityOverview.tokens.activeOAuthAccounts}
+              </div>
+            </div>
           </div>
         )}
       </section>

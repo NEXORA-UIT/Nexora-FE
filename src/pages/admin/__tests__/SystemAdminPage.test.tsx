@@ -8,6 +8,8 @@ vi.mock("@/apis/system-admin.api", () => ({
   systemAdminApi: {
     getAiKillSwitch: vi.fn(),
     setAiKillSwitch: vi.fn(),
+    getSecurityOverview: vi.fn(),
+    panicRevokeTokens: vi.fn(),
     listUsers: vi.fn(),
     updateUserStatus: vi.fn(),
     listWorkspaces: vi.fn(),
@@ -96,6 +98,32 @@ describe("SystemAdminPage", () => {
       maintenanceMessage: null,
       updatedBy: null,
       updatedAt: "2026-12-19T10:00:00.000Z",
+    });
+
+    vi.mocked(systemAdminApi.getSecurityOverview).mockResolvedValue({
+      firewall: {
+        configured: true,
+        reachable: true,
+        metrics: {
+          blockedInjections: 12,
+          redactedSecrets: 4,
+          canaryAlerts: 1,
+          totalScans: 148,
+        },
+      },
+      vault: {
+        provider: "local-aes-256-gcm",
+        healthy: true,
+        configured: true,
+      },
+      gateway: {
+        litellmConfigured: true,
+        promptFirewallConfigured: true,
+      },
+      tokens: {
+        activeGithubConnections: 3,
+        activeOAuthAccounts: 5,
+      },
     });
 
     vi.mocked(systemAdminApi.listUsers).mockResolvedValue({
@@ -228,5 +256,46 @@ describe("SystemAdminPage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /^retry$/i }));
     expect((await screen.findByTestId("ai-kill-switch-badge")).textContent).toBe("ACTIVE");
+  });
+
+  it("renders Security & Vault (SOC) telemetry and vault badges", async () => {
+    render(<SystemAdminPage />);
+
+    expect((await screen.findByTestId("firewall-status-badge")).textContent).toBe(
+      "Firewall Online"
+    );
+    expect(screen.getByTestId("vault-provider-badge").textContent).toBe(
+      "Local AES-256-GCM"
+    );
+    expect(screen.getByTestId("soc-blocked-injections").textContent).toBe("12");
+    expect(screen.getByTestId("soc-redacted-secrets").textContent).toBe("4");
+    expect(screen.getByTestId("soc-canary-alerts").textContent).toBe("1");
+    expect(screen.getByTestId("soc-total-scans").textContent).toBe("148");
+    expect(screen.getByTestId("soc-github-tokens").textContent).toBe("3");
+    expect(screen.getByTestId("soc-oauth-tokens").textContent).toBe("5");
+  });
+
+  it("revokes all integration tokens after confirming in ConfirmDialog", async () => {
+    vi.mocked(systemAdminApi.panicRevokeTokens).mockResolvedValue({
+      revokedGithubTokens: 3,
+      revokedOAuthTokens: 5,
+      revokedAt: "2026-12-20T04:00:00.000Z",
+    });
+
+    render(<SystemAdminPage />);
+
+    await screen.findByTestId("firewall-status-badge");
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /panic revoke all integration tokens/i })
+    );
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/revoke all integration tokens/i)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: /revoke all tokens/i }));
+
+    await waitFor(() => {
+      expect(systemAdminApi.panicRevokeTokens).toHaveBeenCalledTimes(1);
+    });
   });
 });

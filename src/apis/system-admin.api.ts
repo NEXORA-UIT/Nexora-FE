@@ -6,6 +6,8 @@ import type {
   AdminWorkspaceListResponse,
   AiKillSwitchStatus,
   ApiSuccessResponse,
+  PanicRevokeTokensResponse,
+  SecurityOverviewResponse,
   SetAiKillSwitchRequest,
   UpdateAdminUserStatusRequest,
   UpdateAdminUserStatusResponse,
@@ -91,6 +93,20 @@ export const systemAdminApi = {
     const response = await apiClient.patch<
       ApiSuccessResponse<UpdateWorkspaceFreezeResponse>
     >(`/system-admin/workspaces/${workspaceId}/freeze`, payload);
+    return response.data.data;
+  },
+
+  async getSecurityOverview(): Promise<SecurityOverviewResponse> {
+    const response = await apiClient.get<
+      ApiSuccessResponse<SecurityOverviewResponse>
+    >("/system-admin/security/overview");
+    return response.data.data;
+  },
+
+  async panicRevokeTokens(): Promise<PanicRevokeTokensResponse> {
+    const response = await apiClient.post<
+      ApiSuccessResponse<PanicRevokeTokensResponse>
+    >("/system-admin/security/panic-revoke");
     return response.data.data;
   },
 };
