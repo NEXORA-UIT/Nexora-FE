@@ -39,6 +39,7 @@ export interface ProposalReviewCardProps {
   canDecide: boolean;
   roleResolved: boolean;
   aiDisabledMessage?: string | null;
+  hideAiDisabledBanner?: boolean;
   isSubmitting?: boolean;
   isReplay?: boolean;
   error?: ProposalActionError | null;
@@ -51,11 +52,18 @@ export interface ProposalReviewCardProps {
   onOpenCard?: (cardId: string) => void;
 }
 
-const STATUS_BADGE_STYLES: Record<string, string> = {
-  PENDING: "bg-amber-50 text-amber-700 border-amber-200",
-  APPROVED: "bg-emerald-50 text-emerald-700 border-emerald-200",
-  REJECTED: "bg-rose-50 text-rose-700 border-rose-200",
-  EXPIRED: "bg-neutral-100 text-neutral-600 border-neutral-200",
+const STATUS_TEXT_STYLES: Record<string, string> = {
+  PENDING: "text-amber-700",
+  APPROVED: "text-emerald-700",
+  REJECTED: "text-rose-700",
+  EXPIRED: "text-neutral-500",
+};
+
+const STATUS_DOT_STYLES: Record<string, string> = {
+  PENDING: "bg-amber-500",
+  APPROVED: "bg-emerald-500",
+  REJECTED: "bg-rose-500",
+  EXPIRED: "bg-neutral-400",
 };
 
 function formatExpiresLabel(expiresAt?: string): string | null {
@@ -77,6 +85,7 @@ export const ProposalReviewCard: React.FC<ProposalReviewCardProps> = ({
   canDecide,
   roleResolved,
   aiDisabledMessage = null,
+  hideAiDisabledBanner = false,
   isSubmitting = false,
   isReplay = false,
   error = null,
@@ -85,18 +94,23 @@ export const ProposalReviewCard: React.FC<ProposalReviewCardProps> = ({
   onRefresh,
   onOpenCard,
 }) => {
+  const effectivePayload =
+    proposal.status === "APPROVED" && proposal.editedPayload
+      ? proposal.editedPayload
+      : proposal.payloadJson;
+
   const [draft, setDraft] = useState<ProposalDraft>(() =>
-    buildInitialDraft(proposal.actionType, proposal.payloadJson)
+    buildInitialDraft(proposal.actionType, effectivePayload)
   );
   const [isEditing, setIsEditing] = useState(false);
   const [confirmingReject, setConfirmingReject] = useState(false);
   const [lastAttemptDecision, setLastAttemptDecision] = useState<AiProposalDecision>("APPROVE");
 
   useEffect(() => {
-    setDraft(buildInitialDraft(proposal.actionType, proposal.payloadJson));
+    setDraft(buildInitialDraft(proposal.actionType, effectivePayload));
     setIsEditing(false);
     setConfirmingReject(false);
-  }, [proposal.id, proposal.actionType, proposal.payloadJson, proposal.status]);
+  }, [proposal.id, proposal.actionType, effectivePayload, proposal.status]);
 
   const cardsById = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards]);
   const meta = extractProposalMeta(proposal);
@@ -168,34 +182,51 @@ export const ProposalReviewCard: React.FC<ProposalReviewCardProps> = ({
     : "Approve";
 
   const rootCard = draft.rootCardId ? cardsById.get(draft.rootCardId) : undefined;
+  const hasVisibleRows =
+    draft.items.length > 0 &&
+    !(
+      proposal.actionType === "CREATE_CARD" &&
+      displayStatus !== "PENDING" &&
+      !draft.items[0].title.trim()
+    );
 
   return (
     <div
       data-testid={`proposal-card-${proposal.id}`}
       className={cn(
-        "rounded-xl border border-neutral-200/90 bg-neutral-50/60 p-3 text-xs",
-        compact ? "space-y-2" : "space-y-2.5"
+        "rounded-xl border border-neutral-200 bg-white text-xs",
+        compact ? "p-3 space-y-2" : "p-3.5 space-y-2.5"
       )}
     >
-      {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="rounded-md border border-primary-200 bg-primary-50 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-primary-700">
+      {/* Header: clean metadata line (no rainbow pills) */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px]">
+          <span className="font-semibold text-neutral-700">
             {formatActionTypeLabel(proposal.actionType)}
           </span>
+          <span className="text-neutral-300">·</span>
           <span
             className={cn(
-              "rounded-full border px-2 py-0.5 text-[10px] font-semibold",
-              STATUS_BADGE_STYLES[displayStatus] ?? STATUS_BADGE_STYLES.PENDING
+              "inline-flex items-center gap-1 font-medium",
+              STATUS_TEXT_STYLES[displayStatus] ?? STATUS_TEXT_STYLES.PENDING
             )}
           >
+            <span
+              className={cn(
+                "h-1.5 w-1.5 rounded-full",
+                STATUS_DOT_STYLES[displayStatus] ?? STATUS_DOT_STYLES.PENDING
+              )}
+            />
             {displayStatus}
           </span>
           {expiresLabel && (
-            <span className="inline-flex items-center gap-1 text-[10px] text-neutral-500">
-              <Clock className="h-3 w-3" />
-              {expiresLabel}
-            </span>
+            <>
+              <span className="text-neutral-300">·</span>
+              <span className="inline-flex items-center gap-1 tabular-nums text-neutral-400">
+                <Clock className="h-3 w-3" />
+                {expiresLabel}
+              </span>
+            </>
           )}
         </div>
 
@@ -204,7 +235,7 @@ export const ProposalReviewCard: React.FC<ProposalReviewCardProps> = ({
             <button
               type="button"
               onClick={() => setIsEditing((prev) => !prev)}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-neutral-200 bg-white px-2 py-0.5 text-[10px] font-medium text-neutral-700 hover:bg-neutral-50"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-800"
             >
               <Pencil className="h-3 w-3" />
               {isEditing ? "Done" : "Edit"}
@@ -213,7 +244,7 @@ export const ProposalReviewCard: React.FC<ProposalReviewCardProps> = ({
               <button
                 type="button"
                 onClick={handleResetEdits}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] text-neutral-500 hover:bg-neutral-100 hover:text-neutral-700"
+                className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-700"
                 title="Reset edits"
               >
                 <RotateCcw className="h-3 w-3" />
@@ -224,34 +255,33 @@ export const ProposalReviewCard: React.FC<ProposalReviewCardProps> = ({
         )}
       </div>
 
-      {/* Summary & AI metadata */}
+      {/* Summary & quiet metadata */}
       <div className="space-y-1">
-        <p className="font-medium text-neutral-900">{proposal.summary}</p>
+        <p className="text-[13px] font-semibold leading-snug text-neutral-900">
+          {proposal.summary}
+        </p>
         {meta.reason && (
-          <p className="flex items-start gap-1 text-[11px] text-neutral-600">
-            <Info className="mt-0.5 h-3 w-3 shrink-0 text-neutral-400" />
-            <span>{meta.reason}</span>
-          </p>
+          <p className="text-[11px] leading-relaxed text-neutral-500">{meta.reason}</p>
         )}
         {meta.assignmentWarning && (
-          <p className="flex items-start gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] text-amber-800">
-            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <p className="flex items-center gap-1.5 text-[11px] text-amber-700">
+            <AlertTriangle className="h-3 w-3 shrink-0" />
             <span>{meta.assignmentWarning}</span>
           </p>
         )}
         {proposal.actionType === "BREAKDOWN_CARD_TASKS" && rootCard && (
-          <p className="text-[11px] text-neutral-600">
-            Target card:{" "}
-            <span className="font-medium text-neutral-800">
+          <p className="text-[11px] text-neutral-500">
+            Target:{" "}
+            <span className="font-medium text-neutral-700">
               {rootCard.code ? `${rootCard.code}: ${rootCard.title}` : rootCard.title}
             </span>
           </p>
         )}
       </div>
 
-      {/* Action item rows */}
-      {draft.items.length > 0 && (
-        <div className="space-y-1.5">
+      {/* Action item rows divided by hairlines (no nested boxes) */}
+      {hasVisibleRows && (
+        <div className="divide-y divide-neutral-100 border-t border-neutral-100">
           {draft.items.map((item, idx) => (
             <ProposalCardEditRow
               key={item.key}
@@ -276,36 +306,34 @@ export const ProposalReviewCard: React.FC<ProposalReviewCardProps> = ({
         </p>
       )}
 
-      {/* Replay & decision result banners */}
-      {isReplay && (
-        <div className="flex items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-2 py-1.5 text-[11px] text-blue-800">
-          <Info className="h-3.5 w-3.5 shrink-0" />
-          <span>Already executed (idempotent replay).</span>
-        </div>
-      )}
-
-      {resultSummary && (
-        <div
-          className={cn(
-            "flex flex-wrap items-center justify-between gap-2 rounded-md border px-2 py-1.5 text-[11px]",
-            proposal.status === "APPROVED"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-              : "border-neutral-200 bg-white text-neutral-600"
-          )}
-        >
-          <span className="inline-flex items-center gap-1.5">
+      {/* Unified execution result / replay footer line (single quiet row) */}
+      {(isReplay || resultSummary) && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-neutral-100 pt-2 text-[11px]">
+          <span
+            className={cn(
+              "inline-flex flex-wrap items-center gap-1.5",
+              proposal.status === "APPROVED" ? "text-emerald-700" : "text-neutral-600"
+            )}
+          >
             {proposal.status === "APPROVED" ? (
               <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+            ) : proposal.status === "REJECTED" ? (
+              <XCircle className="h-3.5 w-3.5 shrink-0 text-neutral-400" />
             ) : (
-              <XCircle className="h-3.5 w-3.5 shrink-0" />
+              <Info className="h-3.5 w-3.5 shrink-0 text-neutral-400" />
             )}
-            {resultSummary.summary}
+            {resultSummary && <span>{resultSummary.summary}</span>}
+            {isReplay && (
+              <span className="text-neutral-500">
+                {resultSummary ? "· " : ""}Already executed (idempotent replay)
+              </span>
+            )}
           </span>
-          {resultSummary.primaryCardId && onOpenCard && (
+          {resultSummary?.primaryCardId && onOpenCard && (
             <button
               type="button"
               onClick={() => onOpenCard(resultSummary.primaryCardId!)}
-              className="inline-flex cursor-pointer items-center gap-1 font-semibold text-emerald-700 underline hover:text-emerald-900"
+              className="inline-flex cursor-pointer items-center gap-1 font-medium text-neutral-700 underline decoration-neutral-300 underline-offset-2 hover:text-neutral-900"
             >
               Open card
               <ExternalLink className="h-3 w-3" />
@@ -314,19 +342,19 @@ export const ProposalReviewCard: React.FC<ProposalReviewCardProps> = ({
         </div>
       )}
 
-      {/* Kill-Switch notice */}
-      {aiDisabledMessage && displayStatus === "PENDING" && (
-        <div className="flex items-start gap-1.5 rounded-md border border-amber-200 bg-amber-50 px-2 py-1.5 text-[11px] text-amber-900">
+      {/* Kill-Switch notice (suppressed inside panel when parent shows one banner) */}
+      {aiDisabledMessage && !hideAiDisabledBanner && displayStatus === "PENDING" && (
+        <div className="flex items-start gap-1.5 border-t border-neutral-100 pt-2 text-[11px] text-amber-800">
           <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           <span>{aiDisabledMessage}</span>
         </div>
       )}
 
-      {/* Action error banner */}
+      {/* Action error: left accent border instead of noisy filled card */}
       {error && (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-rose-200 bg-rose-50 px-2 py-1.5 text-[11px] text-rose-800"
+          className="flex flex-wrap items-center justify-between gap-2 border-l-2 border-rose-500 bg-rose-50/50 py-1.5 pl-2.5 pr-2 text-[11px] text-rose-800"
         >
           <span>{error.message}</span>
           <div className="flex items-center gap-1.5">
@@ -336,7 +364,7 @@ export const ProposalReviewCard: React.FC<ProposalReviewCardProps> = ({
                 size="sm"
                 variant="outline"
                 onClick={onRefresh}
-                className="h-6 border-rose-300 bg-white px-2 text-[10px] text-rose-800 hover:bg-rose-100"
+                className="h-6 border-neutral-300 bg-white px-2 text-[11px] text-neutral-700 hover:bg-neutral-50"
               >
                 <RefreshCw className="mr-1 h-3 w-3" />
                 Refresh Proposals
@@ -349,7 +377,7 @@ export const ProposalReviewCard: React.FC<ProposalReviewCardProps> = ({
                 variant="outline"
                 onClick={handleRetry}
                 disabled={isSubmitting}
-                className="h-6 border-rose-300 bg-white px-2 text-[10px] text-rose-800 hover:bg-rose-100"
+                className="h-6 border-neutral-300 bg-white px-2 text-[11px] text-neutral-700 hover:bg-neutral-50"
               >
                 Retry
               </Button>

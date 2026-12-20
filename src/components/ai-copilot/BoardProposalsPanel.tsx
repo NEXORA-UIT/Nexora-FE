@@ -1,6 +1,6 @@
 import React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { Loader2, RefreshCw, ShieldAlert, Sparkles, X } from "lucide-react";
+import { Loader2, RefreshCw, ShieldAlert, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { BoardMember, KanbanCard, KanbanList } from "@/types";
@@ -76,40 +76,30 @@ export const BoardProposalsPanel: React.FC<BoardProposalsPanelProps> = ({
           aria-describedby="board-proposals-desc"
           className="fixed inset-y-0 right-0 z-50 flex w-full flex-col bg-white shadow-2xl sm:max-w-xl"
         >
-          {/* Header */}
-          <div className="flex items-center justify-between border-b border-neutral-200 px-4 py-3">
+          {/* Header: minimal, crisp, zero clutter */}
+          <div className="flex items-center justify-between px-5 pt-4 pb-2">
             <div className="flex items-center gap-2">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary-50 text-primary-700">
-                <Sparkles className="h-4 w-4" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <DialogPrimitive.Title className="text-sm font-bold text-neutral-900">
-                    Board Proposals
-                  </DialogPrimitive.Title>
-                  {pendingCount > 0 && (
-                    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
-                      {pendingCount} pending
-                    </span>
-                  )}
-                </div>
-                <DialogPrimitive.Description
-                  id="board-proposals-desc"
-                  className="text-[11px] text-neutral-500"
-                >
-                  Review, edit, and approve or reject AI-proposed board changes.
-                </DialogPrimitive.Description>
-              </div>
+              <DialogPrimitive.Title className="text-[15px] font-semibold tracking-tight text-neutral-900">
+                Board Proposals
+              </DialogPrimitive.Title>
+              {pendingCount > 0 && (
+                <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium tabular-nums text-neutral-600">
+                  {pendingCount} pending
+                </span>
+              )}
             </div>
+            <DialogPrimitive.Description id="board-proposals-desc" className="sr-only">
+              Review, edit, and approve or reject AI-proposed board changes.
+            </DialogPrimitive.Description>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1">
               <Button
                 type="button"
                 size="sm"
-                variant="outline"
+                variant="ghost"
                 disabled={isLoading}
                 onClick={onRefresh}
-                className="h-7 gap-1 px-2.5 text-[11px]"
+                className="h-7 gap-1 px-2 text-[11px] text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900"
               >
                 <RefreshCw className={cn("h-3 w-3", isLoading && "animate-spin")} />
                 Refresh
@@ -118,15 +108,15 @@ export const BoardProposalsPanel: React.FC<BoardProposalsPanelProps> = ({
                 type="button"
                 aria-label="Close proposals panel"
                 onClick={onClose}
-                className="cursor-pointer rounded-lg p-1.5 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800"
+                className="cursor-pointer rounded-md p-1.5 text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-800"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
           </div>
 
-          {/* Filter pills */}
-          <div className="flex flex-wrap items-center gap-1.5 border-b border-neutral-200 bg-neutral-50/70 px-4 py-2">
+          {/* Underline tabs instead of heavy pill buttons */}
+          <div className="flex items-center gap-4 overflow-x-auto overflow-y-hidden border-b border-neutral-200 px-5">
             {FILTERS.map((status) => {
               const active = filterStatus === status;
               return (
@@ -135,31 +125,31 @@ export const BoardProposalsPanel: React.FC<BoardProposalsPanelProps> = ({
                   type="button"
                   onClick={() => onFilterChange(status)}
                   className={cn(
-                    "cursor-pointer rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors",
+                    "shrink-0 cursor-pointer border-b-2 pb-2 pt-1.5 text-[12px] font-medium transition-colors",
                     active
-                      ? "border-primary-600 bg-primary-600 text-white"
-                      : "border-neutral-200 bg-white text-neutral-600 hover:bg-neutral-100"
+                      ? "border-neutral-900 text-neutral-900"
+                      : "border-transparent text-neutral-500 hover:text-neutral-800"
                   )}
                 >
-                  {status}
+                  {status === "ALL" ? "All" : status.charAt(0) + status.slice(1).toLowerCase()}
                 </button>
               );
             })}
           </div>
 
-          {/* Kill-Switch notice (reading stays available) */}
+          {/* Kill-Switch notice (single banner at top of panel; hidden in child cards) */}
           {aiDisabledMessage && (
-            <div className="mx-4 mt-3 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
+            <div className="mx-5 mt-3 flex items-start gap-2 border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-xs text-amber-900">
+              <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
               <div>
-                <p className="font-semibold">Read-only while AI is disabled</p>
+                <p className="font-medium">Read-only while AI is disabled</p>
                 <p className="text-[11px] text-amber-800">{aiDisabledMessage}</p>
               </div>
             </div>
           )}
 
           {/* Body */}
-          <div className="flex-1 space-y-3 overflow-y-auto px-4 py-3">
+          <div className="flex-1 space-y-2.5 overflow-y-auto bg-neutral-50/60 px-5 py-4">
             {isLoading && proposals.length === 0 ? (
               <div className="flex flex-col items-center justify-center gap-2 py-16 text-xs text-neutral-500">
                 <Loader2 className="h-5 w-5 animate-spin text-primary-600" />
@@ -185,6 +175,7 @@ export const BoardProposalsPanel: React.FC<BoardProposalsPanelProps> = ({
                   canDecide={canDecide}
                   roleResolved={roleResolved}
                   aiDisabledMessage={aiDisabledMessage}
+                  hideAiDisabledBanner={true}
                   isSubmitting={decidingProposalIds.includes(proposal.id)}
                   isReplay={Boolean(proposalReplays[proposal.id])}
                   error={proposalErrors[proposal.id] ?? null}

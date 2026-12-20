@@ -423,4 +423,45 @@ describe("ProposalReviewCard", () => {
     expect(screen.getByText(/AI maintenance active/)).toBeDefined();
     expect(screen.queryByRole("button", { name: /^Approve$/i })).toBeNull();
   });
+
+  it("uses editedPayload for APPROVED cards and hides empty (Untitled card) fallback rows", () => {
+    const { rerender } = render(
+      <ProposalReviewCard
+        proposal={makeProposal({
+          status: "APPROVED",
+          payloadJson: { title: "Original Title", priority: "LOW" },
+          editedPayload: { title: "Edited Approved Title", priority: "URGENT" },
+          decisionResultJson: { card: { id: "c-1", cardKey: "CARD-001", title: "Edited Approved Title" } },
+        })}
+        lists={lists}
+        members={members}
+        cards={cards}
+        canDecide={true}
+        roleResolved={true}
+        onDecide={vi.fn()}
+        onRefresh={vi.fn()}
+      />
+    );
+    expect(screen.getByText("Edited Approved Title")).toBeDefined();
+    expect(screen.queryByText("Original Title")).toBeNull();
+
+    rerender(
+      <ProposalReviewCard
+        proposal={makeProposal({
+          status: "APPROVED",
+          payloadJson: {},
+          decisionResultJson: { card: { id: "c-9", cardKey: "CARD-009", title: "Test card" } },
+        })}
+        lists={lists}
+        members={members}
+        cards={cards}
+        canDecide={true}
+        roleResolved={true}
+        onDecide={vi.fn()}
+        onRefresh={vi.fn()}
+      />
+    );
+    expect(screen.queryByText("(Untitled card)")).toBeNull();
+    expect(screen.getByText(/Created CARD-009: Test card/)).toBeDefined();
+  });
 });

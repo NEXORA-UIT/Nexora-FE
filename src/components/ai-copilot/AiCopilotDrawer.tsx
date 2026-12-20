@@ -126,16 +126,12 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({
     editedPayload?: Record<string, unknown>
   ) => {
     const outcome = await decideProposal(boardId, proposalId, decision, editedPayload);
-    if (outcome.ok && outcome.response) {
-      if (outcome.response.idempotentReplay) {
-        toast.info("Already executed (idempotent replay).");
-      } else {
-        toast.success(
-          decision === "APPROVE"
-            ? "Proposal approved and applied to board."
-            : "Proposal rejected."
-        );
-      }
+    if (outcome.ok && outcome.response && !outcome.response.idempotentReplay) {
+      toast.success(
+        decision === "APPROVE"
+          ? "Proposal approved and applied to board."
+          : "Proposal rejected."
+      );
     }
   };
 

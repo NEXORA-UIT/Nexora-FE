@@ -130,7 +130,7 @@ describe("BoardProposalsPanel", () => {
         onDecide={vi.fn()}
       />
     );
-    expect(screen.getAllByText(/Kill-Switch active/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Kill-Switch active/i)).toHaveLength(1);
     expect(screen.getByText(/Read-only while AI is disabled/i)).toBeDefined();
     expect(screen.getByText("Create dashboard card")).toBeDefined();
     expect(screen.queryByRole("button", { name: /^Approve$/i })).toBeNull();

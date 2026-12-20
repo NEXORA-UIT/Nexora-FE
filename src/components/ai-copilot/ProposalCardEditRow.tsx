@@ -63,13 +63,11 @@ export const ProposalCardEditRow: React.FC<ProposalCardEditRowProps> = ({
   return (
     <div
       className={cn(
-        "rounded-lg border px-2.5 py-2 text-xs transition-colors",
-        draftItem.selected
-          ? "border-neutral-200 bg-white"
-          : "border-dashed border-neutral-200 bg-neutral-50/70 opacity-65"
+        "py-2 text-xs transition-opacity",
+        !draftItem.selected && "opacity-50"
       )}
     >
-      <div className="flex items-start gap-2">
+      <div className="flex items-start gap-2.5">
         {isBatch && (
           <input
             type="checkbox"
@@ -81,42 +79,29 @@ export const ProposalCardEditRow: React.FC<ProposalCardEditRowProps> = ({
           />
         )}
 
-        <div className="min-w-0 flex-1 space-y-1.5">
+        <div className="min-w-0 flex-1 space-y-1">
           {/* Read-only summary view */}
           {!isEditing && (
             <>
               {(actionType === "CREATE_CARD" || actionType === "CREATE_CARDS_BATCH") && (
-                <div className="space-y-1">
+                <div className="space-y-0.5">
                   <p className="font-medium text-neutral-900">
                     {draftItem.title || "(Untitled card)"}
                   </p>
-                  {draftItem.description && (
-                    <p className="line-clamp-2 text-[11px] text-neutral-500">
-                      {draftItem.description}
-                    </p>
-                  )}
-                  <div className="flex flex-wrap gap-1.5 text-[10px] text-neutral-600">
-                    {draftItem.priority && (
-                      <span className="rounded bg-neutral-100 px-1.5 py-0.5 font-semibold">
-                        {draftItem.priority}
-                      </span>
-                    )}
-                    <span className="rounded bg-neutral-100 px-1.5 py-0.5">
-                      {formatListName(draftItem.listId, lists)}
-                    </span>
-                    {draftItem.dueDate && (
-                      <span className="rounded bg-neutral-100 px-1.5 py-0.5">
-                        Due {draftItem.dueDate}
-                      </span>
-                    )}
-                    {draftItem.assigneeIds.length > 0 && (
-                      <span className="rounded bg-neutral-100 px-1.5 py-0.5">
-                        {draftItem.assigneeIds
-                          .map((id) => membersById.get(id)?.name ?? id.slice(0, 6))
-                          .join(", ")}
-                      </span>
-                    )}
-                  </div>
+                  <p className="text-[11px] text-neutral-500">
+                    {[
+                      draftItem.priority || null,
+                      formatListName(draftItem.listId, lists),
+                      draftItem.dueDate ? `Due ${draftItem.dueDate}` : null,
+                      draftItem.assigneeIds.length > 0
+                        ? draftItem.assigneeIds
+                            .map((id) => membersById.get(id)?.name ?? id.slice(0, 6))
+                            .join(", ")
+                        : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </p>
                 </div>
               )}
 
@@ -400,18 +385,18 @@ export const ProposalCardEditRow: React.FC<ProposalCardEditRowProps> = ({
           )}
 
           {showDoneWarning && (
-            <p className="flex items-center gap-1 text-[10px] text-amber-700">
+            <p className="flex items-center gap-1 text-[11px] text-amber-700">
               <AlertTriangle className="h-3 w-3 shrink-0" />
               Moving to Done requires all upstream dependencies to be completed.
             </p>
           )}
 
           {draftItem.reason && (
-            <p className="text-[10px] text-neutral-500">Reason: {draftItem.reason}</p>
+            <p className="text-[11px] text-neutral-500">{draftItem.reason}</p>
           )}
 
           {draftItem.assignmentWarning && (
-            <p className="flex items-center gap-1 rounded bg-amber-50 px-1.5 py-0.5 text-[10px] text-amber-800">
+            <p className="flex items-center gap-1 text-[11px] text-amber-700">
               <AlertTriangle className="h-3 w-3 shrink-0" />
               {draftItem.assignmentWarning}
             </p>
