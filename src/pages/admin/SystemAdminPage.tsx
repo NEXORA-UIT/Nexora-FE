@@ -1,10 +1,12 @@
 import * as React from "react";
-import { RefreshCw } from "lucide-react";
+import { Link } from "react-router-dom";
+import { ArrowRight, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { systemAdminApi } from "@/apis/system-admin.api";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { ROUTES } from "@/constants/routes";
 import { useAuthStore } from "@/stores/auth.store";
 import { getUserFacingApiError } from "@/utils/api-error-message";
 import type {
@@ -21,9 +23,23 @@ import { AiKillSwitchCard } from "./components/AiKillSwitchCard";
 import { AiUsageCostCard } from "./components/AiUsageCostCard";
 import { SecurityIncidentsCard } from "./components/SecurityIncidentsCard";
 import { SecuritySocCard } from "./components/SecuritySocCard";
+import { WorkspaceLlmVaultSection } from "@/components/workspaces/WorkspaceLlmVaultSection";
 
 const PAGE_LIMIT = 20;
 const SEARCH_DEBOUNCE_MS = 250;
+
+export type AdminSection =
+  | "all"
+  | "overview"
+  | "users"
+  | "workspaces"
+  | "security"
+  | "ai-usage"
+  | "audit-logs";
+
+export interface SystemAdminPageProps {
+  section?: AdminSection;
+}
 
 type PendingConfirmation =
   | { kind: "kill-switch"; nextDisabled: boolean }
@@ -39,7 +55,52 @@ function useDebouncedValue<T>(value: T, delayMs: number): T {
   return debounced;
 }
 
-export const SystemAdminPage: React.FC = () => {
+const SECTION_META: Record<
+  AdminSection,
+  { eyebrow: string; title: string; description: string }
+> = {
+  all: {
+    eyebrow: "Platform governance",
+    title: "System administration",
+    description:
+      "Manage the global AI emergency kill-switch, platform user accounts, and workspace freeze states.",
+  },
+  overview: {
+    eyebrow: "Platform governance",
+    title: "Overview",
+    description:
+      "Live operational summary of AI services, platform accounts, workspaces, and security telemetry.",
+  },
+  users: {
+    eyebrow: "Access control",
+    title: "Users",
+    description: "Search platform accounts, review statuses, and lock or unlock user access.",
+  },
+  workspaces: {
+    eyebrow: "Access control",
+    title: "Workspaces",
+    description: "Inspect active workspaces and freeze or unfreeze access when required.",
+  },
+  security: {
+    eyebrow: "Security operations",
+    title: "Security & SOC",
+    description:
+      "Monitor prompt firewall telemetry, vault health, active integration tokens, and SOC incidents.",
+  },
+  "ai-usage": {
+    eyebrow: "AI governance",
+    title: "AI governance & usage",
+    description:
+      "Control the global AI emergency kill-switch and track token usage and estimated costs.",
+  },
+  "audit-logs": {
+    eyebrow: "Compliance",
+    title: "Audit logs",
+    description: "Review recorded security events and administrative incident logs across the platform.",
+  },
+};
+
+export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({ section = "all" }) => {
   const currentUser = useAuthStore((state) => state.user);
 
   const [killSwitch, setKillSwitch] = React.useState<AiKillSwitchStatus | null>(null);
@@ -68,6 +129,7 @@ export const SystemAdminPage: React.FC = () => {
   const [workspaceStatusFilter, setWorkspaceStatusFilter] = React.useState<"ALL" | AdminWorkspaceFilterStatus>("ALL");
   const [isLoadingWorkspaces, setIsLoadingWorkspaces] = React.useState(true);
   const [workspacesError, setWorkspacesError] = React.useState<string | null>(null);
+  const [selectedByokWorkspaceId, setSelectedByokWorkspaceId] = React.useState<string>("");
   const debouncedWorkspaceSearch = useDebouncedValue(workspaceSearch, SEARCH_DEBOUNCE_MS);
   const workspacesRequestIdRef = React.useRef(0);
 
@@ -145,13 +207,51 @@ export const SystemAdminPage: React.FC = () => {
     }
   }, [debouncedWorkspaceSearch, workspaceStatusFilter, workspacesPage]);
 
-  React.useEffect(() => { void loadKillSwitch(); }, [loadKillSwitch]);
-  React.useEffect(() => { void loadSecurityOverview(); }, [loadSecurityOverview]);
-  React.useEffect(() => { void loadUsers(); }, [loadUsers]);
-  React.useEffect(() => { void loadWorkspaces(); }, [loadWorkspaces]);
+  React.useEffect(() => {
+    if (section === "all" || section === "overview" || section === "ai-usage") {
+      void loadKillSwitch();
+    }
+  }, [loadKillSwitch, section]);
+
+  React.useEffect(() => {
+    if (section === "all" || section === "overview" || section === "security") {
+      void loadSecurityOverview();
+    }
+  }, [loadSecurityOverview, section]);
+
+  React.useEffect(() => {
+    if (section === "all" || section === "overview" || section === "users") {
+      void loadUsers();
+    }
+  }, [loadUsers, section]);
+
+  React.useEffect(() => {
+    if (section === "all" || section === "overview" || section === "workspaces" || section === "ai-usage") {
+      void loadWorkspaces();
+    }
+  }, [loadWorkspaces, section]);
+
+  React.useEffect(() => {
+    if (workspaces.length > 0 && !selectedByokWorkspaceId) {
+      setSelectedByokWorkspaceId(workspaces[0].id);
+    }
+  }, [workspaces, selectedByokWorkspaceId]);
 
   const handleRefreshAll = () => {
-    void Promise.all([loadKillSwitch(), loadSecurityOverview(), loadUsers(), loadWorkspaces()]);
+    const tasks: Array<Promise<void>> = [];
+    if (section === "all" || section === "overview" || section === "ai-usage") {
+      tasks.push(loadKillSwitch());
+    }
+    if (section === "all" || section === "overview" || section === "security") {
+      tasks.push(loadSecurityOverview());
+    }
+    if (section === "all" || section === "overview" || section === "users") {
+      tasks.push(loadUsers());
+    }
+    if (section === "all" || section === "overview" || section === "workspaces") {
+      tasks.push(loadWorkspaces());
+    }
+    void Promise.all(tasks);
   };
 
   const handlePanicRevoke = async (): Promise<boolean> => {
@@ -216,88 +316,227 @@ export const SystemAdminPage: React.FC = () => {
       : { title: `Unfreeze workspace "${pendingAction.workspace.name}"?`, description: "Unfreezing this workspace restores full editing and AI capabilities for its members.", confirmLabel: "Unfreeze Workspace", variant: "default" as const };
   }, [pendingAction]);
 
-  const isAnyLoading = isLoadingKillSwitch || isLoadingSecurity || isLoadingUsers || isLoadingWorkspaces;
+  const isAnyLoading =
+    (section === "all" || section === "overview" || section === "ai-usage") && isLoadingKillSwitch ||
+    (section === "all" || section === "overview" || section === "security") && isLoadingSecurity ||
+    (section === "all" || section === "overview" || section === "users") && isLoadingUsers ||
+    (section === "all" || section === "overview" || section === "workspaces") && isLoadingWorkspaces;
+
+  const meta = SECTION_META[section];
+
+  const handleLockIncidentUser = (user: { id: string; email: string; fullName: string }) => {
+    setPendingAction({
+      kind: "user-status",
+      user: {
+        id: user.id,
+        email: user.email,
+        fullName: user.fullName,
+        avatarUrl: null,
+        systemRole: "USER",
+        status: "ACTIVE",
+        createdAt: "",
+        updatedAt: "",
+      },
+      nextStatus: "LOCKED",
+    });
+  };
+
+  const overviewStats = [
+    {
+      label: "AI services",
+      value: isLoadingKillSwitch ? "—" : killSwitch?.isAiDisabled ? "Disabled" : "Active",
+      meta: killSwitch?.isAiDisabled ? "Kill-switch engaged" : "Accepting requests",
+      statusColor: killSwitch?.isAiDisabled ? "bg-red-600" : "bg-emerald-600",
+      to: ROUTES.SYSTEM_ADMIN_AI_USAGE,
+      linkLabel: "Open AI governance",
+    },
+    {
+      label: "Users",
+      value: isLoadingUsers ? "—" : String(usersTotal),
+      meta: "Platform accounts",
+      statusColor: null,
+      to: ROUTES.SYSTEM_ADMIN_USERS,
+      linkLabel: "Manage users",
+    },
+    {
+      label: "Workspaces",
+      value: isLoadingWorkspaces ? "—" : String(workspacesTotal),
+      meta: "Registered workspaces",
+      statusColor: null,
+      to: ROUTES.SYSTEM_ADMIN_WORKSPACES,
+      linkLabel: "Manage workspaces",
+    },
+    {
+      label: "Prompt firewall",
+      value: isLoadingSecurity
+        ? "—"
+        : securityOverview?.firewall.reachable
+          ? "Online"
+          : securityOverview?.firewall.configured
+            ? "Unreachable"
+            : "Not configured",
+      meta:
+        securityOverview?.firewall.metrics != null
+          ? `${securityOverview.firewall.metrics.blockedInjections} blocked injections`
+          : "No telemetry",
+      statusColor: securityOverview?.firewall.reachable ? "bg-emerald-600" : "bg-amber-500",
+      to: ROUTES.SYSTEM_ADMIN_SECURITY,
+      linkLabel: "Open Security & SOC",
+    },
+  ];
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 pb-12">
       <PageHeader
-        eyebrow="Platform Governance"
-        title="System Administration"
-        description="Manage the global AI emergency kill-switch, platform user accounts, and workspace freeze states."
+        eyebrow={meta.eyebrow}
+        title={meta.title}
+        description={meta.description}
         actions={
           <Button type="button" variant="outline" size="sm" onClick={handleRefreshAll} disabled={isAnyLoading}>
-            <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
-            Refresh All
+            <RefreshCw className="mr-1.5 h-3.5 w-3.5" strokeWidth={1.5} />
+            Refresh
           </Button>
         }
       />
-      <AiKillSwitchCard
-        killSwitch={killSwitch}
-        maintenanceMessageInput={maintenanceMessageInput}
-        isLoading={isLoadingKillSwitch}
-        error={killSwitchError}
-        onMaintenanceMessageChange={setMaintenanceMessageInput}
-        onRetry={() => void loadKillSwitch()}
-        onRequestToggle={(nextDisabled) => setPendingAction({ kind: "kill-switch", nextDisabled })}
-      />
-      <SecuritySocCard
-        securityOverview={securityOverview}
-        isLoading={isLoadingSecurity}
-        error={securityError}
-        isSubmittingAction={isSubmittingAction}
-        onRetry={() => void loadSecurityOverview()}
-        onPanicRevoke={handlePanicRevoke}
-      />
-      <AiUsageCostCard />
-      <SecurityIncidentsCard
-        onLockUser={(user) =>
-          setPendingAction({
-            kind: "user-status",
-            user: {
-              id: user.id,
-              email: user.email,
-              fullName: user.fullName,
-              avatarUrl: null,
-              systemRole: "USER",
-              status: "ACTIVE",
-              createdAt: "",
-              updatedAt: "",
-            },
-            nextStatus: "LOCKED",
-          })
-        }
-      />
-      <AdminUsersSection
-        users={users}
-        total={usersTotal}
-        page={usersPage}
-        pageLimit={PAGE_LIMIT}
-        currentUserId={currentUser?.id}
-        search={userSearch}
-        statusFilter={userStatusFilter}
-        isLoading={isLoadingUsers}
-        error={usersError}
-        onSearchChange={(value) => { setUserSearch(value); setUsersPage(1); }}
-        onStatusFilterChange={(value) => { setUserStatusFilter(value); setUsersPage(1); }}
-        onPageChange={setUsersPage}
-        onRetry={() => void loadUsers()}
-        onRequestStatusChange={(user, nextStatus) => setPendingAction({ kind: "user-status", user, nextStatus })}
-      />
-      <AdminWorkspacesSection
-        workspaces={workspaces}
-        total={workspacesTotal}
-        page={workspacesPage}
-        pageLimit={PAGE_LIMIT}
-        search={workspaceSearch}
-        statusFilter={workspaceStatusFilter}
-        isLoading={isLoadingWorkspaces}
-        error={workspacesError}
-        onSearchChange={(value) => { setWorkspaceSearch(value); setWorkspacesPage(1); }}
-        onStatusFilterChange={(value) => { setWorkspaceStatusFilter(value); setWorkspacesPage(1); }}
-        onPageChange={setWorkspacesPage}
-        onRetry={() => void loadWorkspaces()}
-        onRequestFreezeChange={(workspace, nextFrozen) => setPendingAction({ kind: "workspace-freeze", workspace, nextFrozen })}
-      />
+
+      {section === "overview" && (
+        <div className="space-y-6">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {overviewStats.map((stat) => (
+              <div
+                key={stat.label}
+                className="flex flex-col justify-between rounded-xl border border-neutral-200/80 bg-white p-5 dark:border-neutral-800/80 dark:bg-neutral-950"
+              >
+                <div>
+                  <div className="flex items-center justify-between">
+                    <p className="text-sm text-neutral-500 dark:text-neutral-400">{stat.label}</p>
+                    {stat.statusColor && (
+                      <span className={`h-1.5 w-1.5 rounded-full ${stat.statusColor}`} aria-hidden="true" />
+                    )}
+                  </div>
+                  <p className="mt-2 text-2xl font-medium tracking-tight text-neutral-950 tabular-nums dark:text-neutral-50">
+                    {stat.value}
+                  </p>
+                  <p className="mt-1 text-xs text-neutral-500 tabular-nums dark:text-neutral-400">
+                    {stat.meta}
+                  </p>
+                </div>
+                <Link
+                  to={stat.to}
+                  className="mt-4 inline-flex items-center gap-1 text-xs font-medium text-neutral-600 transition-colors hover:text-neutral-950 dark:text-neutral-400 dark:hover:text-neutral-50"
+                >
+                  {stat.linkLabel}
+                  <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />
+                </Link>
+              </div>
+            ))}
+          </div>
+
+          <AiUsageCostCard />
+        </div>
+      )}
+
+      {(section === "all" || section === "ai-usage") && (
+        <AiKillSwitchCard
+          killSwitch={killSwitch}
+          maintenanceMessageInput={maintenanceMessageInput}
+          isLoading={isLoadingKillSwitch}
+          error={killSwitchError}
+          onMaintenanceMessageChange={setMaintenanceMessageInput}
+          onRetry={() => void loadKillSwitch()}
+          onRequestToggle={(nextDisabled) => setPendingAction({ kind: "kill-switch", nextDisabled })}
+        />
+      )}
+
+      {(section === "all" || section === "security") && (
+        <SecuritySocCard
+          securityOverview={securityOverview}
+          isLoading={isLoadingSecurity}
+          error={securityError}
+          isSubmittingAction={isSubmittingAction}
+          onRetry={() => void loadSecurityOverview()}
+          onPanicRevoke={handlePanicRevoke}
+        />
+      )}
+
+      {(section === "all" || section === "ai-usage") && <AiUsageCostCard />}
+
+      {section === "ai-usage" && (
+        <section className="space-y-4 rounded-xl border border-neutral-200/80 bg-white p-5 dark:border-neutral-800/80 dark:bg-neutral-950">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="text-base font-medium text-neutral-950 dark:text-neutral-50">
+                Workspace BYOK LLM keys
+              </h2>
+              <p className="text-sm text-neutral-500 dark:text-neutral-400">
+                Select a workspace to configure, test, or remove its Bring-Your-Own-Key LLM credentials.
+              </p>
+            </div>
+            <select
+              aria-label="Select workspace for BYOK LLM configuration"
+              value={selectedByokWorkspaceId}
+              onChange={(event) => setSelectedByokWorkspaceId(event.target.value)}
+              disabled={isLoadingWorkspaces || workspaces.length === 0}
+              className="h-9 rounded-md border border-neutral-200/80 bg-white px-3 text-sm text-neutral-900 focus:outline-none focus:ring-2 focus:ring-neutral-400 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-100"
+            >
+              {workspaces.length === 0 ? (
+                <option value="">No workspaces available</option>
+              ) : (
+                workspaces.map((ws) => (
+                  <option key={ws.id} value={ws.id}>
+                    {ws.name}
+                  </option>
+                ))
+              )}
+            </select>
+          </div>
+          {selectedByokWorkspaceId ? (
+            <WorkspaceLlmVaultSection workspaceId={selectedByokWorkspaceId} />
+          ) : null}
+        </section>
+      )}
+
+      {(section === "all" || section === "security" || section === "audit-logs") && (
+        <SecurityIncidentsCard onLockUser={handleLockIncidentUser} />
+      )}
+
+      {(section === "all" || section === "users") && (
+        <AdminUsersSection
+          users={users}
+          total={usersTotal}
+          page={usersPage}
+          pageLimit={PAGE_LIMIT}
+          currentUserId={currentUser?.id}
+          search={userSearch}
+          statusFilter={userStatusFilter}
+          isLoading={isLoadingUsers}
+          error={usersError}
+          onSearchChange={(value) => { setUserSearch(value); setUsersPage(1); }}
+          onStatusFilterChange={(value) => { setUserStatusFilter(value); setUsersPage(1); }}
+          onPageChange={setUsersPage}
+          onRetry={() => void loadUsers()}
+          onRequestStatusChange={(user, nextStatus) => setPendingAction({ kind: "user-status", user, nextStatus })}
+        />
+      )}
+
+      {(section === "all" || section === "workspaces") && (
+        <AdminWorkspacesSection
+          workspaces={workspaces}
+          total={workspacesTotal}
+          page={workspacesPage}
+          pageLimit={PAGE_LIMIT}
+          search={workspaceSearch}
+          statusFilter={workspaceStatusFilter}
+          isLoading={isLoadingWorkspaces}
+          error={workspacesError}
+          onSearchChange={(value) => { setWorkspaceSearch(value); setWorkspacesPage(1); }}
+          onStatusFilterChange={(value) => { setWorkspaceStatusFilter(value); setWorkspacesPage(1); }}
+          onPageChange={setWorkspacesPage}
+          onRetry={() => void loadWorkspaces()}
+          onRequestFreezeChange={(workspace, nextFrozen) => setPendingAction({ kind: "workspace-freeze", workspace, nextFrozen })}
+        />
+      )}
+
       <ConfirmDialog
         open={pendingAction !== null}
         onOpenChange={(open) => { if (!open) setPendingAction(null); }}
