@@ -14,6 +14,8 @@ import type {
   AiConversationSummary,
   AiProposalStatus,
   AiProposalSummary,
+  DecideProposalRequest,
+  DecideProposalResponse,
   DownloadedAiDocument,
   ReferencedCard,
 } from "@/types/ai";
@@ -351,6 +353,24 @@ export const aiApi = {
     const response = await apiClient.get<ApiSuccessResponse<AiProposalSummary[]>>(
       `/boards/${encodeURIComponent(boardId)}/ai/proposals`,
       status ? { params: { status } } : undefined
+    );
+    return response.data.data;
+  },
+
+  async decideProposal(
+    boardId: string,
+    proposalId: string,
+    payload: DecideProposalRequest,
+    idempotencyKey: string
+  ): Promise<DecideProposalResponse> {
+    const body: DecideProposalRequest = {
+      decision: payload.decision,
+      ...(payload.editedPayload !== undefined ? { editedPayload: payload.editedPayload } : {}),
+    };
+    const response = await apiClient.post<ApiSuccessResponse<DecideProposalResponse>>(
+      `/boards/${encodeURIComponent(boardId)}/ai/proposals/${encodeURIComponent(proposalId)}/decide`,
+      body,
+      { headers: { "Idempotency-Key": idempotencyKey } }
     );
     return response.data.data;
   },

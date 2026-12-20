@@ -309,4 +309,73 @@ describe("aiApi", () => {
       code: "AI_STREAM_INVALID",
     });
   });
+
+  it("calls listProposals without status param and decideProposal with Idempotency-Key header", async () => {
+    const getSpy = vi
+      .spyOn(apiClient, "get")
+      .mockResolvedValueOnce({ data: { success: true, data: [] } });
+    const postSpy = vi.spyOn(apiClient, "post").mockResolvedValueOnce({
+      data: {
+        success: true,
+        data: {
+          proposal: {
+            id: "prop-1",
+            boardId: BOARD_ID,
+            conversationId: CONV_ID,
+            requestedBy: "u-1",
+            actionType: "CREATE_CARD",
+            status: "APPROVED",
+            summary: "Create login task",
+            createdAt: "2026-12-20T00:00:00.000Z",
+          },
+          result: { card: { id: "card-9", cardKey: "CARD-009", title: "Login" } },
+          idempotentReplay: true,
+        },
+      },
+    });
+
+    await aiApi.listProposals(BOARD_ID);
+    expect(getSpy).toHaveBeenCalledWith(`/boards/${BOARD_ID}/ai/proposals`, undefined);
+
+    const res = await aiApi.decideProposal(
+      BOARD_ID,
+      "prop-1",
+      { decision: "APPROVE", editedPayload: { title: "Login v2" } },
+      "idem-key-123"
+    );
+
+    expect(postSpy).toHaveBeenCalledWith(
+      `/boards/${BOARD_ID}/ai/proposals/prop-1/decide`,
+      { decision: "APPROVE", editedPayload: { title: "Login v2" } },
+      { headers: { "Idempotency-Key": "idem-key-123" } }
+    );
+    expect(res.idempotentReplay).toBe(true);
+    expect(res.proposal.status).toBe("APPROVED");
+
+    postSpy.mockResolvedValueOnce({
+      data: {
+        success: true,
+        data: {
+          proposal: {
+            id: "prop-2",
+            boardId: BOARD_ID,
+            conversationId: null,
+            requestedBy: "u-1",
+            actionType: "MOVE_CARD",
+            status: "REJECTED",
+            summary: "Move card",
+            createdAt: "2026-12-20T00:00:00.000Z",
+          },
+          result: { rejected: true },
+          idempotentReplay: false,
+        },
+      },
+    });
+    await aiApi.decideProposal(BOARD_ID, "prop-2", { decision: "REJECT" }, "idem-key-456");
+    expect(postSpy).toHaveBeenLastCalledWith(
+      `/boards/${BOARD_ID}/ai/proposals/prop-2/decide`,
+      { decision: "REJECT" },
+      { headers: { "Idempotency-Key": "idem-key-456" } }
+    );
+  });
 });
