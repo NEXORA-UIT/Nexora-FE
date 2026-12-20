@@ -22,7 +22,7 @@ export const InlineCardBadge: React.FC<InlineCardBadgeProps> = ({
       type="button"
       onClick={() => onSelectCard?.(cardId)}
       className={cn(
-        "inline-flex items-center gap-1.5 px-2 py-0.5 mx-1 my-0.5 text-xs font-medium rounded-md",
+        "inline-flex items-center gap-1 px-1.5 py-0.5 mx-0.5 align-baseline text-[11px] font-medium rounded-md",
         "bg-primary-50 text-primary-700 hover:bg-primary-100 border border-primary-200/80 transition-colors cursor-pointer",
         "focus:outline-none focus:ring-2 focus:ring-primary-500/20",
         className
@@ -32,7 +32,6 @@ export const InlineCardBadge: React.FC<InlineCardBadgeProps> = ({
     >
       <CheckSquare className="w-3 h-3 text-primary-500 shrink-0" />
       <span className="font-semibold text-primary-800">{label}</span>
-      {title && <span className="max-w-[140px] truncate">{title}</span>}
     </button>
   );
 };
