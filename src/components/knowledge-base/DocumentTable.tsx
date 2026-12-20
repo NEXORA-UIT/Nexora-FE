@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Search, Filter, FileText } from "lucide-react";
+import { AlertCircle, FileText, Filter, Lock, Search } from "lucide-react";
 import { toast } from "sonner";
 import { DocumentTableRow } from "./DocumentTableRow";
 import { DocumentDeleteDialog } from "./DocumentDeleteDialog";
@@ -7,28 +7,62 @@ import type { DocumentStatus, KnowledgeDocument } from "@/types/knowledge-base";
 
 export interface DocumentTableProps {
   documents: KnowledgeDocument[];
+  searchQuery: string;
+  statusFilter: DocumentStatus | "ALL";
+  onSearchChange: (query: string) => void;
+  onStatusFilterChange: (status: DocumentStatus | "ALL") => void;
+  canManage: boolean;
+  retryingIds?: string[];
+  onPreview: (doc: KnowledgeDocument) => void;
+  onDownload: (doc: KnowledgeDocument) => void;
+  onRetry?: (doc: KnowledgeDocument) => void;
   onDeleteDoc: (id: string) => Promise<void> | void;
   isLoading?: boolean;
+  errorMessage?: string | null;
+  accessDenied?: boolean;
+}
+
+const VALID_STATUS_FILTERS: ReadonlyArray<DocumentStatus | "ALL"> = [
+  "ALL",
+  "READY",
+  "PROCESSING",
+  "PENDING",
+  "FAILED",
+];
+
+function parseStatusFilter(value: string): DocumentStatus | "ALL" {
+  return VALID_STATUS_FILTERS.includes(value as DocumentStatus | "ALL")
+    ? (value as DocumentStatus | "ALL")
+    : "ALL";
 }
 
 export const DocumentTable: React.FC<DocumentTableProps> = ({
   documents,
+  searchQuery,
+  statusFilter,
+  onSearchChange,
+  onStatusFilterChange,
+  canManage,
+  retryingIds = [],
+  onPreview,
+  onDownload,
+  onRetry,
   onDeleteDoc,
   isLoading = false,
+  errorMessage = null,
+  accessDenied = false,
 }) => {
-  const [search, setSearch] = React.useState("");
-  const [statusFilter, setStatusFilter] = React.useState<DocumentStatus | "ALL">("ALL");
   const [deleteTarget, setDeleteTarget] = React.useState<KnowledgeDocument | null>(null);
   const [isDeleting, setIsDeleting] = React.useState(false);
 
   const filteredDocs = React.useMemo(() => {
+    const normalized = searchQuery.trim().toLowerCase();
     return documents.filter((doc) => {
-      const matchesSearch =
-        !search.trim() || doc.fileName.toLowerCase().includes(search.trim().toLowerCase());
+      const matchesSearch = !normalized || doc.fileName.toLowerCase().includes(normalized);
       const matchesStatus = statusFilter === "ALL" || doc.status === statusFilter;
       return matchesSearch && matchesStatus;
     });
-  }, [documents, search, statusFilter]);
+  }, [documents, searchQuery, statusFilter]);
 
   const handleDeleteConfirm = async () => {
     if (!deleteTarget) return;
@@ -37,37 +71,25 @@ export const DocumentTable: React.FC<DocumentTableProps> = ({
       await onDeleteDoc(deleteTarget.id);
       toast.success(`"${deleteTarget.fileName}" deleted and vector embeddings purged.`);
       setDeleteTarget(null);
-    } catch {
-      toast.error("Failed to delete document.");
+    } catch (err) {
+      const message =
+        err instanceof Error && err.message.trim() ? err.message : "Failed to delete document.";
+      toast.error(message);
     } finally {
       setIsDeleting(false);
     }
-  };
-
-  const handleDownload = (doc: KnowledgeDocument) => {
-    toast.success(`Preparing download for "${doc.fileName}"...`);
-    // Simulated blob download
-    const blob = new Blob([`Sample content for ${doc.fileName}`], { type: "text/plain" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = doc.fileName;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
   };
 
   return (
     <div className="space-y-4">
       {/* Search & Filter Controls */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="relative flex-1 max-w-sm">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-neutral-400" />
+        <div className="relative max-w-sm flex-1">
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
           <input
             type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            value={searchQuery}
+            onChange={(e) => onSearchChange(e.target.value)}
             placeholder="Search documents by name..."
             className="h-9 w-full rounded-lg border border-neutral-200 bg-white pl-9 pr-3 text-xs text-neutral-900 placeholder:text-neutral-400 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
           />
@@ -76,8 +98,9 @@ export const DocumentTable: React.FC<DocumentTableProps> = ({
         <div className="flex items-center gap-2">
           <Filter className="h-3.5 w-3.5 text-neutral-400" />
           <select
+            aria-label="Filter documents by status"
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as any)}
+            onChange={(e) => onStatusFilterChange(parseStatusFilter(e.target.value))}
             className="h-9 rounded-lg border border-neutral-200 bg-white px-2.5 text-xs font-medium text-neutral-700 outline-none focus:border-primary-500"
           >
             <option value="ALL">All Statuses</option>
@@ -89,10 +112,21 @@ export const DocumentTable: React.FC<DocumentTableProps> = ({
         </div>
       </div>
 
+      {/* Inline error notice when not access denied */}
+      {errorMessage && !accessDenied && (
+        <div
+          role="alert"
+          className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700"
+        >
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+          <span>{errorMessage}</span>
+        </div>
+      )}
+
       {/* Documents Table */}
       <div className="overflow-hidden rounded-xl border border-neutral-200/80 bg-white shadow-2xs">
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
+          <table className="w-full border-collapse text-left">
             <thead>
               <tr className="border-b border-neutral-200/80 bg-neutral-50/70 text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
                 <th scope="col" className="py-3 pl-4 pr-3">
@@ -119,15 +153,27 @@ export const DocumentTable: React.FC<DocumentTableProps> = ({
                     Loading knowledge documents...
                   </td>
                 </tr>
+              ) : accessDenied ? (
+                <tr>
+                  <td colSpan={5} className="py-12 text-center">
+                    <Lock className="mx-auto h-8 w-8 text-neutral-300" />
+                    <p className="mt-2 text-xs font-semibold text-neutral-700">Access denied</p>
+                    <p className="mt-0.5 text-[11px] text-neutral-500">
+                      {errorMessage || "You do not have permission to view documents on this board."}
+                    </p>
+                  </td>
+                </tr>
               ) : filteredDocs.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="py-12 text-center">
                     <FileText className="mx-auto h-8 w-8 text-neutral-300" />
                     <p className="mt-2 text-xs font-semibold text-neutral-700">No documents found</p>
                     <p className="mt-0.5 text-[11px] text-neutral-400">
-                      {search || statusFilter !== "ALL"
+                      {searchQuery || statusFilter !== "ALL"
                         ? "Try clearing filters or search terms."
-                        : "Upload project specifications or notes to enable AI Copilot RAG citations."}
+                        : canManage
+                          ? "Upload project specifications or notes to enable AI RAG citations."
+                          : "No documents have been uploaded to this board yet."}
                     </p>
                   </td>
                 </tr>
@@ -136,8 +182,12 @@ export const DocumentTable: React.FC<DocumentTableProps> = ({
                   <DocumentTableRow
                     key={doc.id}
                     document={doc}
+                    canManage={canManage}
+                    isRetrying={retryingIds.includes(doc.id)}
+                    onPreview={onPreview}
+                    onDownload={onDownload}
+                    onRetry={onRetry}
                     onDelete={() => setDeleteTarget(doc)}
-                    onDownload={handleDownload}
                   />
                 ))
               )}
