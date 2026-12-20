@@ -73,7 +73,7 @@ export const KnowledgeBasePage: React.FC = () => {
 
   // Only show active boards in Knowledge Base (BE rejects archived boards with 403 RESOURCE_ARCHIVED)
   const activeBoards = React.useMemo(
-    () => boards.filter((b) => b.status !== "archived"),
+    () => (Array.isArray(boards) ? boards.filter((b) => b.status !== "archived") : []),
     [boards]
   );
 

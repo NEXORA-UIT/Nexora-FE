@@ -23,6 +23,7 @@ import { AiKillSwitchCard } from "./components/AiKillSwitchCard";
 import { AiUsageCostCard } from "./components/AiUsageCostCard";
 import { SecurityIncidentsCard } from "./components/SecurityIncidentsCard";
 import { SecuritySocCard } from "./components/SecuritySocCard";
+import { SystemAuditLogsCard } from "./components/SystemAuditLogsCard";
 import { WorkspaceLlmVaultSection } from "@/components/workspaces/WorkspaceLlmVaultSection";
 
 const PAGE_LIMIT = 20;
@@ -496,9 +497,11 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({ section = "all
         </section>
       )}
 
-      {(section === "all" || section === "security" || section === "audit-logs") && (
+      {(section === "all" || section === "security") && (
         <SecurityIncidentsCard onLockUser={handleLockIncidentUser} />
       )}
+
+      {section === "audit-logs" && <SystemAuditLogsCard />}
 
       {(section === "all" || section === "users") && (
         <AdminUsersSection

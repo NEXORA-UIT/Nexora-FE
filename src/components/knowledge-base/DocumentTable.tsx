@@ -59,7 +59,8 @@ export const DocumentTable: React.FC<DocumentTableProps> = ({
 
   const filteredDocs = React.useMemo(() => {
     const normalized = searchQuery.trim().toLowerCase();
-    return documents.filter((doc) => {
+    const list = Array.isArray(documents) ? documents : [];
+    return list.filter((doc) => {
       const matchesSearch = !normalized || doc.fileName.toLowerCase().includes(normalized);
       const matchesStatus = statusFilter === "ALL" || doc.status === statusFilter;
       return matchesSearch && matchesStatus;

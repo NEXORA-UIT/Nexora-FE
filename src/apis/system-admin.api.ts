@@ -12,6 +12,8 @@ import type {
   SecurityIncidentListResponse,
   SecurityOverviewResponse,
   SetAiKillSwitchRequest,
+  SystemAuditLogListParams,
+  SystemAuditLogListResponse,
   UpdateAdminUserStatusRequest,
   UpdateAdminUserStatusResponse,
   UpdateWorkspaceFreezeRequest,
@@ -137,6 +139,28 @@ export const systemAdminApi = {
     const response = await apiClient.get<
       ApiSuccessResponse<AiUsageSummaryResponse>
     >("/system-admin/ai-usage/summary");
+    return response.data.data;
+  },
+
+  async listAuditLogs(
+    params: SystemAuditLogListParams = {}
+  ): Promise<SystemAuditLogListResponse> {
+    const query: Record<string, string | number> = {};
+    if (params.page !== undefined) query.page = params.page;
+    if (params.limit !== undefined) query.limit = params.limit;
+    if (params.action && params.action.trim().length > 0) {
+      query.action = params.action.trim();
+    }
+    if (params.actorId && params.actorId.trim().length > 0) {
+      query.actorId = params.actorId.trim();
+    }
+    if (params.q && params.q.trim().length > 0) {
+      query.q = params.q.trim();
+    }
+
+    const response = await apiClient.get<
+      ApiSuccessResponse<SystemAuditLogListResponse>
+    >("/system-admin/audit-logs", { params: query });
     return response.data.data;
   },
 };

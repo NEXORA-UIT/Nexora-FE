@@ -151,10 +151,19 @@ async function readErrorResponse(response: Response): Promise<ApiError> {
 
 export const knowledgeBaseApi = {
   async listDocuments(boardId: string): Promise<KnowledgeDocument[]> {
-    const response = await apiClient.get<ApiSuccessResponse<KnowledgeDocument[]>>(
-      `/boards/${encodeURIComponent(boardId)}/documents`
-    );
-    return response.data.data;
+    const response = await apiClient.get<
+      ApiSuccessResponse<
+        | KnowledgeDocument[]
+        | { items?: KnowledgeDocument[]; documents?: KnowledgeDocument[] }
+      >
+    >(`/boards/${encodeURIComponent(boardId)}/documents`);
+    const raw = response.data?.data;
+    if (Array.isArray(raw)) return raw;
+    if (raw && typeof raw === "object") {
+      if (Array.isArray(raw.items)) return raw.items;
+      if (Array.isArray(raw.documents)) return raw.documents;
+    }
+    return [];
   },
 
   async uploadDocument(

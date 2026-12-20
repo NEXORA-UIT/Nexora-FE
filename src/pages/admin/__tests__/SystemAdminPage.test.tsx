@@ -22,6 +22,7 @@ vi.mock("@/apis/system-admin.api", () => ({
     getSecurityOverview: vi.fn(),
     panicRevokeTokens: vi.fn(),
     listSecurityIncidents: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, limit: 20 }),
+    listAuditLogs: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, limit: 20 }),
     getAiUsageSummary: vi.fn().mockResolvedValue({
       last24h: { totalPromptTokens: 0, totalCompletionTokens: 0, totalEstimatedCostUsd: 0, requestCount: 0, byProvider: [] },
       last7d: { totalPromptTokens: 0, totalCompletionTokens: 0, totalEstimatedCostUsd: 0, requestCount: 0, byProvider: [] },
@@ -393,6 +394,44 @@ describe("SystemAdminPage", () => {
 
     await waitFor(() => {
       expect(systemAdminApi.panicRevokeTokens).toHaveBeenCalledWith("REVOKE_ALL");
+    });
+  });
+
+  it("renders system audit logs table on the audit-logs section instead of security incidents", async () => {
+    vi.mocked(systemAdminApi.listAuditLogs).mockResolvedValueOnce({
+      items: [
+        {
+          id: "audit-1",
+          actor: {
+            id: "admin-1",
+            email: "admin@nexora.dev",
+            fullName: "System Admin",
+          },
+          action: "USER_LOCK",
+          targetType: "USER",
+          targetId: "user-2",
+          details: { reason: "Suspicious activity" },
+          createdAt: "2026-12-20T07:30:00.000Z",
+        },
+      ],
+      total: 1,
+      page: 1,
+      limit: 20,
+    });
+
+    render(<SystemAdminPage section="audit-logs" />);
+
+    expect(await screen.findByText("USER_LOCK")).toBeTruthy();
+    expect(screen.getByText("System Admin")).toBeTruthy();
+    expect(screen.getByText("admin@nexora.dev")).toBeTruthy();
+    expect(screen.getByText("USER:user-2")).toBeTruthy();
+    expect(screen.getByText('{"reason":"Suspicious activity"}')).toBeTruthy();
+    expect(screen.getByRole("region", { name: /system audit logs/i })).toBeTruthy();
+    expect(systemAdminApi.listAuditLogs).toHaveBeenCalledWith({
+      page: 1,
+      limit: 20,
+      q: undefined,
+      action: undefined,
     });
   });
 });

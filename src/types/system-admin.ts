@@ -187,3 +187,37 @@ export interface AiUsageSummaryResponse {
   last24h: AiUsageWindowSummary;
   last7d: AiUsageWindowSummary;
 }
+
+export interface SystemAuditLogActor {
+  id: string;
+  email: string;
+  fullName: string;
+}
+
+export interface SystemAuditLogItem {
+  id: string;
+  actorId?: string | null;
+  actor?: SystemAuditLogActor | string | null;
+  action: string;
+  targetType?: string | null;
+  targetId?: string | null;
+  target?: string | null;
+  details?: Record<string, unknown> | string | null;
+  ipAddress?: string | null;
+  createdAt: string;
+}
+
+export interface SystemAuditLogListParams {
+  page?: number;
+  limit?: number;
+  action?: string;
+  actorId?: string;
+  q?: string;
+}
+
+export interface SystemAuditLogListResponse {
+  items: SystemAuditLogItem[];
+  total: number;
+  page: number;
+  limit: number;
+}
