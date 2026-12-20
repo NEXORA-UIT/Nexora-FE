@@ -15,6 +15,13 @@ interface MoveAttempt {
   checking?: boolean;
 }
 
+function isTimestampNewer(candidate: string, previous: string): boolean {
+  const candidateMs = Date.parse(candidate);
+  const previousMs = Date.parse(previous);
+  if (!Number.isFinite(candidateMs) || !Number.isFinite(previousMs)) return false;
+  return candidateMs > previousMs;
+}
+
 export function useCardMoveFeedback({
   lists,
   refreshVersion = 0,
@@ -113,7 +120,11 @@ export function useCardMoveFeedback({
       const matchesOrder =
         list.cards[index - 1]?.id === attempt.previousId &&
         list.cards[index + 1]?.id === attempt.nextId;
-      if (list.id === attempt.targetListId && matchesOrder && card.updatedAt > attempt.updatedAt) {
+      if (
+        list.id === attempt.targetListId &&
+        matchesOrder &&
+        isTimestampNewer(card.updatedAt, attempt.updatedAt)
+      ) {
         delete next[id];
         changed = true;
         toast.success("Move confirmed saved");

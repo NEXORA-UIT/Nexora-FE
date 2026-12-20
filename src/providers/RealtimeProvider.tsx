@@ -64,6 +64,8 @@ export function useRealtime(): RealtimeContextValue {
   return React.useContext(RealtimeContext);
 }
 
+const JOIN_RETRY_BACKOFF_MS = [0, 2000, 4000, 8000, 16000, 30000] as const;
+
 export function useBoardRealtime(boardId: string | undefined, reloadBoard: () => Promise<void>) {
   const { client, status } = useRealtime();
   const reloadRef = React.useRef(reloadBoard);
@@ -81,11 +83,20 @@ export function useBoardRealtime(boardId: string | undefined, reloadBoard: () =>
 
     let disposed = false;
     let refreshTimer: number | null = null;
+    let joinRetryTimer: number | null = null;
+    let joinRetryAttempt = 0;
     let refreshInProgress = false;
     let refreshRequested = false;
     let followUpUsed = false;
     let accessCheckInProgress = false;
     let unsubscribeBoard: () => void = () => undefined;
+
+    const clearJoinRetryTimer = () => {
+      if (joinRetryTimer !== null) {
+        window.clearTimeout(joinRetryTimer);
+        joinRetryTimer = null;
+      }
+    };
 
     const runRefresh = async (isFollowUp = false) => {
       if (disposed) return;
@@ -120,28 +131,50 @@ export function useBoardRealtime(boardId: string | undefined, reloadBoard: () =>
       }, 80);
     };
 
+    const scheduleJoinReconnect = () => {
+      if (disposed || joinRetryAttempt >= JOIN_RETRY_BACKOFF_MS.length) return;
+      const delay = JOIN_RETRY_BACKOFF_MS[joinRetryAttempt];
+      joinRetryAttempt += 1;
+      clearJoinRetryTimer();
+      if (delay === 0) {
+        client.reconnect();
+        return;
+      }
+      joinRetryTimer = window.setTimeout(() => {
+        joinRetryTimer = null;
+        if (!disposed) client.reconnect();
+      }, delay);
+    };
+
     const verifyBoardAccess = async () => {
       if (accessCheckInProgress || disposed) return;
       accessCheckInProgress = true;
+      let accessDenied = false;
       try {
         await boardApi.getBoard(boardId);
       } catch (error) {
         if (disposed) return;
         if (error instanceof ApiError && (error.status === 403 || error.status === 404)) {
+          accessDenied = true;
+          clearJoinRetryTimer();
           unsubscribeBoard();
           setIsJoined(false);
           void reloadRef.current().catch(() => undefined);
         }
       } finally {
         accessCheckInProgress = false;
-        if (!disposed) client.reconnect();
+        if (!disposed && !accessDenied) scheduleJoinReconnect();
       }
     };
 
     unsubscribeBoard = client.subscribeBoard(boardId, (joined) => {
       if (disposed) return;
       setIsJoined(joined);
-      if (joined) scheduleRefresh();
+      if (joined) {
+        joinRetryAttempt = 0;
+        clearJoinRetryTimer();
+        scheduleRefresh();
+      }
     });
 
     const unsubscribeEvents = client.onEvent((event: RealtimeEvent) => {
@@ -164,6 +197,7 @@ export function useBoardRealtime(boardId: string | undefined, reloadBoard: () =>
     return () => {
       disposed = true;
       if (refreshTimer !== null) window.clearTimeout(refreshTimer);
+      clearJoinRetryTimer();
       unsubscribeEvents();
       unsubscribeBoard();
       setIsJoined(false);

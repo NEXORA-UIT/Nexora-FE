@@ -1,5 +1,0 @@
-$ npm.cmd exec -- prettier --check src/types/realtime.ts src/providers/realtime-client.ts src/providers/__tests__/realtime-client.test.ts
-Checking formatting...
-All matched files use Prettier code style!
-
-EXIT_CODE=0

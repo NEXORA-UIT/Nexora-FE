@@ -1,3 +1,0 @@
-$ npm.cmd exec -- eslint src/types/realtime.ts src/providers/realtime-client.ts src/providers/__tests__/realtime-client.test.ts
-
-EXIT_CODE=0

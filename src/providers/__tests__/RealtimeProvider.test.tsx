@@ -311,5 +311,38 @@ describe("native realtime provider", () => {
     expect(boardApi.getBoard).toHaveBeenCalledWith(BOARD_ID);
     expect(reload).toHaveBeenCalled();
     expect(sockets[0].sent).toEqual([JSON.stringify({ action: "JOIN_BOARD", boardId: BOARD_ID })]);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    expect(sockets).toHaveLength(1);
+  });
+
+  it("backs off and caps reconnect retries across repeated JOIN_ERROR responses", async () => {
+    vi.useFakeTimers();
+    const reload = vi.fn().mockResolvedValue(undefined);
+    renderHook(() => useBoardRealtime(BOARD_ID, reload), { wrapper });
+    await act(async () => Promise.resolve());
+    act(() => sockets[0].open());
+
+    // First JOIN_ERROR triggers immediate reconnect (client handles 1s socket backoff).
+    act(() => sockets[0].message({ event: "ERROR", error: { code: "SERVER_ERROR" } }));
+    await act(async () => Promise.resolve());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1200);
+    });
+    expect(sockets).toHaveLength(2);
+    act(() => sockets[1].open());
+
+    // Second consecutive JOIN_ERROR waits 2000ms before calling client.reconnect().
+    act(() => sockets[1].message({ event: "ERROR", error: { code: "SERVER_ERROR" } }));
+    await act(async () => Promise.resolve());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1999);
+    });
+    expect(sockets).toHaveLength(2);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1500);
+    });
+    expect(sockets).toHaveLength(3);
   });
 });

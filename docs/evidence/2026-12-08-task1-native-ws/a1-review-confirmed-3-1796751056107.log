@@ -1,3 +1,0 @@
-$ node node_modules/eslint/bin/eslint.js src/apis/client.ts src/apis/__tests__/client.test.ts src/hooks/useSession.ts src/hooks/__tests__/useSession.test.ts src/hooks/__tests__/useWorkspaceMembership.test.ts
-
-EXIT_CODE=0
