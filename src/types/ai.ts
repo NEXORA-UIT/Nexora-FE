@@ -2,6 +2,21 @@ export type AiAgentStatus = "answered" | "insufficient_evidence" | "error";
 
 export type AiProposalStatus = "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED";
 
+export type AiProposalFilterStatus = "ALL" | AiProposalStatus;
+
+export type AiActionType =
+  | "CREATE_CARD"
+  | "CREATE_CARDS_BATCH"
+  | "BREAKDOWN_CARD_TASKS"
+  | "RESCHEDULE_CARD"
+  | "REASSIGN_CARD"
+  | "MOVE_CARD"
+  | "LINK_DEPENDENCIES";
+
+export type AiProposalDecision = "APPROVE" | "REJECT";
+
+export type AiCardPriority = "LOW" | "MEDIUM" | "HIGH" | "URGENT";
+
 export interface AiCitation {
   chunkId: string;
   documentId?: string;
@@ -33,14 +48,48 @@ export interface AiProposalSummary {
   boardId: string;
   conversationId: string | null;
   requestedBy: string;
+  decidedBy?: string | null;
+  decidedAt?: string | null;
   actionType: string;
   status: AiProposalStatus;
   summary: string;
+  reason?: string | null;
+  assignmentWarning?: string | null;
   payloadJson?: Record<string, unknown>;
+  editedPayload?: Record<string, unknown> | null;
+  decisionResultJson?: Record<string, unknown> | null;
+  idempotencyKey?: string | null;
   targetSnapshotsJson?: unknown;
   expiresAt?: string;
   createdAt: string;
   updatedAt?: string;
+}
+
+export interface DecideProposalRequest {
+  decision: AiProposalDecision;
+  editedPayload?: Record<string, unknown>;
+}
+
+export interface DecideProposalResponse {
+  proposal: AiProposalSummary;
+  result: Record<string, unknown> | null;
+  idempotentReplay: boolean;
+}
+
+export interface AiProposalUpdatedEventPayload {
+  boardId: string;
+  proposalId: string;
+  status: AiProposalStatus;
+}
+
+export interface ProposalActionError {
+  kind: string;
+  message: string;
+  status?: number;
+  shouldRefresh: boolean;
+  lockActions: boolean;
+  disableAi: boolean;
+  preserveIdempotencyKey: boolean;
 }
 
 export interface AiPersistedMessageDto {

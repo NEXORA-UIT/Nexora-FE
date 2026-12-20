@@ -3,13 +3,48 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { aiApi } from "@/apis/ai.api";
 import { boardApi } from "@/apis/board.api";
+import { cardCoreApi } from "@/apis/card";
+import { listApi } from "@/apis/list.api";
+import { toast } from "sonner";
 import { useAiCopilotStore } from "@/stores/ai-copilot.store";
+import { useAuthStore } from "@/stores/auth.store";
 import { useWorkspaceStore } from "@/stores/workspace.store";
+import type { RealtimeEvent } from "@/types/realtime";
 import { AiAssistantPage } from "../AiAssistantPage";
+
+let realtimeHandler: ((event: RealtimeEvent) => void) | null = null;
+const mockClient = {
+  onEvent: vi.fn((cb: (event: RealtimeEvent) => void) => {
+    realtimeHandler = cb;
+    return () => {
+      if (realtimeHandler === cb) realtimeHandler = null;
+    };
+  }),
+};
+
+vi.mock("@/providers/RealtimeProvider", () => ({
+  useRealtime: () => ({ client: mockClient, status: "connected" }),
+}));
 
 describe("AiAssistantPage", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    realtimeHandler = null;
+    useAuthStore.setState({
+      isAuthenticated: true,
+      accessToken: "tok-1",
+      user: {
+        id: "u-1",
+        email: "alice@nexora.dev",
+        fullName: "Alice",
+        avatarUrl: null,
+      } as never,
+    });
+    vi.spyOn(listApi, "getBoardLists").mockResolvedValue([]);
+    vi.spyOn(boardApi, "getBoardMembers").mockResolvedValue([
+      { id: "u-1", name: "Alice", initials: "AL", role: "PM" },
+    ]);
+    vi.spyOn(cardCoreApi, "getBoardCards").mockResolvedValue([]);
     useWorkspaceStore.setState({
       workspaces: [
         {
@@ -363,5 +398,58 @@ describe("AiAssistantPage", () => {
     await waitFor(() => {
       expect(deleteSpy).toHaveBeenCalledWith("board-1", "conv-1");
     });
+  });
+
+  it("opens BoardProposalsPanel, filters proposals, reacts to AI_PROPOSAL_UPDATED, and stays readable under Kill-Switch", async () => {
+    const proposal = {
+      id: "prop-panel-1",
+      boardId: "board-1",
+      conversationId: "conv-1",
+      requestedBy: "u-1",
+      actionType: "CREATE_CARD",
+      status: "PENDING" as const,
+      summary: "Panel review proposal",
+      payloadJson: { title: "New Task", priority: "HIGH" },
+      expiresAt: "2099-01-01T00:00:00.000Z",
+      createdAt: "2026-12-20T00:00:00.000Z",
+    };
+    const listPropSpy = vi.spyOn(aiApi, "listProposals").mockResolvedValue([proposal]);
+    const toastInfoSpy = vi.spyOn(toast, "info");
+
+    render(
+      <MemoryRouter initialEntries={["/assistant?boardId=board-1"]}>
+        <Routes>
+          <Route path="/assistant" element={<AiAssistantPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    const openBtn = await screen.findByRole("button", { name: /Proposals/i });
+    fireEvent.click(openBtn);
+
+    expect(await screen.findByText("Board Proposals")).toBeDefined();
+    expect(await screen.findByText("Panel review proposal")).toBeDefined();
+
+    fireEvent.click(screen.getByRole("button", { name: /^ALL$/i }));
+    await waitFor(() => {
+      expect(listPropSpy).toHaveBeenCalledWith("board-1", undefined);
+    });
+
+    // External realtime event refreshes and shows info toast
+    act(() => {
+      realtimeHandler?.({
+        event: "AI_PROPOSAL_UPDATED",
+        data: { boardId: "board-1", proposalId: "prop-ext", status: "APPROVED" },
+      });
+    });
+    expect(toastInfoSpy).toHaveBeenCalled();
+
+    // Kill-Switch keeps proposals readable but hides Approve
+    act(() => {
+      useAiCopilotStore.setState({ aiDisabledMessage: "Maintenance mode" });
+    });
+    expect(await screen.findByText(/Read-only while AI is disabled/i)).toBeDefined();
+    expect(screen.getByText("Panel review proposal")).toBeDefined();
+    expect(screen.queryByRole("button", { name: /^Approve$/i })).toBeNull();
   });
 });

@@ -2,9 +2,28 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { aiApi } from "@/apis/ai.api";
+import { boardApi } from "@/apis/board.api";
+import { cardCoreApi } from "@/apis/card";
+import { listApi } from "@/apis/list.api";
 import { ROUTES } from "@/constants/routes";
 import { useAiCopilotStore } from "@/stores/ai-copilot.store";
+import { useAuthStore } from "@/stores/auth.store";
+import type { RealtimeEvent } from "@/types/realtime";
 import { AiCopilotDrawer } from "../AiCopilotDrawer";
+
+let drawerRealtimeHandler: ((event: RealtimeEvent) => void) | null = null;
+const mockDrawerClient = {
+  onEvent: vi.fn((cb: (event: RealtimeEvent) => void) => {
+    drawerRealtimeHandler = cb;
+    return () => {
+      if (drawerRealtimeHandler === cb) drawerRealtimeHandler = null;
+    };
+  }),
+};
+
+vi.mock("@/providers/RealtimeProvider", () => ({
+  useRealtime: () => ({ client: mockDrawerClient, status: "connected" }),
+}));
 
 const mockNavigate = vi.fn();
 vi.mock("react-router-dom", async () => {
@@ -18,8 +37,24 @@ vi.mock("react-router-dom", async () => {
 describe("AiCopilotDrawer", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    drawerRealtimeHandler = null;
+    useAuthStore.setState({
+      isAuthenticated: true,
+      accessToken: "tok-1",
+      user: {
+        id: "u-1",
+        email: "alice@nexora.dev",
+        fullName: "Alice",
+        avatarUrl: null,
+      } as never,
+    });
     vi.spyOn(aiApi, "listConversations").mockResolvedValue([]);
     vi.spyOn(aiApi, "listProposals").mockResolvedValue([]);
+    vi.spyOn(listApi, "getBoardLists").mockResolvedValue([]);
+    vi.spyOn(boardApi, "getBoardMembers").mockResolvedValue([
+      { id: "u-1", name: "Alice", initials: "AL", role: "PM" },
+    ]);
+    vi.spyOn(cardCoreApi, "getBoardCards").mockResolvedValue([]);
     useAiCopilotStore.getState().resetStore();
     useAiCopilotStore.setState({
       isOpen: true,
@@ -98,5 +133,43 @@ describe("AiCopilotDrawer", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Open full page/i }));
     expect(mockNavigate).toHaveBeenCalledWith(`${ROUTES.AI_ASSISTANT}?boardId=b-1`);
+  });
+
+  it("renders ProposalReviewCard for active conversation proposals and listens to AI_PROPOSAL_UPDATED", async () => {
+    const listPropSpy = vi.spyOn(aiApi, "listProposals").mockResolvedValue([]);
+    useAiCopilotStore.setState({
+      activeConversationId: "conv-1",
+      proposalsByConversation: {
+        "conv-1": [
+          {
+            id: "prop-drawer-1",
+            boardId: "b-1",
+            conversationId: "conv-1",
+            requestedBy: "u-1",
+            actionType: "CREATE_CARD",
+            status: "PENDING",
+            summary: "Drawer proposal item",
+            payloadJson: { title: "Drawer Task", priority: "LOW" },
+            expiresAt: "2099-01-01T00:00:00.000Z",
+            createdAt: "2026-12-20T00:00:00.000Z",
+          },
+        ],
+      },
+    });
+
+    render(
+      <MemoryRouter>
+        <AiCopilotDrawer boardId="b-1" onSelectCard={vi.fn()} />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText("Drawer proposal item")).toBeDefined();
+    expect(await screen.findByTestId("proposal-card-prop-drawer-1")).toBeDefined();
+
+    drawerRealtimeHandler?.({
+      event: "AI_PROPOSAL_UPDATED",
+      data: { boardId: "b-1", proposalId: "prop-drawer-1", status: "APPROVED" },
+    });
+    expect(listPropSpy).toHaveBeenCalled();
   });
 });

@@ -18,13 +18,15 @@ import { boardApi } from "@/apis/board.api";
 import {
   AiDocumentPreviewDrawer,
   type AiDocumentPreviewTarget,
+  BoardProposalsPanel,
   ChatInputBar,
   ChatMessageItem,
   ConversationSidebar,
   PromptSuggestionsBar,
   PromptSuggestionsGrid,
-  ProposalSummarySlot,
+  ProposalReviewCard,
 } from "@/components/ai-copilot";
+import { useAiProposalRealtime } from "@/components/ai-copilot/useAiProposalRealtime";
 import { Button } from "@/components/ui/button";
 import {
   DialogBody,
@@ -36,10 +38,18 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ApiError } from "@/apis/client";
+import { useWorkspaceOwnership } from "@/hooks/useWorkspaceOwnership";
 import { formatAiErrorMessage, useAiCopilotStore } from "@/stores/ai-copilot.store";
+import { useAuthStore } from "@/stores/auth.store";
 import { useWorkspaceStore } from "@/stores/workspace.store";
 import type { Board } from "@/types";
-import type { AiAssistantSeedContext, AiCitation, AiProposalSummary } from "@/types/ai";
+import type {
+  AiAssistantSeedContext,
+  AiCitation,
+  AiProposalDecision,
+  AiProposalFilterStatus,
+  AiProposalSummary,
+} from "@/types/ai";
 
 interface LocationStateWithSeed {
   seedContext?: AiAssistantSeedContext;
@@ -53,11 +63,15 @@ export const AiAssistantPage: React.FC = () => {
 
   const activeWorkspace = useWorkspaceStore((state) => state.getActiveWorkspace());
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
+  const currentUserId = useAuthStore((state) => state.user?.id);
+  const { isWorkspaceOwner } = useWorkspaceOwnership(activeWorkspaceId ?? undefined, currentUserId);
 
   const [boards, setBoards] = useState<Board[]>([]);
   const [loadedWorkspaceId, setLoadedWorkspaceId] = useState<string | null>(null);
   const [isLoadingBoards, setIsLoadingBoards] = useState(false);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+  const [isProposalsPanelOpen, setIsProposalsPanelOpen] = useState(false);
+  const [proposalFilter, setProposalFilter] = useState<AiProposalFilterStatus>("PENDING");
   const [confirmDeleteConvId, setConfirmDeleteConvId] = useState<string | null>(null);
   const [seedContext, setSeedContext] = useState<AiAssistantSeedContext | null>(null);
   const [prefillText, setPrefillText] = useState("");
@@ -80,12 +94,21 @@ export const AiAssistantPage: React.FC = () => {
     chatError,
     aiDisabledMessage,
     proposalsByBoard,
+    allProposalsByBoard,
     proposalsByConversation,
     pendingProposalCount,
+    isLoadingProposals,
+    decidingProposalIds,
+    proposalErrors,
+    proposalReplays,
+    boardMetaByBoard,
     setActiveBoardId,
     clearActiveBoard,
     loadConversations,
     loadPendingProposals,
+    loadBoardProposals,
+    loadBoardProposalMeta,
+    decideProposal,
     selectConversation,
     startNewConversation,
     deleteConversation,
@@ -198,6 +221,79 @@ export const AiAssistantPage: React.FC = () => {
   }, [currentBoardId, storeBoardId, urlBoardId, setActiveBoardId, setSearchParams]);
 
   const currentBoard = activeBoards.find((b) => b.id === currentBoardId);
+  const currentBoardMeta = currentBoardId ? boardMetaByBoard[currentBoardId] : undefined;
+
+  useAiProposalRealtime(currentBoardId);
+
+  // Load board lists/members/cards & role for HITL editing (fail-closed until resolved)
+  useEffect(() => {
+    if (!currentBoardId) return;
+    void loadBoardProposalMeta(currentBoardId, { isWorkspaceOwner });
+  }, [currentBoardId, isWorkspaceOwner, loadBoardProposalMeta]);
+
+  // Refresh filtered proposals list when panel opens or filter changes
+  useEffect(() => {
+    if (!isProposalsPanelOpen || !currentBoardId) return;
+    void loadBoardProposals(currentBoardId, proposalFilter);
+  }, [isProposalsPanelOpen, currentBoardId, proposalFilter, loadBoardProposals]);
+
+  const panelProposals = useMemo(() => {
+    if (!currentBoardId) return [];
+    const source = allProposalsByBoard[currentBoardId] ?? proposalsByBoard[currentBoardId] ?? [];
+    if (proposalFilter === "ALL") return source;
+    return source.filter((p) => p.status === proposalFilter);
+  }, [currentBoardId, allProposalsByBoard, proposalsByBoard, proposalFilter]);
+
+  const handleDecideProposal = async (
+    proposalId: string,
+    decision: AiProposalDecision,
+    editedPayload?: Record<string, unknown>
+  ) => {
+    if (!currentBoardId) return;
+    const outcome = await decideProposal(currentBoardId, proposalId, decision, editedPayload);
+    if (outcome.ok && outcome.response && !outcome.response.idempotentReplay) {
+      toast.success(
+        decision === "APPROVE"
+          ? "Proposal approved and applied to board."
+          : "Proposal rejected."
+      );
+    }
+  };
+
+  const handleRefreshProposals = () => {
+    if (!currentBoardId) return;
+    void loadPendingProposals(currentBoardId);
+    void loadBoardProposals(currentBoardId, proposalFilter);
+    void loadBoardProposalMeta(currentBoardId, { force: true, isWorkspaceOwner });
+    if (activeConversationId) {
+      void selectConversation(activeConversationId, currentBoardId);
+    }
+  };
+
+  const renderProposalCards = (items: AiProposalSummary[]) => (
+    <div className="mt-2.5 space-y-2 border-t border-neutral-100 pt-2">
+      {items.map((proposal) => (
+        <ProposalReviewCard
+          key={proposal.id}
+          proposal={proposal}
+          lists={currentBoardMeta?.lists ?? []}
+          members={currentBoardMeta?.members ?? []}
+          cards={currentBoardMeta?.cards ?? []}
+          canDecide={currentBoardMeta?.canDecide ?? false}
+          roleResolved={currentBoardMeta?.roleResolved ?? false}
+          aiDisabledMessage={aiDisabledMessage}
+          isSubmitting={decidingProposalIds.includes(proposal.id)}
+          isReplay={Boolean(proposalReplays[proposal.id])}
+          error={proposalErrors[proposal.id] ?? null}
+          onDecide={(decision, editedPayload) =>
+            handleDecideProposal(proposal.id, decision, editedPayload)
+          }
+          onRefresh={handleRefreshProposals}
+          onOpenCard={handleSelectCard}
+        />
+      ))}
+    </div>
+  );
 
   // Build lookup maps for proposals per conversation and by ID
   const pendingCountByConversation = useMemo(() => {
@@ -382,6 +478,23 @@ export const AiAssistantPage: React.FC = () => {
           </div>
 
           {currentBoardId && (
+            <button
+              type="button"
+              onClick={() => setIsProposalsPanelOpen(true)}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 transition-colors hover:bg-amber-100"
+              title="Open board proposals"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>Proposals</span>
+              {pendingProposalCount > 0 && (
+                <span className="rounded-full bg-amber-200 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
+                  {pendingProposalCount}
+                </span>
+              )}
+            </button>
+          )}
+
+          {currentBoardId && (
             <Link
               to={`/boards/${encodeURIComponent(currentBoardId)}`}
               className="inline-flex items-center gap-1.5 rounded-xl bg-neutral-100 px-3 py-1.5 text-xs font-semibold text-neutral-700 transition-colors hover:bg-neutral-200"
@@ -529,6 +642,7 @@ export const AiAssistantPage: React.FC = () => {
                       key={msg.id}
                       message={msg}
                       proposals={msgProposals}
+                      renderProposals={renderProposalCards}
                       onSelectCard={handleSelectCard}
                       onSelectDoc={handleSelectDoc}
                     />
@@ -539,7 +653,7 @@ export const AiAssistantPage: React.FC = () => {
                 {conversationProposals.length > 0 &&
                   !messages.some((m) => (m.proposalIds?.length ?? 0) > 0) && (
                     <div className="rounded-2xl border border-neutral-200/80 bg-white px-4 pb-3 pt-1 shadow-xs">
-                      <ProposalSummarySlot proposals={conversationProposals} className="mt-0 border-t-0" />
+                      {renderProposalCards(conversationProposals)}
                     </div>
                   )}
 
@@ -647,6 +761,30 @@ export const AiAssistantPage: React.FC = () => {
       <AiDocumentPreviewDrawer
         target={previewTarget}
         onClose={() => setPreviewTarget(null)}
+      />
+
+      {/* Board Proposals Slide-Over Panel */}
+      <BoardProposalsPanel
+        isOpen={isProposalsPanelOpen}
+        onClose={() => setIsProposalsPanelOpen(false)}
+        boardId={currentBoardId}
+        proposals={panelProposals}
+        filterStatus={proposalFilter}
+        isLoading={isLoadingProposals}
+        pendingCount={pendingProposalCount}
+        lists={currentBoardMeta?.lists ?? []}
+        members={currentBoardMeta?.members ?? []}
+        cards={currentBoardMeta?.cards ?? []}
+        canDecide={currentBoardMeta?.canDecide ?? false}
+        roleResolved={currentBoardMeta?.roleResolved ?? false}
+        aiDisabledMessage={aiDisabledMessage}
+        decidingProposalIds={decidingProposalIds}
+        proposalReplays={proposalReplays}
+        proposalErrors={proposalErrors}
+        onFilterChange={setProposalFilter}
+        onRefresh={handleRefreshProposals}
+        onDecide={handleDecideProposal}
+        onOpenCard={handleSelectCard}
       />
 
       {/* Delete Active Conversation Confirmation */}
