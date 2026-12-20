@@ -1,5 +1,9 @@
 import * as React from "react";
-import { Upload, Trash2, Info, Link as LinkIcon, Check, X } from "lucide-react";
+import { Upload, Trash2, Info, Link as LinkIcon, Check, X, Loader2 } from "lucide-react";
+import { toast } from "sonner";
+import { authApi } from "@/apis/auth.api";
+import { useAuthStore } from "@/stores/auth.store";
+import { getUserFacingApiError } from "@/utils/api-error-message";
 import { Button } from "@/components/ui/button";
 import {
   DialogBody,
@@ -14,6 +18,14 @@ import {
 import nexoraLogoSrc from "@/assets/logo/logo.png";
 import type { AvatarSectionProps } from "@/types";
 
+const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
+const ALLOWED_AVATAR_MIME_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+]);
+
 export const AvatarSection: React.FC<AvatarSectionProps> = ({
   currentAvatarUrl,
   onAvatarChange,
@@ -22,12 +34,47 @@ export const AvatarSection: React.FC<AvatarSectionProps> = ({
   const [showUrlDialog, setShowUrlDialog] = React.useState(false);
   const [urlInput, setUrlInput] = React.useState(currentAvatarUrl || "");
   const [urlError, setUrlError] = React.useState("");
+  const [isUploading, setIsUploading] = React.useState(false);
+  const fileInputRef = React.useRef<HTMLInputElement>(null);
+
+  const handleFileSelected = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+
+    if (!ALLOWED_AVATAR_MIME_TYPES.has(file.type)) {
+      toast.error("Please select a JPG, PNG, WEBP, or GIF image.");
+      return;
+    }
+    if (file.size <= 0 || file.size > MAX_AVATAR_BYTES) {
+      toast.error("Avatar image must be between 1 byte and 5MB.");
+      return;
+    }
+
+    setIsUploading(true);
+    try {
+      const updated = await authApi.uploadAvatar(file);
+      useAuthStore.getState().setUser(updated);
+      onAvatarChange(updated.avatarUrl);
+      toast.success("Avatar uploaded.");
+    } catch (error) {
+      toast.error(getUserFacingApiError(error, "Failed to upload avatar."));
+    } finally {
+      setIsUploading(false);
+    }
+  };
 
   const handleApplyUrl = () => {
     setUrlError("");
     const trimmed = urlInput.trim();
     if (!trimmed) {
       onAvatarChange(null);
+      setShowUrlDialog(false);
+      return;
+    }
+
+    if (trimmed.startsWith("/api/v1/auth/avatars/")) {
+      onAvatarChange(trimmed);
       setShowUrlDialog(false);
       return;
     }
@@ -81,11 +128,34 @@ export const AvatarSection: React.FC<AvatarSectionProps> = ({
         {/* Avatar Controls */}
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-2.5">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/gif"
+              className="hidden"
+              onChange={handleFileSelected}
+            />
             <Button
               type="button"
               variant="outline"
               size="sm"
-              disabled={disabled}
+              disabled={disabled || isUploading}
+              onClick={() => fileInputRef.current?.click()}
+              className="h-8 gap-1.5 rounded-lg border-neutral-200 bg-neutral-50/80 px-3 text-xs font-medium text-neutral-700 hover:bg-neutral-100 hover:text-neutral-900"
+            >
+              {isUploading ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-neutral-500" />
+              ) : (
+                <Upload className="h-3.5 w-3.5 text-neutral-500" />
+              )}
+              <span>{isUploading ? "Uploading..." : "Upload photo"}</span>
+            </Button>
+
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={disabled || isUploading}
               onClick={() => {
                 setUrlInput(currentAvatarUrl || "");
                 setUrlError("");
@@ -93,7 +163,7 @@ export const AvatarSection: React.FC<AvatarSectionProps> = ({
               }}
               className="h-8 gap-1.5 rounded-lg border-neutral-200 bg-neutral-50/80 px-3 text-xs font-medium text-neutral-700 hover:bg-neutral-100 hover:text-neutral-900"
             >
-              <Upload className="h-3.5 w-3.5 text-neutral-500" />
+              <LinkIcon className="h-3.5 w-3.5 text-neutral-500" />
               <span>Change photo</span>
             </Button>
 
@@ -113,7 +183,7 @@ export const AvatarSection: React.FC<AvatarSectionProps> = ({
           </div>
 
           <p className="text-xs leading-normal text-neutral-500">
-            JPG, PNG or WEBP. Recommended size: 256 × 256 px. Maximum 5MB.
+            JPG, PNG, WEBP, or GIF. Recommended size: 256 × 256 px. Maximum 5MB.
           </p>
         </div>
       </div>

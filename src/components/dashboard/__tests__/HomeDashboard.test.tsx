@@ -113,12 +113,12 @@ describe("Home dashboard", () => {
     expect(
       screen
         .getAllByRole("link", { name: /review accessible navigation/i })
-        .every((link) => link.getAttribute("href") === "/boards/board-live-id")
+        .every((link) => link.getAttribute("href") === "/boards/board-live-id?cardId=card-live-id")
     ).toBe(true);
     expect(
       screen
         .getAllByRole("link", { name: /website redesign/i })
-        .every((link) => link.getAttribute("href") === "/boards/board-live-id")
+        .every((link) => link.getAttribute("href")?.startsWith("/boards/board-live-id"))
     ).toBe(true);
     expect(screen.queryByText(/API schema validation|Clara Chen|Project_Brief/i)).toBeNull();
   });

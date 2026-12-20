@@ -1,6 +1,14 @@
 import * as React from "react";
 import { Link } from "react-router-dom";
-import { ChevronRight, UserPlus, MoreHorizontal, Pencil, Archive, LogOut } from "lucide-react";
+import {
+  ChevronRight,
+  Github,
+  UserPlus,
+  MoreHorizontal,
+  Pencil,
+  Archive,
+  LogOut,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -20,6 +28,7 @@ export interface BoardDetailHeaderProps {
   canLeaveBoard?: boolean;
   leaveBoardDisabledReason?: string;
   onManageMembers?: () => void;
+  onOpenGitHubConfig?: () => void;
   onShareClick?: () => void;
   onOptionsClick?: () => void;
   onEditBoard?: () => void;
@@ -37,6 +46,7 @@ export const BoardDetailHeader: React.FC<BoardDetailHeaderProps> = ({
   canLeaveBoard = false,
   leaveBoardDisabledReason,
   onManageMembers,
+  onOpenGitHubConfig,
   onShareClick,
   onOptionsClick,
   onEditBoard,
@@ -109,6 +119,20 @@ export const BoardDetailHeader: React.FC<BoardDetailHeaderProps> = ({
               </div>
             )}
           </div>
+
+          {/* GitHub Repository Connector (Board PM / Workspace Owner) */}
+          {canManageBoard && onOpenGitHubConfig && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onOpenGitHubConfig}
+              className="h-8 gap-1.5 rounded-lg border-neutral-300 text-xs font-semibold text-neutral-700 hover:bg-neutral-50"
+            >
+              <Github className="h-3.5 w-3.5 text-neutral-700" aria-hidden="true" />
+              <span>GitHub</span>
+            </Button>
+          )}
 
           {/* Board member management */}
           <Button

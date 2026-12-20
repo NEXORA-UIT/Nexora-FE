@@ -17,3 +17,4 @@ export * from "./my-task";
 export * from "./quick-note";
 export * from "./github";
 export * from "./ai";
+export * from "./system-admin";

@@ -20,9 +20,11 @@ import { MyTasksPage } from "@/pages/tasks/MyTasksPage";
 import { WorkspaceCalendarPage } from "@/pages/calendar/WorkspaceCalendarPage";
 import { QuickNotesPage } from "@/pages/quick-notes/QuickNotesPage";
 import { AiAssistantPage } from "@/pages/ai";
+import { SystemAdminPage } from "@/pages/admin";
 import {
   ProtectedRoute,
   PublicOnlyRoute,
+  SystemAdminRoute,
 } from "@/components/auth";
 import { ROUTES } from "@/constants/routes";
 
@@ -88,6 +90,14 @@ export const router = createBrowserRouter([
       {
         path: ROUTES.PROFILE,
         element: <SettingsPage />,
+      },
+      {
+        path: ROUTES.SYSTEM_ADMIN,
+        element: (
+          <SystemAdminRoute>
+            <SystemAdminPage />
+          </SystemAdminRoute>
+        ),
       },
       {
         path: ROUTES.HELP,

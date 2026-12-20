@@ -119,4 +119,31 @@ describe("BoardDetailHeader", () => {
     ).toBe(true);
     expect(screen.getByText("Assign another PM before leaving this Board.")).toBeTruthy();
   });
+
+  it("shows GitHub button for Board PM / Workspace Owner and triggers onOpenGitHubConfig", () => {
+    const onOpenGitHubConfig = vi.fn();
+    renderWithRouter(
+      <BoardDetailHeader
+        board={mockBoardDetail}
+        canManageBoard={true}
+        onOpenGitHubConfig={onOpenGitHubConfig}
+      />
+    );
+
+    const githubButton = screen.getByRole("button", { name: /GitHub/i });
+    fireEvent.click(githubButton);
+    expect(onOpenGitHubConfig).toHaveBeenCalledTimes(1);
+  });
+
+  it("hides GitHub button when user cannot manage board", () => {
+    renderWithRouter(
+      <BoardDetailHeader
+        board={mockBoardDetail}
+        canManageBoard={false}
+        onOpenGitHubConfig={vi.fn()}
+      />
+    );
+
+    expect(screen.queryByRole("button", { name: /GitHub/i })).toBeNull();
+  });
 });

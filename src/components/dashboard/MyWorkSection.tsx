@@ -73,7 +73,7 @@ export const MyWorkSection: React.FC<MyWorkSectionProps> = ({ tasks, isLoading, 
             const PriorityIcon = priorityIcon;
             return (
               <li key={task.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
-                <Link to={getBoardDetailRoute(task.boardId)} className="min-w-0 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+                <Link to={getBoardDetailRoute(task.boardId, task.id)} className="min-w-0 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
                   <span className="block truncate text-sm font-semibold text-slate-800 hover:text-blue-700">{task.title}</span>
                   <span className="mt-1 block truncate text-xs text-slate-500">{task.workspaceName} · {task.boardName} · {task.code}</span>
                 </Link>

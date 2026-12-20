@@ -16,6 +16,7 @@ export const ROUTES = {
   AI_ASSISTANT: "/assistant",
   SETTINGS: "/settings",
   PROFILE: "/profile",
+  SYSTEM_ADMIN: "/admin",
   HELP: "/help",
   UNDER_DEVELOPMENT: "/under-development",
   OAUTH_CALLBACK: "/oauth/callback/:provider",
@@ -23,5 +24,6 @@ export const ROUTES = {
   OAUTH_CALLBACK_GITHUB: "/oauth/callback/github",
 } as const;
 
-export const getBoardDetailRoute = (boardId: string) => `/boards/${boardId}`;
+export const getBoardDetailRoute = (boardId: string, cardId?: string) =>
+  cardId ? `/boards/${boardId}?cardId=${encodeURIComponent(cardId)}` : `/boards/${boardId}`;
 

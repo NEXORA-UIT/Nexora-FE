@@ -2,23 +2,44 @@ import * as React from "react";
 import { GripVertical, Plus, MoreHorizontal } from "lucide-react";
 import { useDroppable } from "@dnd-kit/core";
 import { AddCardInline } from "./AddCardInline";
-import type { KanbanList } from "@/types";
+import { ColumnOptionsMenu } from "./ColumnOptionsMenu";
+import type { KanbanList, ListCategory } from "@/types";
 import { getListDropTargetId } from "@/hooks/useKanbanDnd";
 
 export interface KanbanColumnProps {
   list: KanbanList;
+  allLists?: KanbanList[];
+  unfilteredCardCount?: number;
+  canMoveLeft?: boolean;
+  canMoveRight?: boolean;
   children: React.ReactNode;
   onAddCard: (title: string) => Promise<void> | void;
   onColumnOptionsClick?: (list: KanbanList) => void;
+  onUpdateList?: (
+    listId: string,
+    payload: { name?: string; category?: ListCategory }
+  ) => Promise<void> | void;
+  onMoveList?: (listId: string, direction: "left" | "right") => Promise<void> | void;
+  onArchiveList?: (
+    listId: string,
+    payload?: { moveCardsToListId?: string; archiveCards?: boolean }
+  ) => Promise<void> | void;
   isAddingCard: boolean;
   onSetAddingCard: (isAdding: boolean) => void;
 }
 
 export const KanbanColumn: React.FC<KanbanColumnProps> = ({
   list,
+  allLists,
+  unfilteredCardCount,
+  canMoveLeft = false,
+  canMoveRight = false,
   children,
   onAddCard,
   onColumnOptionsClick,
+  onUpdateList,
+  onMoveList,
+  onArchiveList,
   isAddingCard,
   onSetAddingCard,
 }) => {
@@ -54,15 +75,28 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
           >
             <Plus className="h-3.5 w-3.5" />
           </button>
-          <button
-            type="button"
-            onClick={() => onColumnOptionsClick?.(list)}
-            className="h-6.5 w-6.5 flex items-center justify-center rounded-md text-neutral-500 transition-colors hover:bg-neutral-200/60 hover:text-neutral-800"
-            title="Column options"
-            aria-label="Column options"
-          >
-            <MoreHorizontal className="h-3.5 w-3.5" />
-          </button>
+          {onUpdateList && onMoveList && onArchiveList ? (
+            <ColumnOptionsMenu
+              list={list}
+              allLists={allLists ?? [list]}
+              cardCount={unfilteredCardCount ?? list.cards.length}
+              canMoveLeft={canMoveLeft}
+              canMoveRight={canMoveRight}
+              onUpdateList={onUpdateList}
+              onMoveList={onMoveList}
+              onArchiveList={onArchiveList}
+            />
+          ) : (
+            <button
+              type="button"
+              onClick={() => onColumnOptionsClick?.(list)}
+              className="h-6.5 w-6.5 flex items-center justify-center rounded-md text-neutral-500 transition-colors hover:bg-neutral-200/60 hover:text-neutral-800"
+              title="Column options"
+              aria-label="Column options"
+            >
+              <MoreHorizontal className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
       </div>
 
