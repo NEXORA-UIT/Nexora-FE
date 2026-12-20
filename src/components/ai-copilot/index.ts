@@ -6,6 +6,7 @@ export * from "./ProposalSummarySlot";
 export * from "./proposal-utils";
 export * from "./ProposalCardEditRow";
 export * from "./ProposalReviewCard";
+export * from "./BoardProposalsPanel";
 export * from "./ConversationSidebar";
 export * from "./AiDocumentPreviewDrawer";
 export * from "./ChatMessageItem";
