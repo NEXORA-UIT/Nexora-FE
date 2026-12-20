@@ -1,87 +1,170 @@
 import React from "react";
-import { Sparkles, User, AlertTriangle, Info } from "lucide-react";
-import type { ChatMessage } from "@/types";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { AlertTriangle, CheckCircle2, Info, Loader2, Sparkles, User } from "lucide-react";
+import type { AiCitation, AiProposalSummary, ChatMessage } from "@/types/ai";
 import { cn } from "@/lib/utils";
-import { ReferencedCardsBlock } from "./ReferencedCardsBlock";
 import { CitationsBlock } from "./CitationsBlock";
 import { InlineCardBadge } from "./InlineCardBadge";
+import { InlineDocBadge } from "./InlineDocBadge";
+import { ProposalSummarySlot } from "./ProposalSummarySlot";
+import { ReferencedCardsBlock } from "./ReferencedCardsBlock";
 
 export interface ChatMessageItemProps {
   message: ChatMessage;
+  proposals?: AiProposalSummary[];
   onSelectCard?: (cardId: string) => void;
+  onSelectDoc?: (citation: AiCitation) => void;
+  renderProposals?: (proposals: AiProposalSummary[]) => React.ReactNode;
   className?: string;
+}
+
+const TOKEN_REGEX = /(\[(?:C|S)\d+\])/g;
+
+function isSafeHref(href: string | undefined): boolean {
+  if (!href) return false;
+  try {
+    const parsed = new URL(href, window.location.origin);
+    return (
+      parsed.protocol === "http:" ||
+      parsed.protocol === "https:" ||
+      parsed.protocol === "mailto:"
+    );
+  } catch {
+    return false;
+  }
 }
 
 export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
   message,
+  proposals = [],
   onSelectCard,
+  onSelectDoc,
+  renderProposals,
   className,
 }) => {
   const isUser = message.sender === "user";
 
-  // Helper to render text with inline card badges for citations like [C1]
-  const renderFormattedText = (text: string) => {
-    if (isUser || !message.referencedCards || message.referencedCards.length === 0) {
-      return <p className="whitespace-pre-wrap leading-relaxed text-sm">{text}</p>;
-    }
+  const cardMap = React.useMemo(() => {
+    const map = new Map<string, NonNullable<ChatMessage["referencedCards"]>[number]>();
+    (message.referencedCards ?? []).forEach((card, idx) => {
+      map.set(card.label || `[C${idx + 1}]`, card);
+    });
+    return map;
+  }, [message.referencedCards]);
 
-    // Map label -> ReferencedCard
-    const cardMap = new Map(message.referencedCards.map((c) => [c.label, c]));
+  const docMap = React.useMemo(() => {
+    const map = new Map<string, AiCitation>();
+    (message.citations ?? []).forEach((cit, idx) => {
+      map.set(cit.label || `[S${idx + 1}]`, cit);
+    });
+    return map;
+  }, [message.citations]);
 
-    // Regex matching [C1], [C2], etc.
-    const parts = text.split(/(\[C\d+\])/g);
+  const renderInlineTokens = React.useCallback(
+    (children: React.ReactNode): React.ReactNode =>
+      React.Children.map(children, (child) => {
+        if (typeof child !== "string") return child;
+        const parts = child.split(TOKEN_REGEX);
+        if (parts.length === 1) return child;
 
-    return (
-      <div className="whitespace-pre-wrap leading-relaxed text-sm">
-        {parts.map((part, idx) => {
-          const card = cardMap.get(part);
-          if (card) {
+        return parts.map((part, idx) => {
+          if (/^\[C\d+\]$/.test(part)) {
+            const card = cardMap.get(part);
+            if (!card) {
+              return (
+                <span
+                  key={`c-miss-${idx}`}
+                  title="Source card unavailable"
+                  className="mx-0.5 inline-flex items-center rounded-md border border-neutral-200 bg-neutral-100 px-1.5 py-0.5 text-[11px] font-medium text-neutral-500"
+                >
+                  {part}
+                </span>
+              );
+            }
             return (
               <InlineCardBadge
-                key={idx}
-                label={card.label}
+                key={`c-${idx}-${card.card_id}`}
+                label={part}
                 cardId={card.card_id}
                 title={card.title}
                 onSelectCard={onSelectCard}
               />
             );
           }
-          return <span key={idx}>{part}</span>;
-        })}
-      </div>
-    );
-  };
+
+          if (/^\[S\d+\]$/.test(part)) {
+            const cit = docMap.get(part);
+            if (!cit) {
+              return (
+                <InlineDocBadge
+                  key={`s-miss-${idx}`}
+                  label={part}
+                  fileName="Unavailable"
+                  available={false}
+                />
+              );
+            }
+            return (
+              <InlineDocBadge
+                key={`s-${idx}-${cit.chunkId}`}
+                label={part}
+                fileName={cit.fileName}
+                pageNumber={cit.pageNumber}
+                available={Boolean(cit.documentId)}
+                onSelect={cit.documentId && onSelectDoc ? () => onSelectDoc(cit) : undefined}
+              />
+            );
+          }
+
+          return <React.Fragment key={`t-${idx}`}>{part}</React.Fragment>;
+        });
+      }),
+    [cardMap, docMap, onSelectCard, onSelectDoc]
+  );
 
   if (isUser) {
     return (
-      <div className={cn("flex justify-end gap-2 mb-4", className)}>
+      <div
+        data-message-id={message.id}
+        data-persisted={message.isPersisted ? "true" : "false"}
+        className={cn("mb-4 flex justify-end gap-2", className)}
+      >
         <div className="max-w-[85%] sm:max-w-[78%]">
-          <div className="bg-primary-600 text-white px-4 py-2.5 rounded-2xl rounded-tr-xs shadow-xs text-sm">
-            <p className="whitespace-pre-wrap !text-white text-white">{message.text}</p>
+          <div className="rounded-2xl rounded-tr-xs bg-primary-600 px-4 py-2.5 text-sm text-white shadow-xs">
+            <p className="whitespace-pre-wrap text-white">{message.text}</p>
           </div>
-          <span className="block text-[10px] text-neutral-400 text-right mt-1 px-1">
+          <span className="mt-1 block px-1 text-right text-[10px] text-neutral-400">
             {message.timestamp}
           </span>
         </div>
-        <div className="w-7 h-7 rounded-full bg-primary-100 text-primary-700 flex items-center justify-center shrink-0 mt-0.5 shadow-xs">
-          <User className="w-4 h-4" />
+        <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary-100 text-primary-700 shadow-xs">
+          <User className="h-4 w-4" />
         </div>
       </div>
     );
   }
 
   return (
-    <div className={cn("flex items-start gap-2.5 mb-4", className)}>
-      <div className="w-7 h-7 rounded-full bg-gradient-to-tr from-primary-600 to-indigo-500 text-white flex items-center justify-center shrink-0 mt-0.5 shadow-xs">
-        <Sparkles className="w-4 h-4" />
+    <div
+      data-message-id={message.id}
+      data-persisted={message.isPersisted ? "true" : "false"}
+      className={cn("mb-4 flex items-start gap-2.5", className)}
+    >
+      <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-tr from-primary-600 to-indigo-500 text-white shadow-xs">
+        {message.isStreaming ? (
+          <Loader2 className="h-4 w-4 animate-spin" />
+        ) : (
+          <Sparkles className="h-4 w-4" />
+        )}
       </div>
 
-      <div className="max-w-[90%] sm:max-w-[85%] flex-1">
-        <div className="bg-white border border-neutral-200/90 rounded-2xl rounded-tl-xs p-3.5 shadow-xs">
+      <div className="max-w-[90%] flex-1 sm:max-w-[85%]">
+        <div className="rounded-2xl rounded-tl-xs border border-neutral-200/90 bg-white p-3.5 shadow-xs">
           {/* Insufficient evidence banner */}
           {message.status === "insufficient_evidence" && (
-            <div className="flex items-start gap-2 p-2.5 mb-2.5 bg-amber-50 border border-amber-200/80 rounded-lg text-amber-800 text-xs">
-              <Info className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+            <div className="mb-2.5 flex items-start gap-2 rounded-lg border border-amber-200/80 bg-amber-50 p-2.5 text-xs text-amber-800">
+              <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
               <div>
                 <span className="font-semibold">Insufficient evidence:</span> Data in this board
                 may not contain enough details to fully answer this question.
@@ -91,8 +174,8 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
 
           {/* Error banner */}
           {message.status === "error" && (
-            <div className="flex items-start gap-2 p-2.5 mb-2.5 bg-red-50 border border-red-200/80 rounded-lg text-red-700 text-xs">
-              <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+            <div className="mb-2.5 flex items-start gap-2 rounded-lg border border-red-200/80 bg-red-50 p-2.5 text-xs text-red-700">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
               <div>
                 <span className="font-semibold">Processing error:</span> Unable to complete
                 analysis. Please try again.
@@ -100,8 +183,75 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
             </div>
           )}
 
-          {/* Message content */}
-          <div className="text-neutral-800">{renderFormattedText(message.text)}</div>
+          {/* Message content (safe Markdown without rehype-raw) */}
+          <div className="space-y-2 text-sm leading-relaxed text-neutral-800">
+            {message.text ? (
+              <ReactMarkdown
+                remarkPlugins={[remarkGfm]}
+                components={{
+                  p: ({ children }) => <p className="leading-relaxed">{renderInlineTokens(children)}</p>,
+                  li: ({ children }) => <li className="ml-4 list-disc">{renderInlineTokens(children)}</li>,
+                  ul: ({ children }) => <ul className="space-y-1 py-1">{children}</ul>,
+                  ol: ({ children }) => <ol className="space-y-1 py-1">{children}</ol>,
+                  h1: ({ children }) => <h3 className="text-base font-bold text-neutral-900">{renderInlineTokens(children)}</h3>,
+                  h2: ({ children }) => <h4 className="text-sm font-bold text-neutral-900">{renderInlineTokens(children)}</h4>,
+                  h3: ({ children }) => <h5 className="text-sm font-semibold text-neutral-900">{renderInlineTokens(children)}</h5>,
+                  blockquote: ({ children }) => (
+                    <blockquote className="border-l-2 border-primary-300 pl-3 italic text-neutral-600">
+                      {children}
+                    </blockquote>
+                  ),
+                  table: ({ children }) => (
+                    <div className="overflow-x-auto">
+                      <table className="w-full border-collapse border border-neutral-200 text-xs">
+                        {children}
+                      </table>
+                    </div>
+                  ),
+                  th: ({ children }) => (
+                    <th className="border border-neutral-200 bg-neutral-50 px-2 py-1 text-left font-semibold">
+                      {renderInlineTokens(children)}
+                    </th>
+                  ),
+                  td: ({ children }) => (
+                    <td className="border border-neutral-200 px-2 py-1">
+                      {renderInlineTokens(children)}
+                    </td>
+                  ),
+                  code: ({ className: codeClass, children }) => {
+                    const isBlock = Boolean(codeClass);
+                    return isBlock ? (
+                      <code className={cn("block overflow-x-auto rounded-lg bg-neutral-900 p-3 font-mono text-xs text-neutral-100", codeClass)}>
+                        {children}
+                      </code>
+                    ) : (
+                      <code className="rounded bg-neutral-100 px-1 py-0.5 font-mono text-xs text-neutral-800">
+                        {children}
+                      </code>
+                    );
+                  },
+                  pre: ({ children }) => <pre className="my-2 overflow-x-auto">{children}</pre>,
+                  a: ({ href, children }) =>
+                    isSafeHref(href) ? (
+                      <a
+                        href={href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-medium text-primary-700 underline hover:text-primary-800"
+                      >
+                        {children}
+                      </a>
+                    ) : (
+                      <span className="text-neutral-600">{children}</span>
+                    ),
+                }}
+              >
+                {message.text}
+              </ReactMarkdown>
+            ) : message.isStreaming ? (
+              <span className="text-xs text-neutral-400">Thinking...</span>
+            ) : null}
+          </div>
 
           {/* Referenced Cards Block */}
           {message.referencedCards && message.referencedCards.length > 0 && (
@@ -110,13 +260,33 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
 
           {/* Citations Block */}
           {message.citations && message.citations.length > 0 && (
-            <CitationsBlock citations={message.citations} />
+            <CitationsBlock citations={message.citations} onSelectDoc={onSelectDoc} />
           )}
+
+          {/* Proposal Slot for FE#16 */}
+          {proposals.length > 0 &&
+            (renderProposals ? (
+              renderProposals(proposals)
+            ) : (
+              <ProposalSummarySlot proposals={proposals} />
+            ))}
         </div>
 
-        <span className="block text-[10px] text-neutral-400 mt-1 px-1">
-          {message.timestamp}
-        </span>
+        <div className="mt-1 flex flex-wrap items-center gap-2 px-1 text-[10px] text-neutral-400">
+          <span>{message.timestamp}</span>
+          {message.isStreaming && <span className="font-semibold text-primary-600">Streaming...</span>}
+          {message.stopped && (
+            <span className="rounded bg-amber-100 px-1.5 py-0.5 font-semibold text-amber-800">
+              Stopped
+            </span>
+          )}
+          {message.isPersisted && (
+            <span className="inline-flex items-center gap-0.5 text-emerald-600">
+              <CheckCircle2 className="h-3 w-3" />
+              Saved
+            </span>
+          )}
+        </div>
       </div>
     </div>
   );
