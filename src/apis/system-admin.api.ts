@@ -7,7 +7,9 @@ import type {
   AiKillSwitchStatus,
   AiUsageSummaryResponse,
   ApiSuccessResponse,
+  ApproveIncidentBypassRequest,
   PanicRevokeTokensResponse,
+  SecurityIncidentItem,
   SecurityIncidentListParams,
   SecurityIncidentListResponse,
   SecurityOverviewResponse,
@@ -132,6 +134,25 @@ export const systemAdminApi = {
     const response = await apiClient.get<
       ApiSuccessResponse<SecurityIncidentListResponse>
     >("/system-admin/security/incidents", { params: query });
+    return response.data.data;
+  },
+
+  async approveIncidentBypass(
+    incidentId: string,
+    body?: ApproveIncidentBypassRequest
+  ): Promise<SecurityIncidentItem> {
+    const response = await apiClient.post<
+      ApiSuccessResponse<SecurityIncidentItem>
+    >(`/system-admin/security/incidents/${incidentId}/approve-bypass`, body ?? {});
+    return response.data.data;
+  },
+
+  async revokeIncidentBypass(
+    incidentId: string
+  ): Promise<SecurityIncidentItem> {
+    const response = await apiClient.post<
+      ApiSuccessResponse<SecurityIncidentItem>
+    >(`/system-admin/security/incidents/${incidentId}/revoke-bypass`);
     return response.data.data;
   },
 

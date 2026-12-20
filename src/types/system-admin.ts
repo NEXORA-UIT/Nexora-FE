@@ -151,7 +151,16 @@ export interface SecurityIncidentItem {
   actionTaken: string;
   summary: string;
   isSynthetic: boolean;
+  promptHash?: string | null;
+  bypassApprovedAt?: string | null;
+  bypassExpiresAt?: string | null;
+  bypassApprovedBy?: string | null;
   createdAt: string;
+}
+
+export interface ApproveIncidentBypassRequest {
+  ttlMinutes?: number;
+  note?: string;
 }
 
 export interface SecurityIncidentListParams {

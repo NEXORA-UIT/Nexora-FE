@@ -1,9 +1,12 @@
 import { useState } from "react";
-import { ShieldAlert, Lock, RefreshCw } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
+import { ShieldAlert, ShieldCheck, Lock, RefreshCw } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { systemAdminApi } from "@/apis/system-admin.api";
 import type { SecurityIncidentItem } from "@/types";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { getUserFacingApiError } from "@/utils/api-error-message";
 
 interface SecurityIncidentsCardProps {
   onLockUser?: (user: { id: string; email: string; fullName: string }) => void;
@@ -30,9 +33,22 @@ const SEVERITY_OPTIONS = [
   { value: "MEDIUM", label: "Medium" },
 ];
 
+function isBypassActive(item: SecurityIncidentItem): boolean {
+  if (!item.bypassExpiresAt) return false;
+  return new Date(item.bypassExpiresAt).getTime() > Date.now();
+}
+
+function isBlockedIncident(item: SecurityIncidentItem): boolean {
+  const action = item.actionTaken?.toUpperCase() ?? "";
+  return action.includes("BLOCK") || item.incidentType === "PROMPT_INJECTION";
+}
+
 export function SecurityIncidentsCard({ onLockUser }: SecurityIncidentsCardProps) {
   const [incidentType, setIncidentType] = useState("");
   const [severity, setSeverity] = useState("");
+  const [pendingBypassIncident, setPendingBypassIncident] =
+    useState<SecurityIncidentItem | null>(null);
+  const queryClient = useQueryClient();
 
   const { data, isLoading, isFetching, refetch } = useQuery({
     queryKey: ["system-admin", "security-incidents", incidentType, severity],
@@ -43,6 +59,34 @@ export function SecurityIncidentsCard({ onLockUser }: SecurityIncidentsCardProps
         incidentType: incidentType || undefined,
         severity: severity || undefined,
       }),
+  });
+
+  const approveBypassMutation = useMutation({
+    mutationFn: (incidentId: string) =>
+      systemAdminApi.approveIncidentBypass(incidentId, { ttlMinutes: 15 }),
+    onSuccess: () => {
+      toast.success("15-minute bypass approved for this prompt.");
+      void queryClient.invalidateQueries({
+        queryKey: ["system-admin", "security-incidents"],
+      });
+    },
+    onError: (err) => {
+      toast.error(getUserFacingApiError(err, "Failed to approve bypass."));
+    },
+  });
+
+  const revokeBypassMutation = useMutation({
+    mutationFn: (incidentId: string) =>
+      systemAdminApi.revokeIncidentBypass(incidentId),
+    onSuccess: () => {
+      toast.success("Bypass revoked.");
+      void queryClient.invalidateQueries({
+        queryKey: ["system-admin", "security-incidents"],
+      });
+    },
+    onError: (err) => {
+      toast.error(getUserFacingApiError(err, "Failed to revoke bypass."));
+    },
   });
 
   const items: SecurityIncidentItem[] = data?.items ?? [];
@@ -129,6 +173,14 @@ export function SecurityIncidentsCard({ onLockUser }: SecurityIncidentsCardProps
                   Boolean(onLockUser) &&
                   Boolean(item.user) &&
                   item.user?.status === "ACTIVE";
+                const bypassActive = isBypassActive(item);
+                const canApproveBypass = isBlockedIncident(item) && !bypassActive;
+                const expiryLabel = item.bypassExpiresAt
+                  ? new Date(item.bypassExpiresAt).toLocaleTimeString([], {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })
+                  : null;
                 return (
                   <tr key={item.id} className="transition-colors hover:bg-neutral-50/70 dark:hover:bg-neutral-900/50">
                     <td className="whitespace-nowrap py-3 pr-3 tabular-nums text-neutral-500 dark:text-neutral-400">
@@ -160,28 +212,65 @@ export function SecurityIncidentsCard({ onLockUser }: SecurityIncidentsCardProps
                       {item.summary}
                     </td>
                     <td className="whitespace-nowrap py-3 text-right">
-                      {canLock && item.user ? (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="border-red-200/80 text-red-700 hover:bg-red-50 dark:border-red-900/60 dark:text-red-400 dark:hover:bg-red-950/50"
-                          onClick={() =>
-                            onLockUser?.({
-                              id: item.user!.id,
-                              email: item.user!.email,
-                              fullName: item.user!.fullName,
-                            })
-                          }
-                        >
-                          <Lock className="mr-1 h-3 w-3" />
-                          Lock User
-                        </Button>
-                      ) : item.user?.status === "LOCKED" ? (
-                        <span className="text-[11px] font-medium text-neutral-400 dark:text-neutral-500">Locked</span>
-                      ) : (
-                        <span className="text-[11px] text-neutral-400 dark:text-neutral-500">—</span>
-                      )}
+                      <div className="inline-flex flex-wrap items-center justify-end gap-2">
+                        {bypassActive ? (
+                          <>
+                            <span
+                              className="inline-flex items-center gap-1 rounded-md border border-emerald-200/80 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/50 dark:text-emerald-300"
+                            >
+                              <ShieldCheck className="h-3 w-3" />
+                              Bypass active
+                              {expiryLabel && (
+                                <span className="font-normal tabular-nums text-emerald-600 dark:text-emerald-400">
+                                  · until {expiryLabel}
+                                </span>
+                              )}
+                            </span>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={revokeBypassMutation.isPending}
+                              onClick={() => revokeBypassMutation.mutate(item.id)}
+                            >
+                              Revoke
+                            </Button>
+                          </>
+                        ) : canApproveBypass ? (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="border-emerald-200/80 text-emerald-700 hover:bg-emerald-50 dark:border-emerald-900/60 dark:text-emerald-400 dark:hover:bg-emerald-950/50"
+                            onClick={() => setPendingBypassIncident(item)}
+                          >
+                            <ShieldCheck className="mr-1 h-3 w-3" />
+                            Approve Bypass
+                          </Button>
+                        ) : null}
+                        {canLock && item.user ? (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="border-red-200/80 text-red-700 hover:bg-red-50 dark:border-red-900/60 dark:text-red-400 dark:hover:bg-red-950/50"
+                            onClick={() =>
+                              onLockUser?.({
+                                id: item.user!.id,
+                                email: item.user!.email,
+                                fullName: item.user!.fullName,
+                              })
+                            }
+                          >
+                            <Lock className="mr-1 h-3 w-3" />
+                            Lock User
+                          </Button>
+                        ) : item.user?.status === "LOCKED" ? (
+                          <span className="text-[11px] font-medium text-neutral-400 dark:text-neutral-500">Locked</span>
+                        ) : !bypassActive && !canApproveBypass ? (
+                          <span className="text-[11px] text-neutral-400 dark:text-neutral-500">—</span>
+                        ) : null}
+                      </div>
                     </td>
                   </tr>
                 );
@@ -190,6 +279,21 @@ export function SecurityIncidentsCard({ onLockUser }: SecurityIncidentsCardProps
           </table>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(pendingBypassIncident)}
+        onOpenChange={(open) => {
+          if (!open) setPendingBypassIncident(null);
+        }}
+        title="Approve 15-minute false-positive bypass?"
+        description="This creates a temporary 15-minute bypass scoped strictly to this exact prompt hash. The user will be able to retry the blocked request until the bypass expires or is revoked."
+        confirmLabel="Approve Bypass"
+        isLoading={approveBypassMutation.isPending}
+        onConfirm={async () => {
+          if (!pendingBypassIncident) return;
+          await approveBypassMutation.mutateAsync(pendingBypassIncident.id);
+        }}
+      />
     </section>
   );
 }

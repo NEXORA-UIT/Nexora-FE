@@ -22,6 +22,8 @@ vi.mock("@/apis/system-admin.api", () => ({
     getSecurityOverview: vi.fn(),
     panicRevokeTokens: vi.fn(),
     listSecurityIncidents: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, limit: 20 }),
+    approveIncidentBypass: vi.fn(),
+    revokeIncidentBypass: vi.fn(),
     listAuditLogs: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, limit: 20 }),
     getAiUsageSummary: vi.fn().mockResolvedValue({
       last24h: { totalPromptTokens: 0, totalCompletionTokens: 0, totalEstimatedCostUsd: 0, requestCount: 0, byProvider: [] },
@@ -432,6 +434,109 @@ describe("SystemAdminPage", () => {
       limit: 20,
       q: undefined,
       action: undefined,
+    });
+  });
+
+  it("approves a 15-minute false-positive bypass via ConfirmDialog", async () => {
+    const blockedIncident = {
+      id: "inc-1",
+      userId: memberUser.id,
+      user: {
+        id: memberUser.id,
+        email: memberUser.email,
+        fullName: memberUser.fullName,
+        status: "ACTIVE" as const,
+      },
+      workspaceId: "ws-1",
+      boardId: null,
+      incidentType: "PROMPT_INJECTION",
+      severity: "HIGH",
+      actionTaken: "BLOCKED",
+      summary: "False positive prompt injection detection",
+      isSynthetic: false,
+      promptHash: "abc123hash",
+      bypassApprovedAt: null,
+      bypassExpiresAt: null,
+      bypassApprovedBy: null,
+      createdAt: "2026-12-20T08:00:00.000Z",
+    };
+
+    vi.mocked(systemAdminApi.listSecurityIncidents).mockResolvedValueOnce({
+      items: [blockedIncident],
+      total: 1,
+      page: 1,
+      limit: 20,
+    });
+    vi.mocked(systemAdminApi.approveIncidentBypass).mockResolvedValueOnce({
+      ...blockedIncident,
+      bypassApprovedAt: new Date().toISOString(),
+      bypassExpiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+      bypassApprovedBy: adminUser.id,
+    });
+
+    render(<SystemAdminPage section="security" />);
+
+    const approveButton = await screen.findByRole("button", { name: /approve bypass/i });
+    fireEvent.click(approveButton);
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/approve 15-minute false-positive bypass/i)).toBeTruthy();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: /^approve bypass$/i }));
+
+    await waitFor(() => {
+      expect(systemAdminApi.approveIncidentBypass).toHaveBeenCalledWith("inc-1", {
+        ttlMinutes: 15,
+      });
+    });
+  });
+
+  it("shows Bypass active badge with expiry time and allows revoking", async () => {
+    const expiresAt = new Date(Date.now() + 15 * 60_000).toISOString();
+    const activeBypassIncident = {
+      id: "inc-2",
+      userId: memberUser.id,
+      user: {
+        id: memberUser.id,
+        email: memberUser.email,
+        fullName: memberUser.fullName,
+        status: "ACTIVE" as const,
+      },
+      workspaceId: "ws-1",
+      boardId: null,
+      incidentType: "PROMPT_INJECTION",
+      severity: "HIGH",
+      actionTaken: "BLOCKED",
+      summary: "Previously approved false positive",
+      isSynthetic: false,
+      promptHash: "def456hash",
+      bypassApprovedAt: new Date().toISOString(),
+      bypassExpiresAt: expiresAt,
+      bypassApprovedBy: adminUser.id,
+      createdAt: "2026-12-20T08:05:00.000Z",
+    };
+
+    vi.mocked(systemAdminApi.listSecurityIncidents).mockResolvedValueOnce({
+      items: [activeBypassIncident],
+      total: 1,
+      page: 1,
+      limit: 20,
+    });
+    vi.mocked(systemAdminApi.revokeIncidentBypass).mockResolvedValueOnce({
+      ...activeBypassIncident,
+      bypassExpiresAt: null,
+    });
+
+    render(<SystemAdminPage section="security" />);
+
+    expect(await screen.findByText(/bypass active/i)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /approve bypass/i })).toBeNull();
+
+    const revokeButton = screen.getByRole("button", { name: /^revoke$/i });
+    fireEvent.click(revokeButton);
+
+    await waitFor(() => {
+      expect(systemAdminApi.revokeIncidentBypass).toHaveBeenCalledWith("inc-2");
     });
   });
 });
