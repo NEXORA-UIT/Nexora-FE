@@ -45,6 +45,15 @@ Cho phép **Owner/PM** xem lý do AI đề xuất (`reason` / `summary`), cảnh
    - Hiển thị tóm tắt `decisionResultJson` sau khi `APPROVED`/`REJECTED` (ví dụ: mã `CARD-042`, số card/task/dependency đã tạo, hoặc liên kết tới card trên board).
 6. **Ranh giới PR:** Thuần FE (`NEXORA-UIT/Nexora-FE`), 0 thay đổi BE.
 
+### Quyết định bổ sung đã chốt qua `/grill-me` vòng 2
+7. **Layout `BoardProposalsPanel`:** Slide-over drawer bên phải trên desktop (giữ nguyên chat context phía sau), full-screen sheet trên mobile.
+8. **Chế độ Edit mặc định trên `ProposalReviewCard`:** Luôn hiển thị summary + checkbox batch items (với batch actions) khi `PENDING`; phần chỉnh sửa fields chi tiết thu gọn mặc định và mở khi bấm `"Edit"`.
+9. **Fail-closed kiểm tra quyền:** Ẩn/khoá `Approve`, `Reject`, và `Edit` cho tới khi `roleResolved === true` (hiện `"Checking permissions..."`); nếu request lấy role/members thất bại thì giữ nguyên read-only.
+10. **Phạm vi lưu `Idempotency-Key`:** Chỉ lưu in-memory trong Zustand store (tự xoá khi `clearAuth` / `resetStore` / reload trang; BE vẫn đảm bảo chống double-execute qua unique `idempotencyKey` và atomic claim).
+11. **Xác nhận thao tác:** `Approve` gửi thẳng 1-click; `Reject` dùng inline confirm (`Confirm Reject` / `Cancel`), không mở modal nặng đè lên drawer/chat.
+12. **Phản hồi realtime `AI_PROPOSAL_UPDATED`:** Luôn âm thầm refresh danh sách & badge; chỉ hiện info toast nhẹ khi trạng thái đổi từ bên ngoài (không phải do request submit đang hoạt động của chính user).
+13. **Gửi `editedPayload` tối giản:** Chỉ gửi `editedPayload` khi người dùng thực sự sửa ít nhất 1 field hoặc bỏ chọn item trong batch; nếu không chỉnh gì thì bỏ trống `editedPayload` trong request body.
+
 ---
 
 ## 2. Kiến trúc & Ranh giới File
