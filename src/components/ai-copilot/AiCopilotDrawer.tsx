@@ -1,12 +1,23 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Sparkles, X, Trash2, Maximize2, Bot } from "lucide-react";
+import {
+  AlertCircle,
+  AlertTriangle,
+  Bot,
+  Maximize2,
+  MessageSquarePlus,
+  Sparkles,
+  X,
+} from "lucide-react";
+import { toast } from "sonner";
 import { ROUTES } from "@/constants/routes";
 import { useAiCopilotStore } from "@/stores/ai-copilot.store";
-import { ChatMessageItem } from "./ChatMessageItem";
-import { ChatInputBar } from "./ChatInputBar";
-import { PromptSuggestionsBar, PromptSuggestionsGrid } from "./PromptSuggestionsBar";
 import { cn } from "@/lib/utils";
+import type { AiCitation } from "@/types/ai";
+import { AiDocumentPreviewDrawer, type AiDocumentPreviewTarget } from "./AiDocumentPreviewDrawer";
+import { ChatInputBar } from "./ChatInputBar";
+import { ChatMessageItem } from "./ChatMessageItem";
+import { PromptSuggestionsBar, PromptSuggestionsGrid } from "./PromptSuggestionsBar";
 
 export interface AiCopilotDrawerProps {
   boardId: string;
@@ -23,19 +34,22 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({
 }) => {
   const navigate = useNavigate();
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const [previewTarget, setPreviewTarget] = useState<AiDocumentPreviewTarget | null>(null);
 
   const {
     isOpen,
     closeDrawer,
-    threads,
+    messages,
     isThinking,
     thinkingStep,
+    chatError,
+    aiDisabledMessage,
     sendMessage,
-    clearThread,
+    cancelStream,
+    startNewConversation,
     setActiveBoardId,
+    clearAiDisabledMessage,
   } = useAiCopilotStore();
-
-  const messages = threads[boardId] || [];
 
   // Sync activeBoardId when drawer opens for this board
   useEffect(() => {
@@ -54,22 +68,30 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({
   if (!isOpen) return null;
 
   const handleSend = (text: string) => {
-    sendMessage(text, boardId);
-  };
-
-  const handleClear = () => {
-    clearThread(boardId);
+    void sendMessage(text, boardId);
   };
 
   const handleExpandToFullPage = () => {
-    navigate(`${ROUTES.AI_ASSISTANT}?boardId=${boardId}`);
+    navigate(`${ROUTES.AI_ASSISTANT}?boardId=${encodeURIComponent(boardId)}`);
+  };
+
+  const handleSelectDoc = (citation: AiCitation) => {
+    if (!citation.documentId) {
+      toast.error("Source document is no longer available.");
+      return;
+    }
+    setPreviewTarget({
+      documentId: citation.documentId,
+      fileName: citation.fileName,
+      pageNumber: citation.pageNumber ?? null,
+    });
   };
 
   return (
     <>
       {/* Mobile Backdrop */}
       <div
-        className="fixed inset-0 bg-black/20 backdrop-blur-sm z-30 sm:hidden"
+        className="fixed inset-0 z-30 bg-black/20 backdrop-blur-sm sm:hidden"
         onClick={closeDrawer}
         aria-hidden="true"
       />
@@ -77,40 +99,40 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({
       {/* Slide-over Drawer Panel */}
       <aside
         className={cn(
-          "fixed top-0 right-0 z-40 h-full w-full sm:w-[460px] bg-white border-l border-neutral-200/90 shadow-2xl flex flex-col transition-all duration-300 ease-in-out",
+          "fixed right-0 top-0 z-40 flex h-full w-full flex-col border-l border-neutral-200/90 bg-white shadow-2xl transition-all duration-300 ease-in-out sm:w-[460px]",
           className
         )}
         aria-label="AI Copilot Drawer"
       >
         {/* Header */}
-        <header className="flex items-center justify-between px-4 py-3.5 border-b border-neutral-100 bg-neutral-50/50 shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-primary-600 to-indigo-600 text-white flex items-center justify-center shadow-xs shrink-0">
-              <Sparkles className="w-4 h-4" />
+        <header className="flex shrink-0 items-center justify-between border-b border-neutral-100 bg-neutral-50/50 px-4 py-3.5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-tr from-primary-600 to-indigo-600 text-white shadow-xs">
+              <Sparkles className="h-4 w-4" />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
-                <h2 className="text-sm font-bold text-neutral-900 truncate">AI Copilot</h2>
-                <span className="px-1.5 py-0.5 text-[10px] font-semibold bg-primary-100 text-primary-700 rounded-md">
-                  BETA
+                <h2 className="truncate text-sm font-bold text-neutral-900">AI Copilot</h2>
+                <span className="rounded-md bg-primary-100 px-1.5 py-0.5 text-[10px] font-semibold text-primary-700">
+                  LIVE
                 </span>
               </div>
-              <p className="text-xs text-neutral-500 truncate">
+              <p className="truncate text-xs text-neutral-500">
                 {boardTitle ? `Board: ${boardTitle}` : "Smart Board Analysis Assistant"}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-1 shrink-0">
+          <div className="flex shrink-0 items-center gap-1">
             {messages.length > 0 && (
               <button
                 type="button"
-                onClick={handleClear}
-                title="Clear conversation"
-                aria-label="Clear conversation"
-                className="p-1.5 text-neutral-500 hover:text-red-600 hover:bg-neutral-100 rounded-lg transition-colors cursor-pointer"
+                onClick={startNewConversation}
+                title="New conversation"
+                aria-label="New conversation"
+                className="cursor-pointer rounded-lg p-1.5 text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-900"
               >
-                <Trash2 className="w-4 h-4" />
+                <MessageSquarePlus className="h-4 w-4" />
               </button>
             )}
 
@@ -119,9 +141,9 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({
               onClick={handleExpandToFullPage}
               title="Open full page"
               aria-label="Open full page"
-              className="p-1.5 text-neutral-500 hover:text-neutral-900 hover:bg-neutral-100 rounded-lg transition-colors cursor-pointer"
+              className="cursor-pointer rounded-lg p-1.5 text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-900"
             >
-              <Maximize2 className="w-4 h-4" />
+              <Maximize2 className="h-4 w-4" />
             </button>
 
             <button
@@ -129,25 +151,26 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({
               onClick={closeDrawer}
               title="Close"
               aria-label="Close"
-              className="p-1.5 text-neutral-500 hover:text-neutral-900 hover:bg-neutral-100 rounded-lg transition-colors cursor-pointer"
+              className="cursor-pointer rounded-lg p-1.5 text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-900"
             >
-              <X className="w-4 h-4" />
+              <X className="h-4 w-4" />
             </button>
           </div>
         </header>
 
         {/* Message Viewport */}
-        <div className="flex-1 overflow-y-auto px-4 py-4 space-y-2">
+        <div className="flex-1 space-y-2 overflow-y-auto px-4 py-4">
           {messages.length === 0 ? (
-            <div className="h-full flex flex-col items-center justify-center text-center p-4">
-              <div className="w-12 h-12 rounded-2xl bg-primary-50 text-primary-600 flex items-center justify-center mb-3 shadow-xs">
-                <Bot className="w-6 h-6" />
+            <div className="flex h-full flex-col items-center justify-center p-4 text-center">
+              <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-primary-50 text-primary-600 shadow-xs">
+                <Bot className="h-6 w-6" />
               </div>
               <h3 className="text-base font-semibold text-neutral-800">
                 Hello! How can I help you today?
               </h3>
-              <p className="text-xs text-neutral-500 max-w-[320px] mt-1">
-                I can analyze cards, track progress, identify overdue risks, and assist with board management.
+              <p className="mt-1 max-w-[320px] text-xs text-neutral-500">
+                I can analyze cards, track progress, identify overdue risks, and cite board
+                documents live.
               </p>
 
               <PromptSuggestionsGrid onSelectPrompt={handleSend} />
@@ -155,24 +178,21 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({
           ) : (
             <>
               {messages.map((msg) => (
-                <ChatMessageItem key={msg.id} message={msg} onSelectCard={onSelectCard} />
+                <ChatMessageItem
+                  key={msg.id}
+                  message={msg}
+                  onSelectCard={onSelectCard}
+                  onSelectDoc={handleSelectDoc}
+                />
               ))}
 
-              {/* Thinking Indicator */}
-              {isThinking && (
-                <div className="flex items-start gap-2.5 mb-4 animate-in fade-in duration-200">
-                  <div className="w-7 h-7 rounded-full bg-gradient-to-tr from-primary-600 to-indigo-500 text-white flex items-center justify-center shrink-0 shadow-xs animate-pulse">
-                    <Sparkles className="w-4 h-4" />
-                  </div>
-                  <div className="bg-neutral-50 border border-neutral-200/80 rounded-2xl rounded-tl-xs px-4 py-3 shadow-xs">
-                    <div className="flex items-center gap-2 text-xs font-medium text-primary-700">
-                      <span className="relative flex h-2 w-2">
-                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary-400 opacity-75" />
-                        <span className="relative inline-flex rounded-full h-2 w-2 bg-primary-600" />
-                      </span>
-                      <span>{thinkingStep || "AI is analyzing board data..."}</span>
-                    </div>
-                  </div>
+              {isThinking && thinkingStep && (
+                <div className="flex items-center gap-2 px-1 text-xs font-medium text-primary-700">
+                  <span className="relative flex h-2 w-2">
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary-400 opacity-75" />
+                    <span className="relative inline-flex h-2 w-2 rounded-full bg-primary-600" />
+                  </span>
+                  <span>{thinkingStep}</span>
                 </div>
               )}
 
@@ -183,10 +203,51 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({
 
         {/* Footer Area */}
         <div className="shrink-0 bg-white">
-          {messages.length > 0 && <PromptSuggestionsBar onSelectPrompt={handleSend} />}
-          <ChatInputBar onSendMessage={handleSend} isThinking={isThinking} />
+          {aiDisabledMessage && (
+            <div
+              role="alert"
+              className="mx-3 mb-2 flex items-start justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-800"
+            >
+              <div className="flex items-start gap-2">
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
+                <span>{aiDisabledMessage}</span>
+              </div>
+              <button
+                type="button"
+                onClick={clearAiDisabledMessage}
+                className="shrink-0 font-semibold underline"
+              >
+                Try again
+              </button>
+            </div>
+          )}
+
+          {chatError && !aiDisabledMessage && (
+            <div
+              role="alert"
+              className="mx-3 mb-2 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700"
+            >
+              <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-600" />
+              <span>{chatError}</span>
+            </div>
+          )}
+
+          {messages.length > 0 && !aiDisabledMessage && (
+            <PromptSuggestionsBar onSelectPrompt={handleSend} />
+          )}
+          <ChatInputBar
+            onSendMessage={handleSend}
+            onCancel={cancelStream}
+            isThinking={isThinking}
+            disabled={Boolean(aiDisabledMessage)}
+          />
         </div>
       </aside>
+
+      <AiDocumentPreviewDrawer
+        target={previewTarget}
+        onClose={() => setPreviewTarget(null)}
+      />
     </>
   );
 };

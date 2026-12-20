@@ -1,27 +1,42 @@
-import React, { useEffect, useState, useRef } from "react";
-import { useSearchParams, useNavigate, Link } from "react-router-dom";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import {
-  Sparkles,
-  Kanban,
-  Trash2,
-  Share2,
-  ExternalLink,
+  AlertCircle,
+  AlertTriangle,
   Bot,
+  ExternalLink,
+  Kanban,
+  Loader2,
+  Menu,
+  Share2,
+  Sparkles,
+  Trash2,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
-import { useAiCopilotStore } from "@/stores/ai-copilot.store";
-import { useWorkspaceStore } from "@/stores/workspace.store";
 import { boardApi } from "@/apis/board.api";
 import {
-  ChatMessageItem,
+  AiDocumentPreviewDrawer,
+  type AiDocumentPreviewTarget,
   ChatInputBar,
+  ChatMessageItem,
+  ConversationSidebar,
   PromptSuggestionsBar,
   PromptSuggestionsGrid,
 } from "@/components/ai-copilot";
+import { Button } from "@/components/ui/button";
+import { formatAiErrorMessage, useAiCopilotStore } from "@/stores/ai-copilot.store";
+import { useWorkspaceStore } from "@/stores/workspace.store";
 import type { Board } from "@/types";
+import type { AiAssistantSeedContext, AiCitation, AiProposalSummary } from "@/types/ai";
+
+interface LocationStateWithSeed {
+  seedContext?: AiAssistantSeedContext;
+}
 
 export const AiAssistantPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
   const navigate = useNavigate();
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -30,26 +45,85 @@ export const AiAssistantPage: React.FC = () => {
 
   const [boards, setBoards] = useState<Board[]>([]);
   const [isLoadingBoards, setIsLoadingBoards] = useState(false);
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+  const [seedContext, setSeedContext] = useState<AiAssistantSeedContext | null>(null);
+  const [prefillText, setPrefillText] = useState("");
+  const [previewTarget, setPreviewTarget] = useState<AiDocumentPreviewTarget | null>(null);
 
   const urlBoardId = searchParams.get("boardId");
 
   const {
     activeBoardId: storeBoardId,
-    setActiveBoardId,
-    threads,
+    activeConversationId,
+    conversations,
+    isLoadingConversations,
+    conversationsError,
+    deletingConversationIds,
+    messages,
+    isLoadingMessages,
+    messagesError,
     isThinking,
     thinkingStep,
+    chatError,
+    aiDisabledMessage,
+    proposalsByBoard,
+    proposalsByConversation,
+    pendingProposalCount,
+    setActiveBoardId,
+    clearActiveBoard,
+    loadConversations,
+    selectConversation,
+    startNewConversation,
+    deleteConversation,
     sendMessage,
-    clearThread,
+    cancelStream,
+    clearAiDisabledMessage,
   } = useAiCopilotStore();
 
-  // Determine current active board
-  const currentBoardId = urlBoardId || storeBoardId || boards[0]?.id || "";
+  const activeBoards = useMemo(
+    () => boards.filter((b) => b.status !== "archived"),
+    [boards]
+  );
+
+  // Consume seedContext from Knowledge Base (FE#13) once and clear location.state
+  useEffect(() => {
+    const state = location.state as LocationStateWithSeed | null;
+    if (!state?.seedContext) return;
+
+    const incoming = state.seedContext;
+    setSeedContext(incoming);
+    setPrefillText(incoming.question || "");
+    if (incoming.boardId) {
+      setActiveBoardId(incoming.boardId);
+    }
+    navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
+  }, [location.pathname, location.search, location.state, navigate, setActiveBoardId]);
+
+  // Abort active SSE stream on unmount
+  useEffect(() => {
+    return () => {
+      cancelStream();
+    };
+  }, [cancelStream]);
+
+  // Escape closes mobile sidebar drawer
+  useEffect(() => {
+    if (!isMobileSidebarOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setIsMobileSidebarOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isMobileSidebarOpen]);
 
   // Fetch boards of current workspace
   useEffect(() => {
     let isMounted = true;
-    if (!activeWorkspaceId) return;
+    if (!activeWorkspaceId) {
+      setBoards([]);
+      clearActiveBoard();
+      return;
+    }
 
     setIsLoadingBoards(true);
     boardApi
@@ -57,8 +131,12 @@ export const AiAssistantPage: React.FC = () => {
       .then((data) => {
         if (!isMounted) return;
         setBoards(data);
+        const usable = data.filter((b) => b.status !== "archived");
+        if (usable.length === 0) {
+          clearActiveBoard();
+        }
       })
-      .catch((_err) => {
+      .catch(() => {
         if (!isMounted) return;
         toast.error("Failed to load boards.");
       })
@@ -69,22 +147,59 @@ export const AiAssistantPage: React.FC = () => {
     return () => {
       isMounted = false;
     };
-  }, [activeWorkspaceId]);
+  }, [activeWorkspaceId, clearActiveBoard]);
 
-  // Sync board id to URL and store
+  // Resolve current board ID strictly from active boards once loaded
+  const currentBoardId = useMemo(() => {
+    if (urlBoardId && (activeBoards.length === 0 || activeBoards.some((b) => b.id === urlBoardId))) {
+      return urlBoardId;
+    }
+    if (
+      storeBoardId &&
+      (activeBoards.length === 0 || activeBoards.some((b) => b.id === storeBoardId))
+    ) {
+      return storeBoardId;
+    }
+    return activeBoards[0]?.id || "";
+  }, [urlBoardId, storeBoardId, activeBoards]);
+
+  // Sync resolved boardId to store and URL
   useEffect(() => {
-    if (currentBoardId) {
+    if (!currentBoardId) return;
+    if (storeBoardId !== currentBoardId) {
       setActiveBoardId(currentBoardId);
-      if (urlBoardId !== currentBoardId) {
-        setSearchParams({ boardId: currentBoardId }, { replace: true });
+    }
+    if (urlBoardId !== currentBoardId) {
+      setSearchParams({ boardId: currentBoardId }, { replace: true });
+    }
+  }, [currentBoardId, storeBoardId, urlBoardId, setActiveBoardId, setSearchParams]);
+
+  const currentBoard = activeBoards.find((b) => b.id === currentBoardId);
+
+  // Build lookup maps for proposals per conversation and by ID
+  const pendingCountByConversation = useMemo(() => {
+    const counts: Record<string, number> = {};
+    const boardProposals = currentBoardId ? (proposalsByBoard[currentBoardId] ?? []) : [];
+    for (const p of boardProposals) {
+      if (p.status === "PENDING" && p.conversationId) {
+        counts[p.conversationId] = (counts[p.conversationId] ?? 0) + 1;
       }
     }
-  }, [currentBoardId, urlBoardId, setActiveBoardId, setSearchParams]);
+    return counts;
+  }, [currentBoardId, proposalsByBoard]);
 
-  const messages = threads[currentBoardId] || [];
-  const currentBoard = boards.find((b) => b.id === currentBoardId);
+  const proposalsById = useMemo(() => {
+    const map = new Map<string, AiProposalSummary>();
+    const boardProposals = currentBoardId ? (proposalsByBoard[currentBoardId] ?? []) : [];
+    for (const p of boardProposals) map.set(p.id, p);
+    const convProposals = activeConversationId
+      ? (proposalsByConversation[activeConversationId] ?? [])
+      : [];
+    for (const p of convProposals) map.set(p.id, p);
+    return map;
+  }, [currentBoardId, activeConversationId, proposalsByBoard, proposalsByConversation]);
 
-  // Auto-scroll to bottom on new messages or thinking change
+  // Auto-scroll on new messages or thinking change
   useEffect(() => {
     if (typeof messagesEndRef.current?.scrollIntoView === "function") {
       messagesEndRef.current.scrollIntoView({ behavior: "smooth" });
@@ -92,6 +207,8 @@ export const AiAssistantPage: React.FC = () => {
   }, [messages.length, isThinking]);
 
   const handleBoardChange = (newBoardId: string) => {
+    setPreviewTarget(null);
+    setIsMobileSidebarOpen(false);
     setActiveBoardId(newBoardId);
     setSearchParams({ boardId: newBoardId });
   };
@@ -101,13 +218,27 @@ export const AiAssistantPage: React.FC = () => {
       toast.warning("Please select a board first.");
       return;
     }
-    sendMessage(text, currentBoardId);
+    setSeedContext(null);
+    setPrefillText("");
+    void sendMessage(text, currentBoardId);
   };
 
-  const handleClear = () => {
-    if (currentBoardId) {
-      clearThread(currentBoardId);
-      toast.success("Conversation cleared.");
+  const handleCreateNew = () => {
+    startNewConversation();
+    setIsMobileSidebarOpen(false);
+  };
+
+  const handleSelectConversation = (conversationId: string) => {
+    setIsMobileSidebarOpen(false);
+    void selectConversation(conversationId, currentBoardId);
+  };
+
+  const handleDeleteConversation = async (conversationId: string) => {
+    try {
+      await deleteConversation(conversationId, currentBoardId);
+      toast.success("Conversation deleted.");
+    } catch (err) {
+      toast.error(formatAiErrorMessage(err, "Failed to delete conversation."));
     }
   };
 
@@ -118,7 +249,7 @@ export const AiAssistantPage: React.FC = () => {
     }
 
     const markdownText = messages
-      .map((m) => `**${m.sender === "user" ? "User" : "AI Copilot"}** (${m.timestamp}):\n${m.text}\n`)
+      .map((m) => `**${m.sender === "user" ? "User" : "AI Assistant"}** (${m.timestamp}):\n${m.text}\n`)
       .join("\n---\n\n");
 
     try {
@@ -131,47 +262,77 @@ export const AiAssistantPage: React.FC = () => {
 
   const handleSelectCard = (cardId: string) => {
     if (currentBoardId) {
-      navigate(`/boards/${currentBoardId}?cardId=${cardId}`);
+      navigate(
+        `/boards/${encodeURIComponent(currentBoardId)}?cardId=${encodeURIComponent(cardId)}`
+      );
     }
   };
 
+  const handleSelectDoc = (citation: AiCitation) => {
+    if (!citation.documentId) {
+      toast.error("Source document is no longer available.");
+      return;
+    }
+    setPreviewTarget({
+      documentId: citation.documentId,
+      fileName: citation.fileName,
+      pageNumber: citation.pageNumber ?? null,
+    });
+  };
+
+  const isLocked = Boolean(aiDisabledMessage) || !currentBoardId;
+
   return (
-    <div className="flex flex-col h-[calc(100vh-4rem)] max-w-6xl mx-auto px-4 py-3">
+    <div className="mx-auto flex h-[calc(100dvh-4rem)] max-w-7xl flex-col px-4 py-3">
       {/* Header Bar */}
-      <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 bg-white border border-neutral-200/90 rounded-2xl shadow-xs shrink-0">
+      <header className="flex shrink-0 flex-col justify-between gap-3 rounded-2xl border border-neutral-200/90 bg-white p-3.5 shadow-xs sm:flex-row sm:items-center sm:p-4">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-primary-600 to-indigo-600 text-white flex items-center justify-center shadow-xs shrink-0">
-            <Sparkles className="w-5 h-5" />
+          <button
+            type="button"
+            onClick={() => setIsMobileSidebarOpen(true)}
+            aria-label="Open conversations menu"
+            className="rounded-xl border border-neutral-200 p-2 text-neutral-600 hover:bg-neutral-50 lg:hidden"
+          >
+            <Menu className="h-4 w-4" />
+          </button>
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-tr from-primary-600 to-indigo-600 text-white shadow-xs">
+            <Sparkles className="h-5 w-5" />
           </div>
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-base font-bold text-neutral-900">AI Assistant</h1>
-              <span className="px-2 py-0.5 text-[10px] font-bold bg-primary-100 text-primary-700 rounded-md">
-                COPILOT
-              </span>
+              {pendingProposalCount > 0 && (
+                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                  {pendingProposalCount} pending
+                </span>
+              )}
             </div>
             <p className="text-xs text-neutral-500">
-              {activeWorkspace ? `Workspace: ${activeWorkspace.name}` : "Intelligent Project Assistant"}
+              {activeWorkspace
+                ? `Workspace: ${activeWorkspace.name}`
+                : "Intelligent Project Assistant"}
             </p>
           </div>
         </div>
 
         {/* Board Context Selector & Actions */}
-        <div className="flex items-center gap-2 flex-wrap">
-          <div className="flex items-center gap-2 bg-neutral-50 border border-neutral-200/90 px-3 py-1.5 rounded-xl">
-            <Kanban className="w-4 h-4 text-neutral-500 shrink-0" />
-            <span className="text-xs text-neutral-500 font-medium shrink-0">Board context:</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2 rounded-xl border border-neutral-200/90 bg-neutral-50 px-3 py-1.5">
+            <Kanban className="h-4 w-4 shrink-0 text-neutral-500" />
+            <span className="shrink-0 text-xs font-medium text-neutral-500">Board:</span>
             <select
               value={currentBoardId}
               onChange={(e) => handleBoardChange(e.target.value)}
-              disabled={isLoadingBoards || boards.length === 0}
-              className="bg-transparent text-xs font-semibold text-neutral-800 outline-none cursor-pointer pr-2"
+              disabled={isLoadingBoards || activeBoards.length === 0}
+              className="cursor-pointer bg-transparent pr-2 text-xs font-semibold text-neutral-800 outline-none"
               aria-label="Select board"
             >
-              {boards.length === 0 ? (
-                <option value="">{isLoadingBoards ? "Loading boards..." : "No boards available"}</option>
+              {activeBoards.length === 0 ? (
+                <option value="">
+                  {isLoadingBoards ? "Loading boards..." : "No active boards"}
+                </option>
               ) : (
-                boards.map((b) => (
+                activeBoards.map((b) => (
                   <option key={b.id} value={b.id}>
                     {b.name}
                   </option>
@@ -182,106 +343,263 @@ export const AiAssistantPage: React.FC = () => {
 
           {currentBoardId && (
             <Link
-              to={`/boards/${currentBoardId}`}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-neutral-700 bg-neutral-100 hover:bg-neutral-200 rounded-xl transition-colors"
+              to={`/boards/${encodeURIComponent(currentBoardId)}`}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-neutral-100 px-3 py-1.5 text-xs font-semibold text-neutral-700 transition-colors hover:bg-neutral-200"
               title="Go to Kanban Board"
             >
               <span>View Board</span>
-              <ExternalLink className="w-3.5 h-3.5" />
+              <ExternalLink className="h-3.5 w-3.5" />
             </Link>
           )}
 
           {messages.length > 0 && (
-            <>
-              <button
-                type="button"
-                onClick={handleExport}
-                className="p-2 text-neutral-600 hover:text-neutral-900 hover:bg-neutral-100 rounded-xl transition-colors cursor-pointer"
-                title="Copy conversation"
-                aria-label="Copy conversation"
-              >
-                <Share2 className="w-4 h-4" />
-              </button>
+            <button
+              type="button"
+              onClick={() => void handleExport()}
+              className="cursor-pointer rounded-xl p-2 text-neutral-600 transition-colors hover:bg-neutral-100 hover:text-neutral-900"
+              title="Copy conversation"
+              aria-label="Copy conversation"
+            >
+              <Share2 className="h-4 w-4" />
+            </button>
+          )}
 
-              <button
-                type="button"
-                onClick={handleClear}
-                className="p-2 text-neutral-600 hover:text-red-600 hover:bg-red-50 rounded-xl transition-colors cursor-pointer"
-                title="Clear conversation"
-                aria-label="Clear conversation"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
-            </>
+          {activeConversationId && (
+            <button
+              type="button"
+              onClick={() => void handleDeleteConversation(activeConversationId)}
+              disabled={deletingConversationIds.includes(activeConversationId)}
+              className="cursor-pointer rounded-xl p-2 text-neutral-600 transition-colors hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+              title="Delete active conversation"
+              aria-label="Delete active conversation"
+            >
+              <Trash2 className="h-4 w-4" />
+            </button>
           )}
         </div>
       </header>
 
-      {/* Main Chat Container */}
-      <div className="flex-1 flex flex-col bg-white border border-neutral-200/90 rounded-2xl shadow-xs mt-3 overflow-hidden">
-        {/* Messages Feed */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-3">
-          {messages.length === 0 ? (
-            <div className="h-full flex flex-col items-center justify-center text-center p-6 max-w-xl mx-auto">
-              <div className="w-14 h-14 rounded-3xl bg-primary-50 text-primary-600 flex items-center justify-center mb-4 shadow-xs">
-                <Bot className="w-7 h-7" />
-              </div>
-              <h2 className="text-lg font-bold text-neutral-800">
-                AI Copilot for Board: {currentBoard?.name || "Kanban"}
-              </h2>
-              <p className="text-xs text-neutral-500 mt-1.5 leading-relaxed">
-                Ask questions about progress, tasks, assignees, or overdue risks on this board. AI
-                retrieves live board data with verified evidence.
-              </p>
-
-              <PromptSuggestionsGrid onSelectPrompt={handleSend} className="mt-6" />
-            </div>
-          ) : (
-            <>
-              {messages.map((msg) => (
-                <ChatMessageItem key={msg.id} message={msg} onSelectCard={handleSelectCard} />
-              ))}
-
-              {/* Thinking Indicator */}
-              {isThinking && (
-                <div className="flex items-start gap-2.5 mb-4 animate-in fade-in duration-200">
-                  <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-primary-600 to-indigo-500 text-white flex items-center justify-center shrink-0 shadow-xs animate-pulse">
-                    <Sparkles className="w-4 h-4" />
-                  </div>
-                  <div className="bg-neutral-50 border border-neutral-200/80 rounded-2xl rounded-tl-xs px-4 py-3 shadow-xs">
-                    <div className="flex items-center gap-2 text-xs font-medium text-primary-700">
-                      <span className="relative flex h-2 w-2">
-                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary-400 opacity-75" />
-                        <span className="relative inline-flex rounded-full h-2 w-2 bg-primary-600" />
-                      </span>
-                      <span>{thinkingStep || "AI is analyzing board data..."}</span>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              <div ref={messagesEndRef} />
-            </>
-          )}
-        </div>
-
-        {/* Footer Area */}
-        <div className="shrink-0 bg-white border-t border-neutral-100">
-          {messages.length > 0 && <PromptSuggestionsBar onSelectPrompt={handleSend} />}
-          <ChatInputBar
-            onSendMessage={handleSend}
-            isThinking={isThinking}
-            disabled={!currentBoardId}
-            placeholder={
-              !currentBoardId
-                ? "Please select a board to start chatting..."
-                : currentBoard
-                ? `Ask AI Copilot about "${currentBoard.name}"...`
-                : "Ask AI Copilot..."
-            }
+      {/* Main Two-Column Body */}
+      <div className="mt-3 flex min-h-0 flex-1 gap-3">
+        {/* Desktop Sidebar */}
+        <div className="hidden w-72 shrink-0 lg:block">
+          <ConversationSidebar
+            conversations={conversations}
+            activeConversationId={activeConversationId}
+            isLoading={isLoadingConversations}
+            error={conversationsError}
+            deletingIds={deletingConversationIds}
+            pendingCountByConversation={pendingCountByConversation}
+            disabled={isLocked}
+            onSelect={handleSelectConversation}
+            onCreateNew={handleCreateNew}
+            onDelete={(id) => void handleDeleteConversation(id)}
+            onRetryLoad={currentBoardId ? () => void loadConversations(currentBoardId) : undefined}
           />
         </div>
+
+        {/* Mobile Sidebar Overlay */}
+        {isMobileSidebarOpen && (
+          <div className="fixed inset-0 z-50 flex lg:hidden">
+            <div
+              className="fixed inset-0 bg-neutral-900/40 backdrop-blur-[1px]"
+              onClick={() => setIsMobileSidebarOpen(false)}
+              aria-hidden="true"
+            />
+            <div className="relative z-10 flex h-full w-72 max-w-[85vw] flex-col bg-white p-2 shadow-2xl">
+              <div className="mb-1 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setIsMobileSidebarOpen(false)}
+                  aria-label="Close conversations menu"
+                  className="rounded-lg p-1 text-neutral-500 hover:bg-neutral-100"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="min-h-0 flex-1">
+                <ConversationSidebar
+                  conversations={conversations}
+                  activeConversationId={activeConversationId}
+                  isLoading={isLoadingConversations}
+                  error={conversationsError}
+                  deletingIds={deletingConversationIds}
+                  pendingCountByConversation={pendingCountByConversation}
+                  disabled={isLocked}
+                  onSelect={handleSelectConversation}
+                  onCreateNew={handleCreateNew}
+                  onDelete={(id) => void handleDeleteConversation(id)}
+                  onRetryLoad={
+                    currentBoardId ? () => void loadConversations(currentBoardId) : undefined
+                  }
+                  className="border-0 shadow-none"
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Chat Panel */}
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-neutral-200/90 bg-white shadow-xs">
+          {/* Messages Viewport */}
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4 sm:p-6">
+            {isLoadingMessages ? (
+              <div className="flex h-full flex-col items-center justify-center gap-2 text-xs text-neutral-500">
+                <Loader2 className="h-6 w-6 animate-spin text-primary-600" />
+                <span>Loading conversation...</span>
+              </div>
+            ) : messagesError ? (
+              <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
+                <AlertCircle className="h-8 w-8 text-rose-500" />
+                <p className="text-sm font-medium text-rose-700">{messagesError}</p>
+                {activeConversationId && currentBoardId && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void selectConversation(activeConversationId, currentBoardId)}
+                  >
+                    Retry
+                  </Button>
+                )}
+              </div>
+            ) : messages.length === 0 ? (
+              <div className="mx-auto flex h-full max-w-xl flex-col items-center justify-center p-6 text-center">
+                <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-3xl bg-primary-50 text-primary-600 shadow-xs">
+                  <Bot className="h-7 w-7" />
+                </div>
+                <h2 className="text-lg font-bold text-neutral-800">
+                  {currentBoard ? `AI Assistant for ${currentBoard.name}` : "AI Assistant"}
+                </h2>
+                <p className="mt-1.5 text-xs leading-relaxed text-neutral-500">
+                  Ask questions about progress, tasks, assignees, or board documents. Responses
+                  stream live with verified card and document citations.
+                </p>
+
+                <PromptSuggestionsGrid onSelectPrompt={handleSend} className="mt-6" />
+              </div>
+            ) : (
+              <>
+                {messages.map((msg) => {
+                  const msgProposals = (msg.proposalIds ?? [])
+                    .map((id) => proposalsById.get(id))
+                    .filter((p): p is AiProposalSummary => Boolean(p));
+                  return (
+                    <ChatMessageItem
+                      key={msg.id}
+                      message={msg}
+                      proposals={msgProposals}
+                      onSelectCard={handleSelectCard}
+                      onSelectDoc={handleSelectDoc}
+                    />
+                  );
+                })}
+
+                {isThinking && thinkingStep && (
+                  <div className="flex items-center gap-2 px-1 text-xs font-medium text-primary-700">
+                    <span className="relative flex h-2 w-2">
+                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary-400 opacity-75" />
+                      <span className="relative inline-flex h-2 w-2 rounded-full bg-primary-600" />
+                    </span>
+                    <span>{thinkingStep}</span>
+                  </div>
+                )}
+
+                <div ref={messagesEndRef} />
+              </>
+            )}
+          </div>
+
+          {/* Footer: Banners + Seed Context + Input */}
+          <div className="shrink-0 border-t border-neutral-100 bg-white">
+            {aiDisabledMessage && (
+              <div
+                role="alert"
+                className="mx-3 mt-3 flex items-start justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800"
+              >
+                <div className="flex items-start gap-2">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                  <div>
+                    <p className="font-semibold text-amber-900">AI service unavailable</p>
+                    <p>{aiDisabledMessage}</p>
+                  </div>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={clearAiDisabledMessage}
+                  className="h-7 shrink-0 border-amber-300 bg-white px-2.5 text-[11px] text-amber-900 hover:bg-amber-100"
+                >
+                  Try again
+                </Button>
+              </div>
+            )}
+
+            {chatError && !aiDisabledMessage && (
+              <div
+                role="alert"
+                className="mx-3 mt-3 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+                <span>{chatError}</span>
+              </div>
+            )}
+
+            {seedContext && (
+              <div
+                data-testid="seed-context-banner"
+                className="mx-3 mt-3 flex items-start justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50/70 px-3 py-2.5 text-xs text-blue-900"
+              >
+                <div className="min-w-0 space-y-1">
+                  <p className="font-semibold">Context from Knowledge Base</p>
+                  <p className="truncate text-blue-800">“{seedContext.question}”</p>
+                  {seedContext.citations.length > 0 && (
+                    <p className="text-[11px] text-blue-700">
+                      Sources: {seedContext.citations.map((c) => c.fileName).join(", ")}
+                    </p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSeedContext(null)}
+                  aria-label="Dismiss context"
+                  className="shrink-0 rounded-md p-1 text-blue-600 hover:bg-blue-100"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
+
+            {messages.length > 0 && !isLocked && (
+              <PromptSuggestionsBar onSelectPrompt={handleSend} />
+            )}
+
+            <ChatInputBar
+              onSendMessage={handleSend}
+              onCancel={cancelStream}
+              isThinking={isThinking}
+              initialValue={prefillText}
+              disabled={isLocked}
+              placeholder={
+                !currentBoardId
+                  ? "Please select an active board to start chatting..."
+                  : aiDisabledMessage
+                    ? "AI service is currently unavailable..."
+                    : currentBoard
+                      ? `Ask AI Assistant about "${currentBoard.name}"...`
+                      : "Ask AI Assistant..."
+              }
+            />
+          </div>
+        </div>
       </div>
+
+      {/* Cited Document Preview Drawer */}
+      <AiDocumentPreviewDrawer
+        target={previewTarget}
+        onClose={() => setPreviewTarget(null)}
+      />
     </div>
   );
 };
