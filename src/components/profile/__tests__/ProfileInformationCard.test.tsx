@@ -33,4 +33,96 @@ describe("ProfileInformationCard", () => {
     });
     expect(screen.queryByText("Không thể cập nhật thông tin")).toBeNull();
   });
+
+  it("saves Unicode headline, skills, and bio and resets from server response", async () => {
+    const user: UserProfile = {
+      id: "user-1",
+      email: "dat@example.com",
+      fullName: "Đạt Phan",
+      avatarUrl: null,
+      headline: null,
+      skills: undefined,
+      bio: null,
+      status: "ACTIVE",
+      createdAt: "2026-10-01T00:00:00.000Z",
+      updatedAt: "2026-10-01T00:00:00.000Z",
+    };
+    const updateSpy = vi.spyOn(profileApi, "updateProfile").mockResolvedValueOnce({
+      ...user,
+      headline: "Kỹ sư Frontend",
+      skills: ["React", "Kiểm thử UI"],
+      bio: "Xây dựng trải nghiệm người dùng tối giản.",
+    });
+
+    render(<ProfileInformationCard user={user} />);
+
+    // Global vs board scope hint is visible
+    expect(screen.getByText(/global profile/i)).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("Headline"), {
+      target: { value: "  Kỹ sư Frontend  " },
+    });
+
+    const skillsInput = screen.getByLabelText("Skills");
+    fireEvent.change(skillsInput, { target: { value: "React" } });
+    fireEvent.keyDown(skillsInput, { key: "Enter" });
+    fireEvent.change(skillsInput, { target: { value: "Kiểm thử UI" } });
+    fireEvent.keyDown(skillsInput, { key: "Enter" });
+
+    fireEvent.change(screen.getByLabelText("Bio"), {
+      target: { value: "  Xây dựng trải nghiệm người dùng tối giản.  " },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => {
+      expect(updateSpy).toHaveBeenCalledWith({
+        fullName: "Đạt Phan",
+        avatarUrl: null,
+        headline: "Kỹ sư Frontend",
+        skills: ["React", "Kiểm thử UI"],
+        bio: "Xây dựng trải nghiệm người dùng tối giản.",
+      });
+    });
+
+    expect(
+      screen.getByText("Profile information updated successfully.")
+    ).toBeTruthy();
+  });
+
+  it("sends null when headline and bio are cleared", async () => {
+    const user: UserProfile = {
+      id: "user-1",
+      email: "dat@example.com",
+      fullName: "Đạt Phan",
+      avatarUrl: null,
+      headline: "Lead Engineer",
+      skills: ["React"],
+      bio: "Existing bio",
+      status: "ACTIVE",
+      createdAt: "2026-10-01T00:00:00.000Z",
+      updatedAt: "2026-10-01T00:00:00.000Z",
+    };
+    const updateSpy = vi.spyOn(profileApi, "updateProfile").mockResolvedValueOnce({
+      ...user,
+      headline: null,
+      bio: null,
+    });
+
+    render(<ProfileInformationCard user={user} />);
+
+    fireEvent.change(screen.getByLabelText("Headline"), { target: { value: "   " } });
+    fireEvent.change(screen.getByLabelText("Bio"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => {
+      expect(updateSpy).toHaveBeenCalledWith({
+        fullName: "Đạt Phan",
+        avatarUrl: null,
+        headline: null,
+        skills: ["React"],
+        bio: null,
+      });
+    });
+  });
 });

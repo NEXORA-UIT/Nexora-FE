@@ -72,15 +72,21 @@ export function mapBoardMemberDtoToBoardMember(
   const name = dto.user.fullName?.trim() || dto.user.email;
   const initials = generateMemberInitials(name);
 
-  return {
+  const member: BoardMember = {
     id: dto.user.id || dto.userId,
     name,
     initials,
     avatarUrl: dto.user.avatarUrl ?? undefined,
     role: dto.role,
-    ...(dto.functionalRole !== undefined ? { functionalRole: dto.functionalRole } : {}),
-    ...(dto.skills !== undefined ? { skills: dto.skills } : {}),
   };
+
+  if (dto.functionalRole !== undefined) member.functionalRole = dto.functionalRole;
+  if (dto.specialty !== undefined) member.specialty = dto.specialty;
+  if (Array.isArray(dto.skills)) member.skills = dto.skills;
+  if (typeof dto.maxActiveCards === "number") member.maxActiveCards = dto.maxActiveCards;
+  if (dto.githubUsername !== undefined) member.githubUsername = dto.githubUsername;
+
+  return member;
 }
 
 /**

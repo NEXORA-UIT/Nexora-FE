@@ -79,6 +79,7 @@ describe("BoardMembersDialog", () => {
   const addMemberMock = vi.fn();
   const removeMemberMock = vi.fn();
   const assignPmMock = vi.fn();
+  const updateMemberMock = vi.fn();
   const onMembersChangeMock = vi.fn();
 
   beforeEach(() => {
@@ -94,6 +95,7 @@ describe("BoardMembersDialog", () => {
       addMember: addMemberMock,
       removeMember: removeMemberMock,
       assignPm: assignPmMock,
+      updateMember: updateMemberMock,
     });
   });
 
@@ -261,5 +263,143 @@ describe("BoardMembersDialog", () => {
       expect(toast.error).toHaveBeenCalled();
       expect(roleSelect.value).toBe("");
     });
+  });
+
+  it("allows Owner/PM to edit member specialty, skills, cap, and githubUsername and preserves inputs when switching suggestion domain", async () => {
+    updateMemberMock.mockResolvedValue({
+      ...mockBoardMembers[1],
+      specialty: "Backend Engineering",
+      skills: ["Node.js", "PostgreSQL"],
+      maxActiveCards: 6,
+      githubUsername: "existing-dev",
+    });
+
+    render(
+      <BoardMembersDialog
+        board={board}
+        isOpen
+        isWorkspaceOwner
+        currentUserId="user-1"
+        workspaceTeamType="Software Engineering"
+        onClose={vi.fn()}
+        onMembersChange={onMembersChangeMock}
+      />
+    );
+
+    fireEvent.focus(screen.getByRole("tab", { name: "Members" }));
+
+    // Open inline editor for Existing Member
+    const editButtons = screen.getAllByRole("button", { name: /^Edit/i });
+    fireEvent.click(editButtons[1]);
+
+    // Legacy member without maxActiveCards defaults safely to 5
+    const capInput = screen.getByLabelText("Max active cards") as HTMLInputElement;
+    expect(capInput.value).toBe("5");
+
+    // Pick specialty and add a skill
+    fireEvent.change(screen.getByLabelText("Specialty"), {
+      target: { value: "Backend Engineering" },
+    });
+    const skillsInput = screen.getByLabelText("Board skills");
+    fireEvent.change(skillsInput, { target: { value: "Node.js" } });
+    fireEvent.keyDown(skillsInput, { key: "Enter" });
+
+    // Switch suggestion domain -> updates suggestions WITHOUT wiping entered specialty/skills
+    fireEvent.change(screen.getByLabelText("Suggestion domain"), {
+      target: { value: "MARKETING" },
+    });
+    expect((screen.getByLabelText("Specialty") as HTMLInputElement).value).toBe(
+      "Backend Engineering"
+    );
+    expect(screen.getByText("Node.js")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "+ Copywriting" })).toBeTruthy();
+
+    fireEvent.change(capInput, { target: { value: "6" } });
+    fireEvent.change(screen.getByLabelText(/GitHub username/i), {
+      target: { value: "@existing-dev" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
+
+    await waitFor(() => {
+      expect(updateMemberMock).toHaveBeenCalledWith("user-3", {
+        specialty: "Backend Engineering",
+        skills: ["Node.js"],
+        maxActiveCards: 6,
+        githubUsername: "existing-dev",
+      });
+      expect(toast.success).toHaveBeenCalledWith("Member profile updated.");
+      expect(onMembersChangeMock).toHaveBeenCalled();
+    });
+  });
+
+  it("hides Edit button for non-manager members and shows read-only member metadata", () => {
+    vi.mocked(useBoardMembership).mockReturnValue({
+      members: [
+        mockBoardMembers[0],
+        {
+          ...mockBoardMembers[1],
+          specialty: "QA Automation",
+          maxActiveCards: 4,
+          githubUsername: "qa-user",
+        },
+      ],
+      workspaceMembers: mockWorkspaceMembers as unknown as ReturnType<
+        typeof useBoardMembership
+      >["workspaceMembers"],
+      isLoading: false,
+      error: null,
+      refresh: vi.fn(),
+      addMember: addMemberMock,
+      removeMember: removeMemberMock,
+      assignPm: assignPmMock,
+      updateMember: updateMemberMock,
+    });
+
+    render(
+      <BoardMembersDialog
+        board={board}
+        isOpen
+        isWorkspaceOwner={false}
+        currentUserId="user-3"
+        onClose={vi.fn()}
+      />
+    );
+
+    fireEvent.focus(screen.getByRole("tab", { name: "Members" }));
+
+    expect(screen.queryByRole("button", { name: /^Edit/i })).toBeNull();
+    expect(screen.getByText(/QA Automation/)).toBeTruthy();
+    expect(screen.getByText(/Cap: 4/)).toBeTruthy();
+    expect(screen.getByText(/@qa-user/)).toBeTruthy();
+  });
+
+  it("keeps editor open and displays error when updateMember fails with 403", async () => {
+    updateMemberMock.mockRejectedValue(new Error("Forbidden"));
+
+    render(
+      <BoardMembersDialog
+        board={board}
+        isOpen
+        isWorkspaceOwner
+        currentUserId="user-1"
+        onClose={vi.fn()}
+      />
+    );
+
+    fireEvent.focus(screen.getByRole("tab", { name: "Members" }));
+    fireEvent.click(screen.getAllByRole("button", { name: /^Edit/i })[1]);
+    fireEvent.change(screen.getByLabelText("Specialty"), {
+      target: { value: "Security QA" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
+
+    await waitFor(() => {
+      expect(toast.error).toHaveBeenCalled();
+    });
+    // Form stays open so user does not lose edits
+    expect((screen.getByLabelText("Specialty") as HTMLInputElement).value).toBe(
+      "Security QA"
+    );
   });
 });

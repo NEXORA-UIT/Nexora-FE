@@ -3,7 +3,7 @@ import { boardApi } from "@/apis/board.api";
 import { ApiError } from "@/apis/client";
 import { workspaceApi } from "@/apis/workspace.api";
 import { getUserFacingApiError } from "@/utils/api-error-message";
-import type { BoardMember, WorkspaceMemberDto } from "@/types";
+import type { BoardMember, UpdateBoardMemberRequest, WorkspaceMemberDto } from "@/types";
 import { useBoardRealtime } from "@/providers/RealtimeProvider";
 
 export function useBoardMembership(boardId: string, workspaceId: string) {
@@ -71,6 +71,15 @@ export function useBoardMembership(boardId: string, workspaceId: string) {
     [boardId, refresh]
   );
 
+  const updateMember = React.useCallback(
+    async (userId: string, payload: UpdateBoardMemberRequest) => {
+      const updated = await boardApi.updateBoardMember(boardId, userId, payload);
+      await refresh();
+      return updated;
+    },
+    [boardId, refresh]
+  );
+
   return {
     members: dataScope === scope ? members : [],
     workspaceMembers: dataScope === scope ? workspaceMembers : [],
@@ -80,5 +89,6 @@ export function useBoardMembership(boardId: string, workspaceId: string) {
     addMember,
     removeMember,
     assignPm,
+    updateMember,
   };
 }

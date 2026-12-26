@@ -5,6 +5,7 @@ import {
   mapBoardMemberDtoToBoardMember,
   mapBoardDashboardDtoToBoardDashboard,
 } from "@/mappers/board.mapper";
+import { normalizeSkills } from "@/constants/domain-specialties";
 import type {
   Board,
   BoardDto,
@@ -13,6 +14,7 @@ import type {
   CreateBoardInput,
   CreateBoardRequest,
   UpdateBoardRequest,
+  UpdateBoardMemberRequest,
   ConfirmDeleteBoardRequest,
   AssignBoardPmRequest,
   BoardDashboard,
@@ -69,6 +71,41 @@ export const boardApi = {
     const response = await apiClient.post<ApiSuccessResponse<BoardMemberDto>>(
       `/boards/${boardId}/members`,
       payload
+    );
+    return mapBoardMemberDtoToBoardMember(response.data.data);
+  },
+
+  /**
+   * Updates board member specialty, skills, workload cap, or GitHub username (Owner/PM only)
+   * PATCH /api/v1/boards/:boardId/members/:userId
+   */
+  async updateBoardMember(
+    boardId: string,
+    userId: string,
+    payload: UpdateBoardMemberRequest
+  ): Promise<BoardMember> {
+    const body: UpdateBoardMemberRequest = {};
+    if (payload.functionalRole !== undefined) {
+      body.functionalRole = payload.functionalRole;
+    }
+    if (payload.specialty !== undefined) {
+      const trimmed = payload.specialty?.trim() ?? "";
+      body.specialty = trimmed || null;
+    }
+    if (payload.skills !== undefined) {
+      body.skills = normalizeSkills(payload.skills);
+    }
+    if (payload.maxActiveCards !== undefined) {
+      body.maxActiveCards = payload.maxActiveCards;
+    }
+    if (payload.githubUsername !== undefined) {
+      const stripped = (payload.githubUsername ?? "").trim().replace(/^@+/, "").trim();
+      body.githubUsername = stripped || null;
+    }
+
+    const response = await apiClient.patch<ApiSuccessResponse<BoardMemberDto>>(
+      `/boards/${boardId}/members/${userId}`,
+      body
     );
     return mapBoardMemberDtoToBoardMember(response.data.data);
   },

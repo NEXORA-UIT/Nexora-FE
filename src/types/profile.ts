@@ -5,6 +5,9 @@ export type SettingsTab = "profile" | "security";
 export interface UpdateProfileRequest {
   fullName?: string;
   avatarUrl?: string | null;
+  headline?: string | null;
+  skills?: string[];
+  bio?: string | null;
 }
 
 export interface ChangePasswordRequest {
@@ -14,6 +17,9 @@ export interface ChangePasswordRequest {
 
 export interface ProfileFormData {
   fullName: string;
+  headline: string;
+  skills: string[];
+  bio: string;
 }
 
 export interface ChangePasswordFormData {

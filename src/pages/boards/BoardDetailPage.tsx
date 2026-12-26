@@ -599,6 +599,7 @@ export const BoardDetailPage: React.FC = () => {
               isOpen={isMembersDialogOpen}
               isWorkspaceOwner={isWorkspaceOwner}
               currentUserId={currentUser?.id}
+              workspaceTeamType={workspace?.teamType}
               onClose={() => setIsMembersDialogOpen(false)}
               onMembersChange={() => void reload()}
             />
