@@ -58,27 +58,43 @@ export const SystemAuditLogsCard: React.FC = () => {
   const [page, setPage] = React.useState(1);
   const [searchInput, setSearchInput] = React.useState("");
   const [actionFilter, setActionFilter] = React.useState("");
+  const [debouncedSearch, setDebouncedSearch] = React.useState("");
+  const [debouncedAction, setDebouncedAction] = React.useState("");
   const [isLoading, setIsLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
+  const requestIdRef = React.useRef(0);
+
+  React.useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(searchInput.trim());
+      setDebouncedAction(actionFilter.trim());
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [searchInput, actionFilter]);
 
   const loadAuditLogs = React.useCallback(async () => {
+    const requestId = ++requestIdRef.current;
     setIsLoading(true);
     setError(null);
     try {
       const data = await systemAdminApi.listAuditLogs({
         page,
         limit: PAGE_LIMIT,
-        q: searchInput.trim() || undefined,
-        action: actionFilter.trim() || undefined,
+        q: debouncedSearch || undefined,
+        action: debouncedAction || undefined,
       });
+      if (requestId !== requestIdRef.current) return;
       setLogs(data.items ?? []);
       setTotal(data.total ?? 0);
     } catch (err) {
+      if (requestId !== requestIdRef.current) return;
       setError(getUserFacingApiError(err, "Failed to load system audit logs."));
     } finally {
-      setIsLoading(false);
+      if (requestId === requestIdRef.current) {
+        setIsLoading(false);
+      }
     }
-  }, [page, searchInput, actionFilter]);
+  }, [page, debouncedSearch, debouncedAction]);
 
   React.useEffect(() => {
     void loadAuditLogs();

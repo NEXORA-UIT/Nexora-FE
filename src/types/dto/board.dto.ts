@@ -1,3 +1,5 @@
+import type { FunctionalRole } from "@/types/board";
+
 export type BackendBoardStatus = "ACTIVE" | "ARCHIVED";
 
 export interface BoardDto {
@@ -19,6 +21,8 @@ export interface BoardMemberDto {
   boardId: string;
   userId: string;
   role: "PM" | "MEMBER";
+  functionalRole?: FunctionalRole | null;
+  skills?: string[];
   appointedBy?: string | null;
   createdAt: string;
   user: {

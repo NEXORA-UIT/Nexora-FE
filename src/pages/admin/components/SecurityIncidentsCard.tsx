@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ShieldAlert, ShieldCheck, Lock, RefreshCw } from "lucide-react";
+import { ChevronLeft, ChevronRight, ShieldAlert, ShieldCheck, Lock, RefreshCw } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { systemAdminApi } from "@/apis/system-admin.api";
@@ -7,6 +7,8 @@ import type { SecurityIncidentItem } from "@/types";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { getUserFacingApiError } from "@/utils/api-error-message";
+
+const PAGE_LIMIT = 20;
 
 interface SecurityIncidentsCardProps {
   onLockUser?: (user: { id: string; email: string; fullName: string }) => void;
@@ -46,16 +48,17 @@ function isBlockedIncident(item: SecurityIncidentItem): boolean {
 export function SecurityIncidentsCard({ onLockUser }: SecurityIncidentsCardProps) {
   const [incidentType, setIncidentType] = useState("");
   const [severity, setSeverity] = useState("");
+  const [page, setPage] = useState(1);
   const [pendingBypassIncident, setPendingBypassIncident] =
     useState<SecurityIncidentItem | null>(null);
   const queryClient = useQueryClient();
 
-  const { data, isLoading, isFetching, refetch } = useQuery({
-    queryKey: ["system-admin", "security-incidents", incidentType, severity],
+  const { data, isLoading, isFetching, isError, error, refetch } = useQuery({
+    queryKey: ["system-admin", "security-incidents", incidentType, severity, page],
     queryFn: () =>
       systemAdminApi.listSecurityIncidents({
-        page: 1,
-        limit: 20,
+        page,
+        limit: PAGE_LIMIT,
         incidentType: incidentType || undefined,
         severity: severity || undefined,
       }),
@@ -90,6 +93,8 @@ export function SecurityIncidentsCard({ onLockUser }: SecurityIncidentsCardProps
   });
 
   const items: SecurityIncidentItem[] = data?.items ?? [];
+  const total = data?.total ?? 0;
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_LIMIT));
 
   return (
     <section
@@ -114,7 +119,10 @@ export function SecurityIncidentsCard({ onLockUser }: SecurityIncidentsCardProps
           <select
             aria-label="Filter incident type"
             value={incidentType}
-            onChange={(e) => setIncidentType(e.target.value)}
+            onChange={(e) => {
+              setIncidentType(e.target.value);
+              setPage(1);
+            }}
             className="h-8 rounded-lg border border-neutral-200/80 bg-white px-2.5 text-xs text-neutral-700 transition-colors focus:border-neutral-400 focus:outline-none dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 dark:focus:border-neutral-500"
           >
             {TYPE_OPTIONS.map((opt) => (
@@ -126,7 +134,10 @@ export function SecurityIncidentsCard({ onLockUser }: SecurityIncidentsCardProps
           <select
             aria-label="Filter severity"
             value={severity}
-            onChange={(e) => setSeverity(e.target.value)}
+            onChange={(e) => {
+              setSeverity(e.target.value);
+              setPage(1);
+            }}
             className="h-8 rounded-lg border border-neutral-200/80 bg-white px-2.5 text-xs text-neutral-700 transition-colors focus:border-neutral-400 focus:outline-none dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 dark:focus:border-neutral-500"
           >
             {SEVERITY_OPTIONS.map((opt) => (
@@ -150,6 +161,21 @@ export function SecurityIncidentsCard({ onLockUser }: SecurityIncidentsCardProps
 
       {isLoading ? (
         <p className="py-8 text-center text-sm text-neutral-500 dark:text-neutral-400">Loading security incidents…</p>
+      ) : isError ? (
+        <div role="alert" className="py-6 text-center">
+          <p className="text-sm text-red-600 dark:text-red-400">
+            {getUserFacingApiError(error, "Failed to load security incidents.")}
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void refetch()}
+            className="mt-3"
+          >
+            Retry
+          </Button>
+        </div>
       ) : items.length === 0 ? (
         <p className="py-8 text-center text-sm text-neutral-500 dark:text-neutral-400">
           No security incidents match the current filter.
@@ -277,6 +303,38 @@ export function SecurityIncidentsCard({ onLockUser }: SecurityIncidentsCardProps
               })}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {!isLoading && !isError && (
+        <div className="mt-4 flex items-center justify-between border-t border-neutral-200/80 pt-3 text-xs text-neutral-500 dark:border-neutral-800/80 dark:text-neutral-400">
+          <span className="tabular-nums">
+            {total} {total === 1 ? "incident" : "incidents"} · Page {page} of {totalPages}
+          </span>
+          <div className="flex items-center gap-1.5">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              disabled={page <= 1 || isFetching}
+              className="h-8 px-2.5"
+            >
+              <ChevronLeft className="h-3.5 w-3.5" />
+              Prev
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              disabled={page >= totalPages || isFetching}
+              className="h-8 px-2.5"
+            >
+              Next
+              <ChevronRight className="h-3.5 w-3.5" />
+            </Button>
+          </div>
         </div>
       )}
 

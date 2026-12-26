@@ -9,6 +9,9 @@ import type { Workspace, WorkspaceMemberDto } from "@/types";
 vi.mock("@/hooks", () => ({ useWorkspaceMembership: vi.fn() }));
 vi.mock("@/stores/auth.store", () => ({ useAuthStore: vi.fn() }));
 vi.mock("@/stores/workspace.store", () => ({ useWorkspaceStore: { getState: vi.fn() } }));
+vi.mock("@/components/workspaces/WorkspaceLlmVaultSection", () => ({
+  WorkspaceLlmVaultSection: () => null,
+}));
 
 const workspace: Workspace = {
   id: "workspace-1",

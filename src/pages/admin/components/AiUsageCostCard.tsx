@@ -1,6 +1,8 @@
 import { Activity } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { systemAdminApi } from "@/apis/system-admin.api";
+import { Button } from "@/components/ui/button";
+import { getUserFacingApiError } from "@/utils/api-error-message";
 
 function formatNumber(n: number): string {
   return n.toLocaleString();
@@ -11,7 +13,7 @@ function formatUsd(n: number): string {
 }
 
 export function AiUsageCostCard() {
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["system-admin", "ai-usage-summary"],
     queryFn: () => systemAdminApi.getAiUsageSummary(),
   });
@@ -35,8 +37,23 @@ export function AiUsageCostCard() {
         </div>
       </div>
 
-      {isLoading || !data ? (
+      {isLoading ? (
         <p className="py-6 text-sm text-neutral-500 dark:text-neutral-400">Loading usage metrics…</p>
+      ) : isError || !data ? (
+        <div role="alert" className="py-4">
+          <p className="text-sm text-red-600 dark:text-red-400">
+            {getUserFacingApiError(error, "Failed to load AI usage metrics.")}
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void refetch()}
+            className="mt-3"
+          >
+            Retry
+          </Button>
+        </div>
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
           <div className="rounded-lg border border-neutral-200/80 bg-neutral-50/40 p-5 dark:border-neutral-800/80 dark:bg-neutral-900/50">

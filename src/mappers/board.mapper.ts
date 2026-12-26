@@ -78,6 +78,8 @@ export function mapBoardMemberDtoToBoardMember(
     initials,
     avatarUrl: dto.user.avatarUrl ?? undefined,
     role: dto.role,
+    ...(dto.functionalRole !== undefined ? { functionalRole: dto.functionalRole } : {}),
+    ...(dto.skills !== undefined ? { skills: dto.skills } : {}),
   };
 }
 

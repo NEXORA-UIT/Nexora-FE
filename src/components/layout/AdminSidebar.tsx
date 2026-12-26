@@ -1,4 +1,5 @@
 import * as React from "react";
+import * as Dialog from "@radix-ui/react-dialog";
 import { NavLink, Link, useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
@@ -145,16 +146,23 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
       </aside>
 
       {/* Mobile Drawer */}
-      {mobileOpen && (
-        <div className="fixed inset-0 z-50 flex md:hidden">
-          <div
-            className="fixed inset-0 bg-neutral-950/30"
-            onClick={onCloseMobile}
-            aria-hidden="true"
-          />
-          <div className="relative z-10 flex h-full">{sidebarContent}</div>
-        </div>
-      )}
+      <Dialog.Root
+        open={mobileOpen}
+        onOpenChange={(open) => {
+          if (!open) onCloseMobile?.();
+        }}
+      >
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 z-50 bg-neutral-950/30 md:hidden" />
+          <Dialog.Content
+            aria-describedby={undefined}
+            className="fixed inset-y-0 left-0 z-50 flex h-full outline-none md:hidden"
+          >
+            <Dialog.Title className="sr-only">Admin navigation</Dialog.Title>
+            {sidebarContent}
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
     </>
   );
 };

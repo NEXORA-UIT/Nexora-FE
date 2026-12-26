@@ -44,7 +44,7 @@ export interface SystemAdminPageProps {
 
 type PendingConfirmation =
   | { kind: "kill-switch"; nextDisabled: boolean }
-  | { kind: "user-status"; user: AdminUserItem; nextStatus: AdminUserStatus }
+  | { kind: "user-status"; user: Pick<AdminUserItem, "id" | "email" | "fullName">; nextStatus: AdminUserStatus }
   | { kind: "workspace-freeze"; workspace: AdminWorkspaceItem; nextFrozen: boolean };
 
 function useDebouncedValue<T>(value: T, delayMs: number): T {
@@ -131,8 +131,13 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({ section = "all
   const [isLoadingWorkspaces, setIsLoadingWorkspaces] = React.useState(true);
   const [workspacesError, setWorkspacesError] = React.useState<string | null>(null);
   const [selectedByokWorkspaceId, setSelectedByokWorkspaceId] = React.useState<string>("");
+  const [byokWorkspaces, setByokWorkspaces] = React.useState<AdminWorkspaceItem[]>([]);
+  const [byokWorkspaceSearch, setByokWorkspaceSearch] = React.useState("");
+  const [isLoadingByokWorkspaces, setIsLoadingByokWorkspaces] = React.useState(false);
   const debouncedWorkspaceSearch = useDebouncedValue(workspaceSearch, SEARCH_DEBOUNCE_MS);
+  const debouncedByokWorkspaceSearch = useDebouncedValue(byokWorkspaceSearch, SEARCH_DEBOUNCE_MS);
   const workspacesRequestIdRef = React.useRef(0);
+  const byokWorkspacesRequestIdRef = React.useRef(0);
 
   const [pendingAction, setPendingAction] = React.useState<PendingConfirmation | null>(null);
   const [isSubmittingAction, setIsSubmittingAction] = React.useState(false);
@@ -226,17 +231,61 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({ section = "all
     }
   }, [loadUsers, section]);
 
+  const loadByokWorkspaces = React.useCallback(async () => {
+    const requestId = ++byokWorkspacesRequestIdRef.current;
+    setIsLoadingByokWorkspaces(true);
+    try {
+      const collected: AdminWorkspaceItem[] = [];
+      let nextPage = 1;
+      let total = Infinity;
+      const maxPages = 20;
+
+      while (collected.length < total && nextPage <= maxPages) {
+        const response = await systemAdminApi.listWorkspaces({
+          q: debouncedByokWorkspaceSearch,
+          page: nextPage,
+          limit: 100,
+        });
+        if (requestId !== byokWorkspacesRequestIdRef.current) return;
+        collected.push(...response.items);
+        total = response.total;
+        if (response.items.length === 0) break;
+        nextPage += 1;
+      }
+
+      if (requestId !== byokWorkspacesRequestIdRef.current) return;
+      setByokWorkspaces(collected);
+    } catch {
+      if (requestId !== byokWorkspacesRequestIdRef.current) return;
+      setByokWorkspaces([]);
+    } finally {
+      if (requestId === byokWorkspacesRequestIdRef.current) {
+        setIsLoadingByokWorkspaces(false);
+      }
+    }
+  }, [debouncedByokWorkspaceSearch]);
+
   React.useEffect(() => {
-    if (section === "all" || section === "overview" || section === "workspaces" || section === "ai-usage") {
+    if (section === "all" || section === "overview" || section === "workspaces") {
       void loadWorkspaces();
     }
   }, [loadWorkspaces, section]);
 
   React.useEffect(() => {
-    if (workspaces.length > 0 && !selectedByokWorkspaceId) {
-      setSelectedByokWorkspaceId(workspaces[0].id);
+    if (section === "ai-usage") {
+      void loadByokWorkspaces();
     }
-  }, [workspaces, selectedByokWorkspaceId]);
+  }, [loadByokWorkspaces, section]);
+
+  React.useEffect(() => {
+    if (byokWorkspaces.length === 0) {
+      setSelectedByokWorkspaceId("");
+      return;
+    }
+    if (!byokWorkspaces.some((ws) => ws.id === selectedByokWorkspaceId)) {
+      setSelectedByokWorkspaceId(byokWorkspaces[0].id);
+    }
+  }, [byokWorkspaces, selectedByokWorkspaceId]);
 
   const handleRefreshAll = () => {
     const tasks: Array<Promise<void>> = [];
@@ -251,6 +300,9 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({ section = "all
     }
     if (section === "all" || section === "overview" || section === "workspaces") {
       tasks.push(loadWorkspaces());
+    }
+    if (section === "ai-usage") {
+      tasks.push(loadByokWorkspaces());
     }
     void Promise.all(tasks);
   };
@@ -318,26 +370,18 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({ section = "all
   }, [pendingAction]);
 
   const isAnyLoading =
-    (section === "all" || section === "overview" || section === "ai-usage") && isLoadingKillSwitch ||
-    (section === "all" || section === "overview" || section === "security") && isLoadingSecurity ||
-    (section === "all" || section === "overview" || section === "users") && isLoadingUsers ||
-    (section === "all" || section === "overview" || section === "workspaces") && isLoadingWorkspaces;
+    ((section === "all" || section === "overview" || section === "ai-usage") && isLoadingKillSwitch) ||
+    ((section === "all" || section === "overview" || section === "security") && isLoadingSecurity) ||
+    ((section === "all" || section === "overview" || section === "users") && isLoadingUsers) ||
+    ((section === "all" || section === "overview" || section === "workspaces") && isLoadingWorkspaces) ||
+    (section === "ai-usage" && isLoadingByokWorkspaces);
 
   const meta = SECTION_META[section];
 
   const handleLockIncidentUser = (user: { id: string; email: string; fullName: string }) => {
     setPendingAction({
       kind: "user-status",
-      user: {
-        id: user.id,
-        email: user.email,
-        fullName: user.fullName,
-        avatarUrl: null,
-        systemRole: "USER",
-        status: "ACTIVE",
-        createdAt: "",
-        updatedAt: "",
-      },
+      user,
       nextStatus: "LOCKED",
     });
   };
@@ -473,23 +517,35 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({ section = "all
                 Select a workspace to configure, test, or remove its Bring-Your-Own-Key LLM credentials.
               </p>
             </div>
-            <select
-              aria-label="Select workspace for BYOK LLM configuration"
-              value={selectedByokWorkspaceId}
-              onChange={(event) => setSelectedByokWorkspaceId(event.target.value)}
-              disabled={isLoadingWorkspaces || workspaces.length === 0}
-              className="h-9 rounded-md border border-neutral-200/80 bg-white px-3 text-sm text-neutral-900 focus:outline-none focus:ring-2 focus:ring-neutral-400 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-100"
-            >
-              {workspaces.length === 0 ? (
-                <option value="">No workspaces available</option>
-              ) : (
-                workspaces.map((ws) => (
-                  <option key={ws.id} value={ws.id}>
-                    {ws.name}
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <input
+                type="search"
+                aria-label="Filter BYOK workspaces"
+                value={byokWorkspaceSearch}
+                onChange={(event) => setByokWorkspaceSearch(event.target.value)}
+                placeholder="Search workspaces…"
+                className="h-9 rounded-md border border-neutral-200/80 bg-white px-3 text-sm text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-neutral-400 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-100"
+              />
+              <select
+                aria-label="Select workspace for BYOK LLM configuration"
+                value={selectedByokWorkspaceId}
+                onChange={(event) => setSelectedByokWorkspaceId(event.target.value)}
+                disabled={isLoadingByokWorkspaces || byokWorkspaces.length === 0}
+                className="h-9 rounded-md border border-neutral-200/80 bg-white px-3 text-sm text-neutral-900 focus:outline-none focus:ring-2 focus:ring-neutral-400 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-100"
+              >
+                {byokWorkspaces.length === 0 ? (
+                  <option value="">
+                    {isLoadingByokWorkspaces ? "Loading workspaces…" : "No workspaces available"}
                   </option>
-                ))
-              )}
-            </select>
+                ) : (
+                  byokWorkspaces.map((ws) => (
+                    <option key={ws.id} value={ws.id}>
+                      {ws.name}
+                    </option>
+                  ))
+                )}
+              </select>
+            </div>
           </div>
           {selectedByokWorkspaceId ? (
             <WorkspaceLlmVaultSection workspaceId={selectedByokWorkspaceId} />

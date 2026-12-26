@@ -7,6 +7,8 @@ import {
   type TestWorkspaceLlmKeyResponse,
 } from "@/apis/workspace-llm.api";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { getUserFacingApiError } from "@/utils/api-error-message";
 
 interface WorkspaceLlmVaultSectionProps {
   workspaceId: string;
@@ -19,12 +21,27 @@ export function WorkspaceLlmVaultSection({ workspaceId }: WorkspaceLlmVaultSecti
   const [apiKey, setApiKey] = useState("");
   const [testResult, setTestResult] = useState<TestWorkspaceLlmKeyResponse | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [statusError, setStatusError] = useState<string | null>(null);
+  const [isRemoveDialogOpen, setIsRemoveDialogOpen] = useState(false);
 
-  const { data: config, isLoading } = useQuery({
+  const {
+    data: config,
+    isLoading,
+    isError,
+    error,
+    refetch,
+  } = useQuery({
     queryKey: ["workspace-llm-config", workspaceId],
     queryFn: () => workspaceLlmApi.getConfig(workspaceId),
     enabled: Boolean(workspaceId),
   });
+
+  useEffect(() => {
+    setApiKey("");
+    setTestResult(null);
+    setStatusMessage(null);
+    setStatusError(null);
+  }, [workspaceId]);
 
   useEffect(() => {
     if (config) {
@@ -42,11 +59,13 @@ export function WorkspaceLlmVaultSection({ workspaceId }: WorkspaceLlmVaultSecti
       }),
     onSuccess: () => {
       setApiKey("");
+      setStatusError(null);
       setStatusMessage("BYOK LLM configuration saved securely.");
       void queryClient.invalidateQueries({ queryKey: ["workspace-llm-config", workspaceId] });
     },
-    onError: () => {
-      setStatusMessage("Failed to save BYOK LLM configuration.");
+    onError: (err) => {
+      setStatusMessage(null);
+      setStatusError(getUserFacingApiError(err, "Failed to save BYOK LLM configuration."));
     },
   });
 
@@ -57,8 +76,14 @@ export function WorkspaceLlmVaultSection({ workspaceId }: WorkspaceLlmVaultSecti
         apiKey: apiKey.trim() || undefined,
       }),
     onSuccess: (result) => {
+      setStatusError(null);
       setTestResult(result);
       void queryClient.invalidateQueries({ queryKey: ["workspace-llm-config", workspaceId] });
+    },
+    onError: (err) => {
+      setTestResult(null);
+      setStatusMessage(null);
+      setStatusError(getUserFacingApiError(err, "Failed to test BYOK LLM key."));
     },
   });
 
@@ -67,8 +92,13 @@ export function WorkspaceLlmVaultSection({ workspaceId }: WorkspaceLlmVaultSecti
     onSuccess: () => {
       setApiKey("");
       setTestResult(null);
+      setStatusError(null);
       setStatusMessage("BYOK LLM key removed.");
       void queryClient.invalidateQueries({ queryKey: ["workspace-llm-config", workspaceId] });
+    },
+    onError: (err) => {
+      setStatusMessage(null);
+      setStatusError(getUserFacingApiError(err, "Failed to remove BYOK LLM key."));
     },
   });
 
@@ -95,6 +125,21 @@ export function WorkspaceLlmVaultSection({ workspaceId }: WorkspaceLlmVaultSecti
 
       {isLoading ? (
         <p className="text-xs text-neutral-500 dark:text-neutral-400">Loading LLM configuration…</p>
+      ) : isError ? (
+        <div
+          role="alert"
+          className="flex flex-col gap-3 rounded-lg border border-red-200/80 bg-red-50/70 p-4 text-xs text-red-700 sm:flex-row sm:items-center sm:justify-between dark:border-red-900/60 dark:bg-red-950/50 dark:text-red-300"
+        >
+          <div className="flex items-center gap-2">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            <span>
+              {getUserFacingApiError(error, "Failed to load BYOK LLM configuration.")}
+            </span>
+          </div>
+          <Button type="button" variant="outline" size="sm" onClick={() => void refetch()}>
+            Retry
+          </Button>
+        </div>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="space-y-1.5 text-xs">
@@ -147,7 +192,15 @@ export function WorkspaceLlmVaultSection({ workspaceId }: WorkspaceLlmVaultSecti
         </div>
       )}
 
-      {statusMessage ? (
+      {statusError ? (
+        <div
+          role="alert"
+          className="flex items-center gap-2 rounded-lg border border-red-200/80 bg-red-50/70 px-3.5 py-2.5 text-xs text-red-700 dark:border-red-900/60 dark:bg-red-950/50 dark:text-red-300"
+        >
+          <AlertCircle className="h-4 w-4 shrink-0" />
+          <span>{statusError}</span>
+        </div>
+      ) : statusMessage ? (
         <p className="text-xs text-neutral-600 dark:text-neutral-400">{statusMessage}</p>
       ) : null}
 
@@ -170,38 +223,53 @@ export function WorkspaceLlmVaultSection({ workspaceId }: WorkspaceLlmVaultSecti
         </div>
       ) : null}
 
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          type="button"
-          size="sm"
-          disabled={saveMutation.isPending || (!config && !apiKey.trim())}
-          onClick={() => saveMutation.mutate()}
-        >
-          {saveMutation.isPending ? "Saving…" : "Save Key"}
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={testMutation.isPending || (!config && !apiKey.trim())}
-          onClick={() => testMutation.mutate()}
-        >
-          {testMutation.isPending ? "Testing…" : "Test Key Live"}
-        </Button>
-        {config ? (
+      {!isLoading && !isError ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            size="sm"
+            disabled={saveMutation.isPending || (!config && !apiKey.trim())}
+            onClick={() => saveMutation.mutate()}
+          >
+            {saveMutation.isPending ? "Saving…" : "Save Key"}
+          </Button>
           <Button
             type="button"
             variant="outline"
             size="sm"
-            className="text-red-600 hover:bg-red-50 dark:text-red-400"
-            disabled={deleteMutation.isPending}
-            onClick={() => deleteMutation.mutate()}
+            disabled={testMutation.isPending || (!config && !apiKey.trim())}
+            onClick={() => testMutation.mutate()}
           >
-            <Trash2 className="mr-1.5 h-3.5 w-3.5" />
-            Remove Key
+            {testMutation.isPending ? "Testing…" : "Test Key Live"}
           </Button>
-        ) : null}
-      </div>
+          {config ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="text-red-600 hover:bg-red-50 dark:text-red-400"
+              disabled={deleteMutation.isPending}
+              onClick={() => setIsRemoveDialogOpen(true)}
+            >
+              <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+              Remove Key
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+
+      <ConfirmDialog
+        open={isRemoveDialogOpen}
+        onOpenChange={setIsRemoveDialogOpen}
+        title="Remove BYOK LLM key?"
+        description="This deletes the stored encrypted API key for this workspace. AI requests will fall back to platform credentials unless a new key is configured."
+        confirmLabel="Remove Key"
+        variant="destructive"
+        isLoading={deleteMutation.isPending}
+        onConfirm={async () => {
+          await deleteMutation.mutateAsync();
+        }}
+      />
     </div>
   );
 }

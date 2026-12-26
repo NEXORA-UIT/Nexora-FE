@@ -212,6 +212,7 @@ export interface SystemAuditLogItem {
   targetId?: string | null;
   target?: string | null;
   details?: Record<string, unknown> | string | null;
+  metadata?: Record<string, unknown> | null;
   ipAddress?: string | null;
   createdAt: string;
 }

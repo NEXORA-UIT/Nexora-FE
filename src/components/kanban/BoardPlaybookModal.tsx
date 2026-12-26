@@ -18,6 +18,7 @@ import {
   type PlaybookTemplate,
   type SrsProposal,
 } from "@/apis/board-playbook.api";
+import { useAiCopilotStore } from "@/stores/ai-copilot.store";
 import { getUserFacingApiError } from "@/utils/api-error-message";
 
 interface BoardPlaybookModalProps {
@@ -55,10 +56,17 @@ export const BoardPlaybookModal: React.FC<BoardPlaybookModalProps> = ({
   const [goal, setGoal] = React.useState("");
   const [isGenerating, setIsGenerating] = React.useState(false);
   const [proposals, setProposals] = React.useState<SrsProposal[]>([]);
-  const [decidingId, setDecidingId] = React.useState<string | null>(null);
+
+  const decideProposal = useAiCopilotStore((state) => state.decideProposal);
+  const decidingProposalIds = useAiCopilotStore((state) => state.decidingProposalIds);
+  const loadPendingProposals = useAiCopilotStore((state) => state.loadPendingProposals);
+  const setActiveBoardId = useAiCopilotStore((state) => state.setActiveBoardId);
 
   React.useEffect(() => {
     if (!isOpen) return;
+    if (useAiCopilotStore.getState().activeBoardId !== boardId) {
+      setActiveBoardId(boardId);
+    }
     let active = true;
     setIsLoading(true);
     boardPlaybookApi
@@ -115,6 +123,7 @@ export const BoardPlaybookModal: React.FC<BoardPlaybookModalProps> = ({
         goal: goal.trim() || undefined,
       });
       setProposals(result.proposals);
+      void loadPendingProposals(boardId);
       toast.success(`Generated ${result.proposals.length} pending HITL proposal(s).`);
     } catch (err) {
       toast.error(getUserFacingApiError(err, "Failed to generate SRS sprint plan."));
@@ -124,26 +133,38 @@ export const BoardPlaybookModal: React.FC<BoardPlaybookModalProps> = ({
   };
 
   const handleDecide = async (proposalId: string, decision: "APPROVE" | "REJECT") => {
-    setDecidingId(proposalId);
-    try {
-      await boardPlaybookApi.decideProposal(boardId, proposalId, decision);
+    if (!canManageBoard) return;
+    if (useAiCopilotStore.getState().activeBoardId !== boardId) {
+      setActiveBoardId(boardId);
+    }
+    const outcome = await decideProposal(boardId, proposalId, decision);
+    if (outcome.ok && outcome.response) {
+      const nextStatus = outcome.response.proposal.status;
       setProposals((prev) =>
-        prev.map((p) =>
-          p.id === proposalId
-            ? { ...p, status: decision === "APPROVE" ? "APPROVED" : "REJECTED" }
-            : p
-        )
+        prev.map((p) => (p.id === proposalId ? { ...p, status: nextStatus } : p))
       );
-      if (decision === "APPROVE") {
+      if (outcome.response.idempotentReplay) {
+        toast.info(
+          decision === "APPROVE"
+            ? "Proposal was already approved."
+            : "Proposal was already rejected."
+        );
+      } else if (decision === "APPROVE") {
         toast.success("Proposal approved — card created on board.");
         onBoardUpdated?.();
       } else {
         toast.success("Proposal rejected.");
       }
-    } catch (err) {
-      toast.error(getUserFacingApiError(err, "Failed to process proposal decision."));
-    } finally {
-      setDecidingId(null);
+      return;
+    }
+
+    if (outcome.error) {
+      if (outcome.error.kind === "PROPOSAL_EXPIRED") {
+        setProposals((prev) =>
+          prev.map((p) => (p.id === proposalId ? { ...p, status: "EXPIRED" } : p))
+        );
+      }
+      toast.error(outcome.error.message);
     }
   };
 
@@ -329,12 +350,12 @@ export const BoardPlaybookModal: React.FC<BoardPlaybookModalProps> = ({
                         </div>
                       </div>
 
-                      {p.status === "PENDING" && (
+                      {canManageBoard && p.status === "PENDING" && (
                         <div className="flex shrink-0 items-center gap-1.5">
                           <Button
                             type="button"
                             size="sm"
-                            disabled={decidingId === p.id}
+                            disabled={decidingProposalIds.includes(p.id)}
                             onClick={() => void handleDecide(p.id, "APPROVE")}
                             className="h-7 gap-1 px-2.5 text-[11px]"
                           >
@@ -345,7 +366,7 @@ export const BoardPlaybookModal: React.FC<BoardPlaybookModalProps> = ({
                             type="button"
                             size="sm"
                             variant="outline"
-                            disabled={decidingId === p.id}
+                            disabled={decidingProposalIds.includes(p.id)}
                             onClick={() => void handleDecide(p.id, "REJECT")}
                             className="h-7 gap-1 px-2.5 text-[11px]"
                           >

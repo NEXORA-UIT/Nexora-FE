@@ -1,15 +1,9 @@
 import { apiClient } from "@/apis/client";
+import type { FunctionalRole } from "@/types/board";
+
+export type { FunctionalRole };
 
 export type PlaybookTemplate = "SOFTWARE_SCRUM" | "BACKEND_API" | "PRODUCT_LAUNCH" | "CUSTOM";
-
-export type FunctionalRole =
-  | "PM"
-  | "BA"
-  | "BE_DEV"
-  | "FE_DEV"
-  | "QA_TESTER"
-  | "DEVOPS"
-  | "DESIGNER";
 
 export const FUNCTIONAL_ROLE_OPTIONS: Array<{ value: FunctionalRole; label: string }> = [
   { value: "PM", label: "PM" },
@@ -84,7 +78,7 @@ export const boardPlaybookApi = {
     payload: { functionalRole?: FunctionalRole | null; skills?: string[] }
   ) => {
     const res = await apiClient.patch<{ success: true; data: unknown }>(
-      `/boards/${boardId}/members/${userId}/profile`,
+      `/boards/${boardId}/members/${userId}`,
       payload
     );
     return res.data.data;
@@ -97,18 +91,6 @@ export const boardPlaybookApi = {
     const res = await apiClient.post<{ success: true; data: SrsPlanResponse }>(
       `/boards/${boardId}/ai/srs-plan`,
       payload
-    );
-    return res.data.data;
-  },
-
-  decideProposal: async (
-    boardId: string,
-    proposalId: string,
-    decision: "APPROVE" | "REJECT"
-  ) => {
-    const res = await apiClient.post<{ success: true; data: unknown }>(
-      `/boards/${boardId}/ai/proposals/${proposalId}/decide`,
-      { decision }
     );
     return res.data.data;
   },

@@ -1,11 +1,22 @@
 export type BoardStatus = "active" | "archived";
 
+export type FunctionalRole =
+  | "PM"
+  | "BA"
+  | "BE_DEV"
+  | "FE_DEV"
+  | "QA_TESTER"
+  | "DEVOPS"
+  | "DESIGNER";
+
 export interface BoardMember {
   id: string;
   name: string;
   initials: string;
   avatarUrl?: string;
   role?: string;
+  functionalRole?: FunctionalRole | null;
+  skills?: string[];
 }
 
 export interface Board {
