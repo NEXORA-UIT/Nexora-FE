@@ -1,6 +1,7 @@
 import { createBrowserRouter, Navigate } from "react-router-dom";
 import { AuthLayout } from "@/layouts/AuthLayout";
 import { AppLayout } from "@/layouts/AppLayout";
+import { AdminLayout } from "@/components/layout/AdminLayout";
 import { LandingPage } from "@/pages/LandingPage";
 import { HomePage } from "@/pages/HomePage";
 import { LoginPage } from "@/pages/auth/LoginPage";
@@ -92,16 +93,46 @@ export const router = createBrowserRouter([
         element: <SettingsPage />,
       },
       {
-        path: ROUTES.SYSTEM_ADMIN,
-        element: (
-          <SystemAdminRoute>
-            <SystemAdminPage />
-          </SystemAdminRoute>
-        ),
-      },
-      {
         path: ROUTES.HELP,
         element: <HelpPage />,
+      },
+    ],
+  },
+
+  // Dedicated System Admin Console Layout
+  {
+    path: ROUTES.SYSTEM_ADMIN,
+    element: (
+      <ProtectedRoute>
+        <SystemAdminRoute>
+          <AdminLayout />
+        </SystemAdminRoute>
+      </ProtectedRoute>
+    ),
+    children: [
+      {
+        index: true,
+        element: <SystemAdminPage section="overview" />,
+      },
+      {
+        path: "users",
+        element: <SystemAdminPage section="users" />,
+      },
+      {
+        path: "workspaces",
+        element: <SystemAdminPage section="workspaces" />,
+      },
+      {
+        path: "security",
+        element: <SystemAdminPage section="security" />,
+      },
+      {
+        path: "ai-usage",
+        element: <SystemAdminPage section="ai-usage" />,
+      },
+      {
+        path: "audit-logs",
+        element: <SystemAdminPage section="audit-logs" />,
       },
     ],
   },

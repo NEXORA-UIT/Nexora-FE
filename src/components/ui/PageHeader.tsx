@@ -16,15 +16,15 @@ export const PageHeader = ({
   <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
     <div className="min-w-0">
       {eyebrow ? (
-        <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-primary-600">
+        <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-primary-600 dark:text-primary-400">
           {eyebrow}
         </div>
       ) : null}
-      <h1 className="text-2xl font-bold tracking-tight text-neutral-900 sm:text-3xl">
+      <h1 className="text-2xl font-bold tracking-tight text-neutral-900 dark:text-neutral-50 sm:text-3xl">
         {title}
       </h1>
       {description ? (
-        <p className="mt-1 max-w-2xl text-sm leading-6 text-neutral-600">
+        <p className="mt-1 max-w-2xl text-sm leading-6 text-neutral-600 dark:text-neutral-400">
           {description}
         </p>
       ) : null}

@@ -17,6 +17,7 @@ import {
   BoardCalendar,
   BoardPlanningView,
 } from "@/components/kanban";
+import { BoardPlaybookModal } from "@/components/kanban/BoardPlaybookModal";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 
 import { Button } from "@/components/ui/button";
@@ -172,6 +173,7 @@ export const BoardDetailPage: React.FC = () => {
 
   const [isMembersDialogOpen, setIsMembersDialogOpen] = React.useState(false);
   const [isGitHubConfigOpen, setIsGitHubConfigOpen] = React.useState(false);
+  const [isPlaybookOpen, setIsPlaybookOpen] = React.useState(false);
   const [isEditBoardModalOpen, setIsEditBoardModalOpen] = React.useState(false);
   const [isArchivedListsOpen, setIsArchivedListsOpen] = React.useState(false);
   const [confirmBoardAction, setConfirmBoardAction] = React.useState<
@@ -454,6 +456,7 @@ export const BoardDetailPage: React.FC = () => {
               leaveBoardDisabledReason={leaveBoardDisabledReason}
               onManageMembers={() => setIsMembersDialogOpen(true)}
               onOpenGitHubConfig={() => setIsGitHubConfigOpen(true)}
+              onOpenPlaybook={() => setIsPlaybookOpen(true)}
               onEditBoard={handleEditBoardClick}
               onArchiveBoard={() => void handleArchiveOrRestoreBoard()}
               onLeaveBoard={() => void handleLeaveBoard()}
@@ -607,6 +610,20 @@ export const BoardDetailPage: React.FC = () => {
               board={board}
               isOpen={isGitHubConfigOpen}
               onClose={() => setIsGitHubConfigOpen(false)}
+            />
+          )}
+
+          {/* Playbook & SRS AI Planner Modal */}
+          {isPlaybookOpen && (
+            <BoardPlaybookModal
+              boardId={board.id}
+              boardName={board.name}
+              isOpen={isPlaybookOpen}
+              canManageBoard={canManageBoard}
+              onClose={() => setIsPlaybookOpen(false)}
+              onBoardUpdated={() => {
+                void reload();
+              }}
             />
           )}
 

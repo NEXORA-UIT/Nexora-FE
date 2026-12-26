@@ -190,7 +190,8 @@ export const useKnowledgeBaseStore = create<KnowledgeBaseState>((set, get) => ({
     const reqId = ++documentsRequestSeq;
     set({ isLoading: true, errorMessage: null, accessDenied: false, activeBoardId: boardId });
     try {
-      const docs = await knowledgeBaseApi.listDocuments(boardId);
+      const rawDocs = await knowledgeBaseApi.listDocuments(boardId);
+      const docs = Array.isArray(rawDocs) ? rawDocs : [];
       if (
         !isCurrentAuthSession(session) ||
         reqId !== documentsRequestSeq ||

@@ -2,11 +2,22 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { toast } from "sonner";
 import { BoardMembersDialog } from "../BoardMembersDialog";
+import { boardPlaybookApi } from "@/apis/board-playbook.api";
 import { useBoardMembership } from "@/hooks";
 import type { BoardDetail } from "@/types";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/hooks", () => ({ useBoardMembership: vi.fn() }));
+vi.mock("@/apis/board-playbook.api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/apis/board-playbook.api")>();
+  return {
+    ...actual,
+    boardPlaybookApi: {
+      ...actual.boardPlaybookApi,
+      updateMemberProfile: vi.fn(),
+    },
+  };
+});
 
 const board = {
   id: "board-1",
@@ -216,6 +227,39 @@ describe("BoardMembersDialog", () => {
 
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalled();
+    });
+  });
+
+  it("rolls back optimistic functionalRole override when updateMemberProfile fails", async () => {
+    vi.mocked(boardPlaybookApi.updateMemberProfile).mockRejectedValueOnce(
+      new Error("Forbidden")
+    );
+
+    render(
+      <BoardMembersDialog
+        board={board}
+        isOpen
+        isWorkspaceOwner
+        currentUserId="user-1"
+        onClose={vi.fn()}
+      />
+    );
+
+    fireEvent.focus(screen.getByRole("tab", { name: "Members" }));
+
+    const roleSelect = screen.getByRole("combobox", {
+      name: /Functional role for Existing Member/i,
+    }) as HTMLSelectElement;
+    expect(roleSelect.value).toBe("");
+
+    fireEvent.change(roleSelect, { target: { value: "FE_DEV" } });
+
+    await waitFor(() => {
+      expect(boardPlaybookApi.updateMemberProfile).toHaveBeenCalledWith("board-1", "user-3", {
+        functionalRole: "FE_DEV",
+      });
+      expect(toast.error).toHaveBeenCalled();
+      expect(roleSelect.value).toBe("");
     });
   });
 });

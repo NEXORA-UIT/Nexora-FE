@@ -1,8 +1,19 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render as rtlRender, screen, waitFor, within } from "@testing-library/react";
+import type { ReactElement } from "react";
 import { SystemAdminPage } from "../SystemAdminPage";
 import { systemAdminApi } from "@/apis/system-admin.api";
 import { useAuthStore } from "@/stores/auth.store";
+
+function render(ui: ReactElement) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return rtlRender(
+    <QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>
+  );
+}
 
 vi.mock("@/apis/system-admin.api", () => ({
   systemAdminApi: {
@@ -10,6 +21,14 @@ vi.mock("@/apis/system-admin.api", () => ({
     setAiKillSwitch: vi.fn(),
     getSecurityOverview: vi.fn(),
     panicRevokeTokens: vi.fn(),
+    listSecurityIncidents: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, limit: 20 }),
+    approveIncidentBypass: vi.fn(),
+    revokeIncidentBypass: vi.fn(),
+    listAuditLogs: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, limit: 20 }),
+    getAiUsageSummary: vi.fn().mockResolvedValue({
+      last24h: { totalPromptTokens: 0, totalCompletionTokens: 0, totalEstimatedCostUsd: 0, requestCount: 0, byProvider: [] },
+      last7d: { totalPromptTokens: 0, totalCompletionTokens: 0, totalEstimatedCostUsd: 0, requestCount: 0, byProvider: [] },
+    }),
     listUsers: vi.fn(),
     updateUserStatus: vi.fn(),
     listWorkspaces: vi.fn(),
@@ -377,6 +396,147 @@ describe("SystemAdminPage", () => {
 
     await waitFor(() => {
       expect(systemAdminApi.panicRevokeTokens).toHaveBeenCalledWith("REVOKE_ALL");
+    });
+  });
+
+  it("renders system audit logs table on the audit-logs section instead of security incidents", async () => {
+    vi.mocked(systemAdminApi.listAuditLogs).mockResolvedValueOnce({
+      items: [
+        {
+          id: "audit-1",
+          actor: {
+            id: "admin-1",
+            email: "admin@nexora.dev",
+            fullName: "System Admin",
+          },
+          action: "USER_LOCK",
+          targetType: "USER",
+          targetId: "user-2",
+          details: { reason: "Suspicious activity" },
+          createdAt: "2026-12-20T07:30:00.000Z",
+        },
+      ],
+      total: 1,
+      page: 1,
+      limit: 20,
+    });
+
+    render(<SystemAdminPage section="audit-logs" />);
+
+    expect(await screen.findByText("USER_LOCK")).toBeTruthy();
+    expect(screen.getByText("System Admin")).toBeTruthy();
+    expect(screen.getByText("admin@nexora.dev")).toBeTruthy();
+    expect(screen.getByText("USER:user-2")).toBeTruthy();
+    expect(screen.getByText('{"reason":"Suspicious activity"}')).toBeTruthy();
+    expect(screen.getByRole("region", { name: /system audit logs/i })).toBeTruthy();
+    expect(systemAdminApi.listAuditLogs).toHaveBeenCalledWith({
+      page: 1,
+      limit: 20,
+      q: undefined,
+      action: undefined,
+    });
+  });
+
+  it("approves a 15-minute false-positive bypass via ConfirmDialog", async () => {
+    const blockedIncident = {
+      id: "inc-1",
+      userId: memberUser.id,
+      user: {
+        id: memberUser.id,
+        email: memberUser.email,
+        fullName: memberUser.fullName,
+        status: "ACTIVE" as const,
+      },
+      workspaceId: "ws-1",
+      boardId: null,
+      incidentType: "PROMPT_INJECTION",
+      severity: "HIGH",
+      actionTaken: "BLOCKED",
+      summary: "False positive prompt injection detection",
+      isSynthetic: false,
+      promptHash: "abc123hash",
+      bypassApprovedAt: null,
+      bypassExpiresAt: null,
+      bypassApprovedBy: null,
+      createdAt: "2026-12-20T08:00:00.000Z",
+    };
+
+    vi.mocked(systemAdminApi.listSecurityIncidents).mockResolvedValueOnce({
+      items: [blockedIncident],
+      total: 1,
+      page: 1,
+      limit: 20,
+    });
+    vi.mocked(systemAdminApi.approveIncidentBypass).mockResolvedValueOnce({
+      ...blockedIncident,
+      bypassApprovedAt: new Date().toISOString(),
+      bypassExpiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+      bypassApprovedBy: adminUser.id,
+    });
+
+    render(<SystemAdminPage section="security" />);
+
+    const approveButton = await screen.findByRole("button", { name: /approve bypass/i });
+    fireEvent.click(approveButton);
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/approve 15-minute false-positive bypass/i)).toBeTruthy();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: /^approve bypass$/i }));
+
+    await waitFor(() => {
+      expect(systemAdminApi.approveIncidentBypass).toHaveBeenCalledWith("inc-1", {
+        ttlMinutes: 15,
+      });
+    });
+  });
+
+  it("shows Bypass active badge with expiry time and allows revoking", async () => {
+    const expiresAt = new Date(Date.now() + 15 * 60_000).toISOString();
+    const activeBypassIncident = {
+      id: "inc-2",
+      userId: memberUser.id,
+      user: {
+        id: memberUser.id,
+        email: memberUser.email,
+        fullName: memberUser.fullName,
+        status: "ACTIVE" as const,
+      },
+      workspaceId: "ws-1",
+      boardId: null,
+      incidentType: "PROMPT_INJECTION",
+      severity: "HIGH",
+      actionTaken: "BLOCKED",
+      summary: "Previously approved false positive",
+      isSynthetic: false,
+      promptHash: "def456hash",
+      bypassApprovedAt: new Date().toISOString(),
+      bypassExpiresAt: expiresAt,
+      bypassApprovedBy: adminUser.id,
+      createdAt: "2026-12-20T08:05:00.000Z",
+    };
+
+    vi.mocked(systemAdminApi.listSecurityIncidents).mockResolvedValueOnce({
+      items: [activeBypassIncident],
+      total: 1,
+      page: 1,
+      limit: 20,
+    });
+    vi.mocked(systemAdminApi.revokeIncidentBypass).mockResolvedValueOnce({
+      ...activeBypassIncident,
+      bypassExpiresAt: null,
+    });
+
+    render(<SystemAdminPage section="security" />);
+
+    expect(await screen.findByText(/bypass active/i)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /approve bypass/i })).toBeNull();
+
+    const revokeButton = screen.getByRole("button", { name: /^revoke$/i });
+    fireEvent.click(revokeButton);
+
+    await waitFor(() => {
+      expect(systemAdminApi.revokeIncidentBypass).toHaveBeenCalledWith("inc-2");
     });
   });
 });
