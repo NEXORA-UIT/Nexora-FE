@@ -44,11 +44,22 @@ let skipReason: string | null = null;
 
 async function openBoardProposals(page: Page, boardId: string, session: AuthSession) {
   await injectAuthSession(page, session);
-  await page.goto(`${env.frontendUrl}/boards/${boardId}`, { waitUntil: "networkidle" });
+  await page.goto(`${env.frontendUrl}/assistant?boardId=${boardId}`, {
+    waitUntil: "networkidle",
+  });
   const proposalsBtn = page.getByRole("button", { name: /proposals/i }).first();
   await expect(proposalsBtn).toBeVisible();
   await proposalsBtn.click();
   await expect(page.getByRole("heading", { name: "Board Proposals" })).toBeVisible();
+}
+
+function getProposalCard(page: Page, text: string) {
+  return page
+    .getByRole("dialog")
+    .locator("div")
+    .filter({ hasText: text })
+    .filter({ has: page.getByRole("button", { name: /Approve|Reject|Refresh Proposals/i }) })
+    .last();
 }
 
 function recordEntry(entry: ScorecardEntry) {
@@ -166,12 +177,16 @@ test.describe.serial("WS-5 HITL Full-Flow Acceptance Suite", () => {
     });
 
     await openBoardProposals(page, fixture.boardId, sessions.pm);
-    await expect(page.getByText(cardTitle)).toBeVisible();
-    await page.getByRole("button", { name: "Approve" }).first().click();
+    await expect(page.getByText(cardTitle, { exact: true }).first()).toBeVisible();
+    const card = getProposalCard(page, cardTitle);
+    await card.getByRole("button", { name: "Approve" }).click();
 
-    await expect(page.getByText(/Created 1 card/i)).toBeVisible();
-    const dbProposal = getProposalFromDb(env, proposal.id);
-    expect(dbProposal?.status).toBe("APPROVED");
+    await expect
+      .poll(() => getProposalFromDb(env, proposal.id)?.status, { timeout: 10_000 })
+      .toBe("APPROVED");
+    await page.getByRole("button", { name: "Approved" }).click();
+    await expect(page.getByText(cardTitle, { exact: true }).first()).toBeVisible();
+    await expect(page.getByText(/Created/i).first()).toBeVisible();
     expect(countCardsInBoard(env, fixture.boardId, cardTitle)).toBe(1);
 
     const logs = getActivityLogsForProposal(
@@ -229,13 +244,16 @@ test.describe.serial("WS-5 HITL Full-Flow Acceptance Suite", () => {
     });
 
     await openBoardProposals(page, fixture.boardId, sessions.pm);
-    await expect(page.getByText(cardTitle)).toBeVisible();
-    await page.getByRole("button", { name: "Reject" }).first().click();
-    await page.getByRole("button", { name: "Confirm Reject" }).click();
+    await expect(page.getByText(cardTitle, { exact: true }).first()).toBeVisible();
+    const card = getProposalCard(page, cardTitle);
+    await card.getByRole("button", { name: "Reject" }).click();
+    await card.getByRole("button", { name: "Confirm Reject" }).click();
 
-    await expect(page.getByRole("button", { name: "All" })).toBeVisible();
-    const dbProposal = getProposalFromDb(env, proposal.id);
-    expect(dbProposal?.status).toBe("REJECTED");
+    await expect
+      .poll(() => getProposalFromDb(env, proposal.id)?.status, { timeout: 10_000 })
+      .toBe("REJECTED");
+    await page.getByRole("button", { name: "Rejected" }).click();
+    await expect(page.getByText(cardTitle, { exact: true }).first()).toBeVisible();
     expect(countCardsInBoard(env, fixture.boardId)).toBe(beforeCount);
 
     const logs = getActivityLogsForProposal(
@@ -373,7 +391,8 @@ test.describe.serial("WS-5 HITL Full-Flow Acceptance Suite", () => {
       env.backendUrl,
       sessions.pm.accessToken,
       fixture.cards.upstreamId,
-      `Upstream card mutated ${runId}`
+      `Upstream card mutated ${runId}`,
+      beforeCard!.updatedAt
     );
     expect(updateRes.status).toBe(200);
 
@@ -389,8 +408,9 @@ test.describe.serial("WS-5 HITL Full-Flow Acceptance Suite", () => {
     expect(apiConflict.body.error?.code).toBe("OCC_CONFLICT");
 
     await openBoardProposals(page, fixture.boardId, sessions.pm);
-    await expect(page.getByText(`OCC stale reschedule ${runId}`)).toBeVisible();
-    await page.getByRole("button", { name: "Approve" }).first().click();
+    await expect(page.getByText(`OCC stale reschedule ${runId}`).first()).toBeVisible();
+    const card = getProposalCard(page, `OCC stale reschedule ${runId}`);
+    await card.getByRole("button", { name: "Approve" }).click();
 
     await expect(page.getByRole("button", { name: /Refresh Proposals/i })).toBeVisible();
     expect(getProposalFromDb(env, proposal.id)?.status).toBe("PENDING");
@@ -441,8 +461,8 @@ test.describe.serial("WS-5 HITL Full-Flow Acceptance Suite", () => {
     });
 
     await openBoardProposals(page, fixture.boardId, sessions.pm);
-    await page.getByRole("button", { name: "Expired" }).click();
-    await expect(page.getByText(cardTitle)).toBeVisible();
+    await page.getByRole("button", { name: "All" }).click();
+    await expect(page.getByText(cardTitle, { exact: true }).first()).toBeVisible();
 
     const expiredRes = await decideProposalApi(
       env.backendUrl,
@@ -455,6 +475,10 @@ test.describe.serial("WS-5 HITL Full-Flow Acceptance Suite", () => {
     expect(expiredRes.body.error?.code).toBe("PROPOSAL_EXPIRED");
     expect(getProposalFromDb(env, proposal.id)?.status).toBe("EXPIRED");
     expect(countCardsInBoard(env, fixture.boardId, cardTitle)).toBe(0);
+
+    await page.getByRole("button", { name: "Expired" }).click();
+    await page.getByRole("button", { name: "Refresh" }).click();
+    await expect(page.getByText(cardTitle, { exact: true }).first()).toBeVisible();
 
     recordEntry({
       caseId: "TC-HITL-05",
@@ -613,9 +637,16 @@ test.describe.serial("WS-5 HITL Full-Flow Acceptance Suite", () => {
 
     await openBoardProposals(page, fixture.boardId, sessions.member);
     await expect(
-      page.getByText(/Only board Owners or PMs can approve or reject proposals/i)
+      page
+        .getByTestId(`proposal-card-${proposal.id}`)
+        .getByText(/Only board Owners or PMs can approve or reject proposals/i)
     ).toBeVisible();
-    await expect(page.getByRole("button", { name: "Approve" })).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Approve", exact: true })
+    ).toHaveCount(0);
+    // Double-check DB proposal status was already asserted before UI check.
+    const dbProposal = getProposalFromDb(env, proposal.id);
+    expect(dbProposal?.status).toBe("PENDING");
 
     recordEntry({
       caseId: "TC-HITL-RBAC",
@@ -710,7 +741,7 @@ test.describe.serial("WS-5 HITL Full-Flow Acceptance Suite", () => {
       .fill(`- Build REST API for ${srsTitle}`);
     await page.getByRole("button", { name: /Generate Sprint Plan \(HITL\)/i }).click();
 
-    await expect(page.getByText(new RegExp(srsTitle, "i"))).toBeVisible();
+    await expect(page.getByText(new RegExp(srsTitle, "i")).first()).toBeVisible();
     const listRes = await listBoardProposals(
       env.backendUrl,
       sessions.pm.accessToken,
@@ -722,8 +753,10 @@ test.describe.serial("WS-5 HITL Full-Flow Acceptance Suite", () => {
     expect(createdProposal?.messageId).toBeTruthy();
 
     await page.getByRole("button", { name: "Approve" }).first().click();
+    await expect
+      .poll(() => countCardsInBoard(env, fixture.boardId, srsTitle), { timeout: 10_000 })
+      .toBe(1);
     await expect(page.getByText(/APPROVED/i).first()).toBeVisible();
-    expect(countCardsInBoard(env, fixture.boardId, srsTitle)).toBe(1);
 
     recordEntry({
       caseId: "TC-HITL-SRS-PLAYBOOK",

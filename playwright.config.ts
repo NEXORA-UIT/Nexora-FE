@@ -22,7 +22,7 @@ export default defineConfig({
     baseURL: frontendUrl,
     trace: "retain-on-failure",
     screenshot: "on",
-    video: "retain-on-failure",
+    video: process.env.HITL_E2E_VIDEO === "1" ? "retain-on-failure" : "off",
     viewport: { width: 1440, height: 900 },
     ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH
       ? { launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH } }

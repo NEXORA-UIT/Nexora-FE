@@ -152,11 +152,12 @@ export async function updateCardTitleApi(
   backendUrl: string,
   token: string,
   cardId: string,
-  title: string
+  title: string,
+  updatedAt: string
 ) {
   return apiRequest(backendUrl, "PATCH", `/api/v1/cards/${cardId}`, {
     token,
-    body: { title },
+    body: { title, updatedAt },
   });
 }
 

@@ -38,7 +38,7 @@ async function handleAction(action, payload) {
       const [owner, pm, member, outsider, admin] = await Promise.all([
         prisma.user.create({
           data: {
-            email: `owner-${runId}@nexora.e2e`,
+            email: `owner-${runId}@example.com`,
             fullName: `Owner ${runId}`,
             passwordHash,
             systemRole: SystemRole.USER,
@@ -47,7 +47,7 @@ async function handleAction(action, payload) {
         }),
         prisma.user.create({
           data: {
-            email: `pm-${runId}@nexora.e2e`,
+            email: `pm-${runId}@example.com`,
             fullName: `PM ${runId}`,
             passwordHash,
             systemRole: SystemRole.USER,
@@ -56,7 +56,7 @@ async function handleAction(action, payload) {
         }),
         prisma.user.create({
           data: {
-            email: `member-${runId}@nexora.e2e`,
+            email: `member-${runId}@example.com`,
             fullName: `Member ${runId}`,
             passwordHash,
             systemRole: SystemRole.USER,
@@ -65,7 +65,7 @@ async function handleAction(action, payload) {
         }),
         prisma.user.create({
           data: {
-            email: `outsider-${runId}@nexora.e2e`,
+            email: `outsider-${runId}@example.com`,
             fullName: `Outsider ${runId}`,
             passwordHash,
             systemRole: SystemRole.USER,
@@ -74,7 +74,7 @@ async function handleAction(action, payload) {
         }),
         prisma.user.create({
           data: {
-            email: `admin-${runId}@nexora.e2e`,
+            email: `admin-${runId}@example.com`,
             fullName: `Admin ${runId}`,
             passwordHash,
             systemRole: SystemRole.SYSTEM_ADMIN,
