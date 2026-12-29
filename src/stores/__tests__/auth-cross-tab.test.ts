@@ -59,7 +59,7 @@ describe("cross-tab logout synchronization", () => {
         new StorageEvent("storage", {
           key: "nexora_auth_logout",
           newValue: payload,
-        }),
+        })
       );
 
       expect(useAuthStore.getState().isAuthenticated).toBe(false);
@@ -67,9 +67,7 @@ describe("cross-tab logout synchronization", () => {
       expect(cleanupSpy).toHaveBeenCalledTimes(1);
 
       // Remote logout must NOT re-broadcast nexora_auth_logout (prevents echo loops).
-      expect(
-        setItemSpy.mock.calls.some(([key]) => key === "nexora_auth_logout"),
-      ).toBe(false);
+      expect(setItemSpy.mock.calls.some(([key]) => key === "nexora_auth_logout")).toBe(false);
     } finally {
       unsub();
     }
@@ -143,7 +141,7 @@ describe("cross-tab logout synchronization", () => {
       () =>
         new Promise((resolve) => {
           resolveRefresh = resolve;
-        }),
+        })
     );
 
     const originalAdapter = apiClient.defaults.adapter;
@@ -256,7 +254,7 @@ describe("cross-tab logout synchronization", () => {
           headers: {},
           data: { error: { code: "UNAUTHORIZED", message: "Token reused" } },
         },
-      }),
+      })
     );
 
     const originalAdapter = apiClient.defaults.adapter;
@@ -283,43 +281,81 @@ describe("cross-tab logout synchronization", () => {
     }
   });
 
-  it("adopts sibling tab rotated accessToken under Web Locks without duplicating /auth/refresh or logging out", async () => {
+  it.each([
+    {
+      name: "adopts the recorded successor",
+      snapshotId: "next",
+      from: "current",
+      to: "next",
+      refreshes: false,
+    },
+    {
+      name: "refreshes when a delayed profile write restores an older snapshot",
+      snapshotId: "older",
+      from: "current",
+      to: "next",
+      refreshes: true,
+    },
+    {
+      name: "refreshes when rotation came from a different session",
+      snapshotId: "next",
+      from: "unrelated",
+      to: "next",
+      refreshes: true,
+    },
+    {
+      name: "refreshes when the recorded successor is expired",
+      snapshotId: "next",
+      from: "current",
+      to: "next",
+      refreshes: true,
+      expired: true,
+    },
+  ])("$name under Web Locks", async ({ snapshotId, from, to, refreshes, expired }) => {
+    function token(refreshTokenId: string, isExpired = false) {
+      const exp = Math.floor(Date.now() / 1000) + (isExpired ? -60 : 900);
+      return `header.${btoa(JSON.stringify({ userId: mockUser.id, refreshTokenId, exp })).replace(/=+$/, "")}.signature`;
+    }
+    const currentToken = token("current");
+    const snapshotToken = token(snapshotId, expired);
+    const serverToken = token("server");
     useAuthStore.getState().setAuth({
-      accessToken: "stale-at",
+      accessToken: currentToken,
       refreshToken: "",
       expiresIn: 900,
       user: mockUser,
     });
 
-    const originalLocks = navigator.locks;
+    const originalLocks = Object.getOwnPropertyDescriptor(navigator, "locks");
     Object.defineProperty(navigator, "locks", {
       configurable: true,
       value: {
-        request: async (_name: string, cb: () => Promise<unknown>) => {
-          // Simulate winning sibling tab having rotated nexora_auth while we waited for the lock.
+        request: async (_name: string, callback: () => Promise<unknown>) => {
+          localStorage.setItem(
+            "nexora_auth_rotation",
+            JSON.stringify({ userId: mockUser.id, from, to })
+          );
           localStorage.setItem(
             "nexora_auth",
             JSON.stringify({
-              state: {
-                isAuthenticated: true,
-                accessToken: "sibling-rotated-at",
-                user: mockUser,
-              },
+              state: { isAuthenticated: true, accessToken: snapshotToken, user: mockUser },
               version: 1,
-            }),
+            })
           );
-          return cb();
+          return callback();
         },
       },
     });
 
-    const postSpy = vi.spyOn(axios, "post");
-    let retriedAuthHeader: string | undefined;
-    let attempt = 0;
+    const postSpy = vi.spyOn(axios, "post").mockResolvedValueOnce({
+      data: { data: { accessToken: serverToken, expiresIn: 900, user: mockUser } },
+    });
+    const expectedToken = refreshes ? serverToken : snapshotToken;
     const originalAdapter = apiClient.defaults.adapter;
+    let attempt = 0;
     apiClient.defaults.adapter = async (config) => {
       attempt += 1;
-      if (attempt === 1) {
+      if (attempt === 1 || config.headers.Authorization !== `Bearer ${expectedToken}`) {
         throw Object.assign(new Error("Unauthorized"), {
           isAxiosError: true,
           config,
@@ -332,30 +368,25 @@ describe("cross-tab logout synchronization", () => {
           },
         });
       }
-      retriedAuthHeader = config.headers?.Authorization as string | undefined;
-      return {
-        data: { success: true, data: mockUser },
-        status: 200,
-        statusText: "OK",
-        headers: {},
-        config,
-      };
+      return { data: { success: true }, status: 200, statusText: "OK", headers: {}, config };
     };
 
     try {
-      const res = await apiClient.get("/auth/me");
-      expect(res.status).toBe(200);
-      expect(postSpy).not.toHaveBeenCalled();
-      expect(retriedAuthHeader).toBe("Bearer sibling-rotated-at");
-      expect(useAuthStore.getState().isAuthenticated).toBe(true);
-      expect(useAuthStore.getState().accessToken).toBe("sibling-rotated-at");
+      await expect(apiClient.get("/auth/me")).resolves.toMatchObject({ status: 200 });
+      expect(postSpy).toHaveBeenCalledTimes(refreshes ? 1 : 0);
+      expect(useAuthStore.getState().accessToken).toBe(expectedToken);
       expect(localStorage.getItem("nexora_auth_logout")).toBeNull();
+      if (refreshes) {
+        expect(JSON.parse(localStorage.getItem("nexora_auth_rotation")!)).toEqual({
+          userId: mockUser.id,
+          from: "current",
+          to: "server",
+        });
+      }
     } finally {
-      Object.defineProperty(navigator, "locks", {
-        configurable: true,
-        value: originalLocks,
-      });
       apiClient.defaults.adapter = originalAdapter;
+      if (originalLocks) Object.defineProperty(navigator, "locks", originalLocks);
+      else Reflect.deleteProperty(navigator, "locks");
     }
   });
 });

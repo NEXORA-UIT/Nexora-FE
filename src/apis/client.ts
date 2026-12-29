@@ -77,12 +77,82 @@ useAuthStore.subscribe((state, previous) => {
   refreshFlight = null;
 });
 
+const AUTH_ROTATION_STORAGE_KEY = "nexora_auth_rotation";
+
+type AccessTokenSession = {
+  userId: string;
+  refreshTokenId: string;
+  exp: number;
+};
+
+function readAccessTokenSession(token: string | null): AccessTokenSession | null {
+  try {
+    const payload = token?.split(".")[1];
+    if (!payload) return null;
+    // These claims correlate browser state only. The server verifies the bearer token.
+    const claims = JSON.parse(
+      atob(payload.replace(/-/g, "+").replace(/_/g, "/"))
+    ) as Partial<AccessTokenSession> | null;
+    if (
+      typeof claims?.userId !== "string" ||
+      typeof claims.refreshTokenId !== "string" ||
+      typeof claims.exp !== "number" ||
+      !Number.isFinite(claims.exp)
+    ) {
+      return null;
+    }
+    return { userId: claims.userId, refreshTokenId: claims.refreshTokenId, exp: claims.exp };
+  } catch {
+    return null;
+  }
+}
+
+function recordAuthRotation(tokenBefore: string | null, tokens: AuthTokens): void {
+  const previous = readAccessTokenSession(tokenBefore);
+  const next = readAccessTokenSession(tokens.accessToken);
+  if (
+    !previous ||
+    !next ||
+    previous.userId !== next.userId ||
+    next.userId !== tokens.user?.id ||
+    previous.refreshTokenId === next.refreshTokenId
+  ) {
+    return;
+  }
+  try {
+    window.localStorage.setItem(
+      AUTH_ROTATION_STORAGE_KEY,
+      JSON.stringify({
+        userId: next.userId,
+        from: previous.refreshTokenId,
+        to: next.refreshTokenId,
+      })
+    );
+  } catch {
+    // If storage is unavailable, each tab can still refresh through the cookie.
+  }
+}
+
 function readPersistedRotatedAuth(
   tokenBefore: string | null,
-  userIdBefore: string | null,
+  userIdBefore: string | null
 ): { accessToken: string; user: AuthTokens["user"] } | null {
   try {
     if (typeof window === "undefined" || !window.localStorage) return null;
+    const previous = readAccessTokenSession(tokenBefore);
+    if (!previous || previous.userId !== userIdBefore) return null;
+    const rotation = JSON.parse(
+      window.localStorage.getItem(AUTH_ROTATION_STORAGE_KEY) ?? "null"
+    ) as { userId?: unknown; from?: unknown; to?: unknown } | null;
+    if (
+      rotation?.userId !== userIdBefore ||
+      rotation.from !== previous.refreshTokenId ||
+      typeof rotation.to !== "string" ||
+      rotation.to === rotation.from
+    ) {
+      return null;
+    }
+
     const raw = window.localStorage.getItem("nexora_auth");
     if (!raw) return null;
     const parsed = JSON.parse(raw) as {
@@ -99,6 +169,14 @@ function readPersistedRotatedAuth(
       state.accessToken === tokenBefore ||
       !state.user ||
       (state.user.id ?? null) !== userIdBefore
+    ) {
+      return null;
+    }
+    const candidate = readAccessTokenSession(state.accessToken);
+    if (
+      candidate?.userId !== userIdBefore ||
+      candidate.refreshTokenId !== rotation.to ||
+      candidate.exp * 1000 <= Date.now()
     ) {
       return null;
     }
@@ -175,6 +253,7 @@ function refreshSession(session: number, refreshToken: string | null): Promise<v
       };
       try {
         useAuthStore.getState().setAuth(tokens);
+        recordAuthRotation(tokenBefore, tokens);
       } finally {
         expectedRotation = null;
       }
