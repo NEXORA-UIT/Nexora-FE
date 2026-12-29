@@ -454,8 +454,8 @@ export const KnowledgeBasePage: React.FC = () => {
           />
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
-            {/* Left Column (7/12): Project Documents Table */}
-            <div className="space-y-3 lg:col-span-7">
+            {/* Left Column (7/12, 8/12 on xl): Project Documents Table */}
+            <div className="space-y-3 lg:col-span-7 xl:col-span-8">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <FileText className="h-4 w-4 text-neutral-500" />
@@ -481,8 +481,8 @@ export const KnowledgeBasePage: React.FC = () => {
               />
             </div>
 
-            {/* Right Column (5/12): Ask RAG + Answer Card + History */}
-            <div className="space-y-4 lg:col-span-5">
+            {/* Right Column (5/12, 4/12 on xl): Ask RAG + Answer Card + History */}
+            <div className="space-y-4 lg:col-span-5 xl:col-span-4">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <Sparkles className="h-4 w-4 text-primary-600" />

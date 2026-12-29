@@ -145,4 +145,36 @@ describe("DocumentTableRow", () => {
     expect(cells[4].className).toContain("sticky");
     expect(cells[4].className).toContain("right-0");
   });
+
+  it("renders long FAILED error messages in a full-width wrapping sub-row without truncation", () => {
+    const longError =
+      "Uploaded document is already being processed by another worker; please retry shortly.";
+    const failedDoc: KnowledgeDocument = {
+      ...mockDoc,
+      status: "FAILED",
+      errorMessage: longError,
+    };
+    const { container } = render(
+      <table>
+        <tbody>
+          <DocumentTableRow
+            document={failedDoc}
+            canManage={true}
+            onPreview={vi.fn()}
+            onDownload={vi.fn()}
+            onRetry={vi.fn()}
+            onDelete={vi.fn()}
+          />
+        </tbody>
+      </table>
+    );
+
+    const rows = container.querySelectorAll("tr");
+    expect(rows).toHaveLength(2);
+    const errorCell = rows[1].querySelector("td");
+    expect(errorCell?.getAttribute("colspan")).toBe("5");
+    const errorParagraph = screen.getByText(longError);
+    expect(errorParagraph.className).not.toContain("truncate");
+    expect(errorParagraph.className).toContain("break-words");
+  });
 });
