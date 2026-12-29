@@ -251,4 +251,104 @@ describe("AiCopilotDrawer", () => {
     expect(screen.getAllByTestId("proposal-card-prop-pending-inline")).toHaveLength(1);
     expect(screen.getAllByTestId("proposal-resolved-chip")).toHaveLength(2);
   });
+
+  it("keeps realtime subscribed and calls listProposals(ALL) on Refresh when BoardProposalsPanel opens, resets on boardId change, and resolves streamed proposals from proposalsByBoard", async () => {
+    const listPropSpy = vi.spyOn(aiApi, "listProposals").mockResolvedValue([]);
+    useAiCopilotStore.setState({
+      isOpen: true,
+      activeBoardId: "b-1",
+      activeConversationId: "conv-live",
+      messages: [
+        {
+          id: "msg-live-1",
+          sender: "assistant",
+          text: "Streamed reply",
+          timestamp: "10:10",
+          proposalIds: ["prop-streamed-only"],
+        },
+        {
+          id: "msg-live-2",
+          sender: "assistant",
+          text: "Resolved reply",
+          timestamp: "10:11",
+          proposalIds: ["prop-resolved-1"],
+        },
+      ],
+      proposalsByBoard: {
+        "b-1": [
+          {
+            id: "prop-streamed-only",
+            boardId: "b-1",
+            conversationId: "conv-live",
+            requestedBy: "u-1",
+            actionType: "CREATE_CARD",
+            status: "PENDING",
+            summary: "Fresh streamed proposal",
+            payloadJson: { title: "Streamed Card", priority: "LOW" },
+            expiresAt: "2099-01-01T00:00:00.000Z",
+            createdAt: "2026-12-20T00:10:00.000Z",
+          },
+        ],
+      },
+      proposalsByConversation: {
+        "conv-live": [
+          {
+            id: "prop-resolved-1",
+            boardId: "b-1",
+            conversationId: "conv-live",
+            messageId: "msg-live-2",
+            requestedBy: "u-1",
+            actionType: "CREATE_CARD",
+            status: "APPROVED",
+            summary: "Approved summary",
+            createdAt: "2026-12-20T00:11:00.000Z",
+          },
+        ],
+      },
+      allProposalsByBoard: {
+        "b-1": [
+          {
+            id: "prop-resolved-1",
+            boardId: "b-1",
+            conversationId: "conv-live",
+            messageId: "msg-live-2",
+            requestedBy: "u-1",
+            actionType: "CREATE_CARD",
+            status: "APPROVED",
+            summary: "Approved summary",
+            createdAt: "2026-12-20T00:11:00.000Z",
+          },
+        ],
+      },
+    });
+
+    const { rerender } = render(
+      <MemoryRouter>
+        <AiCopilotDrawer boardId="b-1" onSelectCard={vi.fn()} />
+      </MemoryRouter>
+    );
+
+    // 1. Newly streamed proposal in proposalsByBoard resolves inline immediately.
+    expect(await screen.findByText("Fresh streamed proposal")).toBeDefined();
+
+    // 2. Open BoardProposalsPanel via chip View -> drawer closes, realtime stays subscribed.
+    fireEvent.click(screen.getByRole("button", { name: /^View$/i }));
+    expect(await screen.findByText(/Board Proposals/i)).toBeDefined();
+    expect(useAiCopilotStore.getState().isOpen).toBe(false);
+    expect(drawerRealtimeHandler).not.toBeNull();
+
+    // 3. Refresh inside BoardProposalsPanel reloads ALL proposals.
+    listPropSpy.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: /Refresh/i }));
+    expect(listPropSpy).toHaveBeenCalledWith("b-1", undefined);
+
+    // 4. Switching boardId closes panel instead of leaking b-1 proposals on b-2.
+    rerender(
+      <MemoryRouter>
+        <AiCopilotDrawer boardId="b-2" onSelectCard={vi.fn()} />
+      </MemoryRouter>
+    );
+    expect(screen.queryByText(/Board Proposals/i)).toBeNull();
+    expect(screen.queryByText("Approved summary")).toBeNull();
+  });
 });

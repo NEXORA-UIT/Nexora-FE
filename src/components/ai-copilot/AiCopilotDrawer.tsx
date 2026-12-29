@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   AlertCircle,
@@ -87,20 +87,26 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({
   const { isWorkspaceOwner } = useWorkspaceOwnership(activeWorkspaceId ?? undefined, currentUserId);
   const boardMeta = boardId ? boardMetaByBoard[boardId] : undefined;
 
-  useAiProposalRealtime(isOpen ? boardId : null);
+  useAiProposalRealtime(isOpen || isProposalsPanelOpen ? boardId : null);
 
-  // Sync activeBoardId when drawer opens for a different board
+  // Close the board proposals panel if the user navigates to a different board
   useEffect(() => {
-    if (isOpen && boardId && storeBoardId !== boardId) {
+    setIsProposalsPanelOpen(false);
+    setProposalFilter("ALL");
+  }, [boardId]);
+
+  // Sync activeBoardId when drawer or proposals panel is open for a different board
+  useEffect(() => {
+    if ((isOpen || isProposalsPanelOpen) && boardId && storeBoardId !== boardId) {
       setActiveBoardId(boardId);
     }
-  }, [isOpen, boardId, storeBoardId, setActiveBoardId]);
+  }, [isOpen, isProposalsPanelOpen, boardId, storeBoardId, setActiveBoardId]);
 
   useEffect(() => {
-    if (isOpen && boardId) {
+    if ((isOpen || isProposalsPanelOpen) && boardId) {
       void loadBoardProposalMeta(boardId, { isWorkspaceOwner });
     }
-  }, [isOpen, boardId, isWorkspaceOwner, loadBoardProposalMeta]);
+  }, [isOpen, isProposalsPanelOpen, boardId, isWorkspaceOwner, loadBoardProposalMeta]);
 
   // Auto-scroll to bottom on new messages or thinking change
   useEffect(() => {
@@ -108,6 +114,32 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({
       messagesEndRef.current.scrollIntoView({ behavior: "smooth" });
     }
   }, [messages.length, isThinking, isOpen]);
+
+  const conversationProposals = useMemo(
+    () =>
+      activeConversationId
+        ? (proposalsByConversation[activeConversationId] ?? [])
+        : [],
+    [activeConversationId, proposalsByConversation]
+  );
+
+  const proposalsById = useMemo(() => {
+    const map = new Map<string, AiProposalSummary>();
+    for (const p of allProposalsByBoard[boardId] ?? []) map.set(p.id, p);
+    for (const p of proposalsByBoard[boardId] ?? []) map.set(p.id, p);
+    for (const p of conversationProposals) map.set(p.id, p);
+    return map;
+  }, [allProposalsByBoard, boardId, conversationProposals, proposalsByBoard]);
+
+  const partitionedProposals = useMemo(
+    () =>
+      partitionConversationProposals(
+        messages,
+        conversationProposals,
+        proposalsById
+      ),
+    [conversationProposals, messages, proposalsById]
+  );
 
   if (!isOpen && !isProposalsPanelOpen) return null;
 
@@ -131,17 +163,8 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({
     });
   };
 
-  const conversationProposals = activeConversationId
-    ? (proposalsByConversation[activeConversationId] ?? [])
-    : [];
-
-  const partitionedProposals = partitionConversationProposals(
-    messages,
-    conversationProposals
-  );
-
   const panelSource =
-    allProposalsByBoard[boardId] ?? proposalsByBoard[boardId] ?? conversationProposals;
+    allProposalsByBoard[boardId] ?? proposalsByBoard[boardId] ?? [];
   const panelProposals =
     proposalFilter === "ALL"
       ? panelSource
@@ -171,6 +194,7 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({
 
   const handleRefreshProposals = () => {
     void loadPendingProposals(boardId);
+    void loadBoardProposals(boardId, "ALL");
     void loadBoardProposalMeta(boardId, { force: true, isWorkspaceOwner });
     if (activeConversationId) {
       void selectConversation(activeConversationId, boardId);
