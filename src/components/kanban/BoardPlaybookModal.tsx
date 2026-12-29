@@ -65,6 +65,7 @@ export const BoardPlaybookModal: React.FC<BoardPlaybookModalProps> = ({
 
   React.useEffect(() => {
     if (!isOpen) return;
+    setSrsError(null);
     if (useAiCopilotStore.getState().activeBoardId !== boardId) {
       setActiveBoardId(boardId);
     }
@@ -290,7 +291,10 @@ export const BoardPlaybookModal: React.FC<BoardPlaybookModalProps> = ({
                 />
                 <textarea
                   value={srsText}
-                  onChange={(e) => setSrsText(e.target.value)}
+                  onChange={(e) => {
+                    setSrsText(e.target.value);
+                    if (!e.target.value.trim()) setSrsError(null);
+                  }}
                   rows={5}
                   placeholder={`Paste SRS requirements (one per line):\n- Build REST API for user authentication\n- Design responsive dashboard modal UI\n- Write QA integration tests for login flow`}
                   className="w-full rounded-xl border border-neutral-200 p-3 text-xs leading-relaxed text-neutral-800 focus:border-primary-500 focus:outline-none"
@@ -385,6 +389,12 @@ export const BoardPlaybookModal: React.FC<BoardPlaybookModalProps> = ({
                             {p.status}
                           </span>
                         </div>
+                        {p.assignmentWarning ? (
+                          <p className="mt-1.5 flex items-start gap-1 text-[11px] text-amber-700">
+                            <AlertCircle className="mt-0.5 h-3 w-3 shrink-0" />
+                            <span>{p.assignmentWarning}</span>
+                          </p>
+                        ) : null}
                       </div>
 
                       {canManageBoard && p.status === "PENDING" && (

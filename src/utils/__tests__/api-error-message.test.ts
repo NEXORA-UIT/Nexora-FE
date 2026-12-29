@@ -55,4 +55,36 @@ describe("getUserFacingApiError", () => {
       )
     ).toBe("Start date must be before or equal to due date.");
   });
+
+  it("handles AI_PLANNER_FAILED, AI_SERVICE_DISABLED, and PROMPT_INJECTION_BLOCKED", () => {
+    expect(
+      getUserFacingApiError(
+        new ApiError("Upstream LLM timed out", "AI_PLANNER_FAILED", 502),
+        "Fallback"
+      )
+    ).toBe("Upstream LLM timed out");
+
+    expect(
+      getUserFacingApiError(
+        new ApiError("Lỗi tạo kế hoạch AI", "AI_PLANNER_FAILED", 502),
+        "Fallback"
+      )
+    ).toBe("The AI planner could not generate a sprint plan. Please retry.");
+
+    expect(
+      getUserFacingApiError(
+        new ApiError("AI disabled", "AI_SERVICE_DISABLED", 503),
+        "Fallback"
+      )
+    ).toBe("AI features are temporarily disabled by the administrator.");
+
+    expect(
+      getUserFacingApiError(
+        new ApiError("Blocked", "PROMPT_INJECTION_BLOCKED", 400),
+        "Fallback"
+      )
+    ).toBe(
+      "Your input was blocked by the prompt security firewall. Please rephrase and try again."
+    );
+  });
 });

@@ -121,9 +121,10 @@ describe("WorkspaceLlmVaultSection", () => {
       expect(workspaceLlmApi.testKey).toHaveBeenCalledWith("ws-1", {
         provider: "openai",
         apiKey: "sk-new-fallback-8888",
+        target: "fallback",
       });
     });
-    expect(await screen.findByText(/Fallback key verified — 145ms/i)).toBeTruthy();
+    expect(await screen.findByText(/\[Fallback\] Fallback key verified — 145ms/i)).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: /Save Key/i }));
     await waitFor(() => {
@@ -134,6 +135,23 @@ describe("WorkspaceLlmVaultSection", () => {
         fallbackApiKey: "sk-new-fallback-8888",
       });
     });
+    expect(screen.queryByText(/Fallback key verified/i)).toBeNull();
+
+    // Test saved fallback key with empty input sends target: "fallback" and apiKey: undefined
+    fireEvent.click(screen.getByRole("button", { name: /Test Fallback Key/i }));
+    await waitFor(() => {
+      expect(workspaceLlmApi.testKey).toHaveBeenLastCalledWith("ws-1", {
+        provider: "openai",
+        apiKey: undefined,
+        target: "fallback",
+      });
+    });
+    expect(await screen.findByText(/\[Fallback\] Fallback key verified — 145ms/i)).toBeTruthy();
+
+    // Changing dropdowns without saving must not leak into Clear Fallback Key payload
+    const [primarySelect, fallbackSelect] = screen.getAllByRole("combobox");
+    fireEvent.change(primarySelect, { target: { value: "gemini" } });
+    fireEvent.change(fallbackSelect, { target: { value: "" } });
 
     fireEvent.click(screen.getByRole("button", { name: /Clear Fallback Key/i }));
     await waitFor(() => {
@@ -143,6 +161,37 @@ describe("WorkspaceLlmVaultSection", () => {
         fallbackApiKey: null,
       });
     });
+    expect(screen.queryByText(/Fallback key verified/i)).toBeNull();
     expect(await screen.findByText(/Fallback API key cleared/i)).toBeTruthy();
+  });
+
+  it("sends target: primary when testing primary key and clears status message on success", async () => {
+    vi.mocked(workspaceLlmApi.getConfig).mockResolvedValue(existingConfig);
+    vi.mocked(workspaceLlmApi.saveConfig).mockResolvedValue(existingConfig);
+    vi.mocked(workspaceLlmApi.testKey).mockResolvedValue({
+      provider: "deepseek",
+      endpoint: "https://api.deepseek.com/models",
+      ok: true,
+      statusCode: 200,
+      latencyMs: 92,
+      message: "Primary key verified",
+      testedAt: "2026-12-29T00:00:00.000Z",
+    });
+
+    render(<WorkspaceLlmVaultSection workspaceId="ws-1" />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /Save Key/i }));
+    expect(await screen.findByText(/BYOK LLM configuration saved securely/i)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /Test Key Live/i }));
+    await waitFor(() => {
+      expect(workspaceLlmApi.testKey).toHaveBeenCalledWith("ws-1", {
+        provider: "deepseek",
+        apiKey: undefined,
+        target: "primary",
+      });
+    });
+    expect(await screen.findByText(/\[Primary\] Primary key verified — 92ms/i)).toBeTruthy();
+    expect(screen.queryByText(/BYOK LLM configuration saved securely/i)).toBeNull();
   });
 });

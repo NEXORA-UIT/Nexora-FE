@@ -20,7 +20,9 @@ export function WorkspaceLlmVaultSection({ workspaceId }: WorkspaceLlmVaultSecti
   const [fallbackProvider, setFallbackProvider] = useState<LlmProvider | "">("");
   const [apiKey, setApiKey] = useState("");
   const [fallbackApiKey, setFallbackApiKey] = useState("");
-  const [testResult, setTestResult] = useState<TestWorkspaceLlmKeyResponse | null>(null);
+  const [testResult, setTestResult] = useState<
+    (TestWorkspaceLlmKeyResponse & { testedTarget: "primary" | "fallback" }) | null
+  >(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [isRemoveDialogOpen, setIsRemoveDialogOpen] = useState(false);
@@ -38,6 +40,8 @@ export function WorkspaceLlmVaultSection({ workspaceId }: WorkspaceLlmVaultSecti
   });
 
   useEffect(() => {
+    setProvider("deepseek");
+    setFallbackProvider("");
     setApiKey("");
     setFallbackApiKey("");
     setTestResult(null);
@@ -49,24 +53,33 @@ export function WorkspaceLlmVaultSection({ workspaceId }: WorkspaceLlmVaultSecti
     if (config) {
       setProvider(config.provider);
       setFallbackProvider(config.fallbackProvider ?? "");
+    } else if (config === null) {
+      setProvider("deepseek");
+      setFallbackProvider("");
     }
   }, [config]);
 
   const saveMutation = useMutation({
-    mutationFn: () =>
-      workspaceLlmApi.saveConfig(workspaceId, {
+    mutationFn: () => {
+      const switchingFallbackProvider =
+        Boolean(config?.maskedFallbackApiKey) &&
+        Boolean(fallbackProvider) &&
+        fallbackProvider !== config?.fallbackProvider;
+      return workspaceLlmApi.saveConfig(workspaceId, {
         provider,
         fallbackProvider: fallbackProvider || null,
         apiKey: apiKey.trim() || undefined,
         ...(fallbackProvider && fallbackApiKey.trim()
           ? { fallbackApiKey: fallbackApiKey.trim() }
-          : !fallbackProvider
+          : !fallbackProvider || switchingFallbackProvider
             ? { fallbackApiKey: null }
             : {}),
-      }),
+      });
+    },
     onSuccess: () => {
       setApiKey("");
       setFallbackApiKey("");
+      setTestResult(null);
       setStatusError(null);
       setStatusMessage("BYOK LLM configuration saved securely.");
       void queryClient.invalidateQueries({ queryKey: ["workspace-llm-config", workspaceId] });
@@ -82,10 +95,12 @@ export function WorkspaceLlmVaultSection({ workspaceId }: WorkspaceLlmVaultSecti
       workspaceLlmApi.testKey(workspaceId, {
         provider,
         apiKey: apiKey.trim() || undefined,
+        target: "primary",
       }),
     onSuccess: (result) => {
       setStatusError(null);
-      setTestResult(result);
+      setStatusMessage(null);
+      setTestResult({ ...result, testedTarget: "primary" });
       void queryClient.invalidateQueries({ queryKey: ["workspace-llm-config", workspaceId] });
     },
     onError: (err) => {
@@ -100,10 +115,12 @@ export function WorkspaceLlmVaultSection({ workspaceId }: WorkspaceLlmVaultSecti
       workspaceLlmApi.testKey(workspaceId, {
         provider: fallbackProvider || undefined,
         apiKey: fallbackApiKey.trim() || undefined,
+        target: "fallback",
       }),
     onSuccess: (result) => {
       setStatusError(null);
-      setTestResult(result);
+      setStatusMessage(null);
+      setTestResult({ ...result, testedTarget: "fallback" });
       void queryClient.invalidateQueries({ queryKey: ["workspace-llm-config", workspaceId] });
     },
     onError: (err) => {
@@ -114,14 +131,20 @@ export function WorkspaceLlmVaultSection({ workspaceId }: WorkspaceLlmVaultSecti
   });
 
   const clearFallbackMutation = useMutation({
-    mutationFn: () =>
-      workspaceLlmApi.saveConfig(workspaceId, {
-        provider,
-        fallbackProvider: fallbackProvider || null,
+    mutationFn: () => {
+      // Persist only clearing the fallback key against already-saved providers,
+      // never silently committing unsaved dropdown edits.
+      const savedProvider = config?.provider ?? provider;
+      const savedFallbackProvider = config?.fallbackProvider ?? null;
+      return workspaceLlmApi.saveConfig(workspaceId, {
+        provider: savedProvider,
+        fallbackProvider: savedFallbackProvider,
         fallbackApiKey: null,
-      }),
+      });
+    },
     onSuccess: () => {
       setFallbackApiKey("");
+      setTestResult(null);
       setStatusError(null);
       setStatusMessage("Fallback API key cleared.");
       void queryClient.invalidateQueries({ queryKey: ["workspace-llm-config", workspaceId] });
@@ -148,6 +171,18 @@ export function WorkspaceLlmVaultSection({ workspaceId }: WorkspaceLlmVaultSecti
       setStatusError(getUserFacingApiError(err, "Failed to remove BYOK LLM key."));
     },
   });
+
+  const isAnyMutationPending =
+    saveMutation.isPending ||
+    testMutation.isPending ||
+    testFallbackMutation.isPending ||
+    clearFallbackMutation.isPending ||
+    deleteMutation.isPending;
+
+  const isFallbackProviderChanged =
+    Boolean(config?.maskedFallbackApiKey) &&
+    Boolean(fallbackProvider) &&
+    fallbackProvider !== config?.fallbackProvider;
 
   return (
     <div className="space-y-5 rounded-xl border border-neutral-200/80 bg-white p-6 dark:border-neutral-800/80 dark:bg-neutral-950">
@@ -193,7 +228,10 @@ export function WorkspaceLlmVaultSection({ workspaceId }: WorkspaceLlmVaultSecti
             <span className="font-medium text-neutral-700 dark:text-neutral-300">Primary provider</span>
             <select
               value={provider}
-              onChange={(e) => setProvider(e.target.value as LlmProvider)}
+              onChange={(e) => {
+                setProvider(e.target.value as LlmProvider);
+                setTestResult(null);
+              }}
               className="h-9 w-full rounded-lg border border-neutral-200/80 bg-white px-2.5 text-xs text-neutral-800 transition-colors focus:border-neutral-400 focus:outline-none dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
             >
               <option value="deepseek">DeepSeek</option>
@@ -208,7 +246,11 @@ export function WorkspaceLlmVaultSection({ workspaceId }: WorkspaceLlmVaultSecti
             </span>
             <select
               value={fallbackProvider}
-              onChange={(e) => setFallbackProvider(e.target.value as LlmProvider | "")}
+              onChange={(e) => {
+                setFallbackProvider(e.target.value as LlmProvider | "");
+                setFallbackApiKey("");
+                setTestResult(null);
+              }}
               className="h-9 w-full rounded-lg border border-neutral-200/80 bg-white px-2.5 text-xs text-neutral-800 transition-colors focus:border-neutral-400 focus:outline-none dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
             >
               <option value="">None</option>
@@ -241,7 +283,7 @@ export function WorkspaceLlmVaultSection({ workspaceId }: WorkspaceLlmVaultSecti
             <label className="space-y-1.5 text-xs sm:col-span-2">
               <span className="font-medium text-neutral-700 dark:text-neutral-300">
                 Fallback API key{" "}
-                {config?.maskedFallbackApiKey ? (
+                {config?.maskedFallbackApiKey && !isFallbackProviderChanged ? (
                   <span className="font-mono font-normal tabular-nums text-neutral-500 dark:text-neutral-400">
                     (Current: {config.maskedFallbackApiKey})
                   </span>
@@ -252,13 +294,18 @@ export function WorkspaceLlmVaultSection({ workspaceId }: WorkspaceLlmVaultSecti
                 value={fallbackApiKey}
                 onChange={(e) => setFallbackApiKey(e.target.value)}
                 placeholder={
-                  config?.maskedFallbackApiKey
+                  config?.maskedFallbackApiKey && !isFallbackProviderChanged
                     ? "Enter new fallback key to rotate…"
                     : "Optional dedicated key for fallback provider"
                 }
                 autoComplete="off"
                 className="h-9 w-full rounded-lg border border-neutral-200/80 bg-white px-3 font-mono text-xs text-neutral-900 placeholder:font-sans placeholder:text-neutral-400 transition-colors focus:border-neutral-400 focus:outline-none dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 dark:placeholder:text-neutral-500"
               />
+              {isFallbackProviderChanged ? (
+                <p className="text-[11px] text-amber-700 dark:text-amber-300">
+                  Saving will clear the previous fallback key because the fallback provider changed.
+                </p>
+              ) : null}
             </label>
           ) : null}
         </div>
@@ -290,6 +337,7 @@ export function WorkspaceLlmVaultSection({ workspaceId }: WorkspaceLlmVaultSecti
             <AlertCircle className="h-4 w-4 shrink-0" />
           )}
           <span className="tabular-nums">
+            [{testResult.testedTarget === "fallback" ? "Fallback" : "Primary"}]{" "}
             {testResult.message} — {testResult.latencyMs}ms
           </span>
         </div>
@@ -300,7 +348,7 @@ export function WorkspaceLlmVaultSection({ workspaceId }: WorkspaceLlmVaultSecti
           <Button
             type="button"
             size="sm"
-            disabled={saveMutation.isPending || (!config && !apiKey.trim())}
+            disabled={isAnyMutationPending || (!config && !apiKey.trim())}
             onClick={() => saveMutation.mutate()}
           >
             {saveMutation.isPending ? "Saving…" : "Save Key"}
@@ -309,7 +357,7 @@ export function WorkspaceLlmVaultSection({ workspaceId }: WorkspaceLlmVaultSecti
             type="button"
             variant="outline"
             size="sm"
-            disabled={testMutation.isPending || (!config && !apiKey.trim())}
+            disabled={isAnyMutationPending || (!config && !apiKey.trim())}
             onClick={() => testMutation.mutate()}
           >
             {testMutation.isPending ? "Testing…" : "Test Key Live"}
@@ -320,8 +368,9 @@ export function WorkspaceLlmVaultSection({ workspaceId }: WorkspaceLlmVaultSecti
               variant="outline"
               size="sm"
               disabled={
-                testFallbackMutation.isPending ||
-                (!config?.maskedFallbackApiKey && !fallbackApiKey.trim())
+                isAnyMutationPending ||
+                ((!config?.maskedFallbackApiKey || isFallbackProviderChanged) &&
+                  !fallbackApiKey.trim())
               }
               onClick={() => testFallbackMutation.mutate()}
             >
@@ -333,7 +382,7 @@ export function WorkspaceLlmVaultSection({ workspaceId }: WorkspaceLlmVaultSecti
               type="button"
               variant="outline"
               size="sm"
-              disabled={clearFallbackMutation.isPending}
+              disabled={isAnyMutationPending}
               onClick={() => clearFallbackMutation.mutate()}
             >
               {clearFallbackMutation.isPending ? "Clearing…" : "Clear Fallback Key"}
@@ -345,7 +394,7 @@ export function WorkspaceLlmVaultSection({ workspaceId }: WorkspaceLlmVaultSecti
               variant="outline"
               size="sm"
               className="text-red-600 hover:bg-red-50 dark:text-red-400"
-              disabled={deleteMutation.isPending}
+              disabled={isAnyMutationPending}
               onClick={() => setIsRemoveDialogOpen(true)}
             >
               <Trash2 className="mr-1.5 h-3.5 w-3.5" />

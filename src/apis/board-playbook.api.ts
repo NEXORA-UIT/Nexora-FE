@@ -35,6 +35,7 @@ export interface SrsProposal {
   summary: string;
   suggestedRole?: FunctionalRole | null;
   suggestedAssigneeName?: string | null;
+  assignmentWarning?: string | null;
   targetListName?: string;
   payloadJson: {
     listId?: string;
@@ -90,7 +91,8 @@ export const boardPlaybookApi = {
   ): Promise<SrsPlanResponse> => {
     const res = await apiClient.post<{ success: true; data: SrsPlanResponse }>(
       `/boards/${boardId}/ai/srs-plan`,
-      payload
+      payload,
+      { timeout: 60_000 }
     );
     return res.data.data;
   },

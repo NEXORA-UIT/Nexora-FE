@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { toast } from "sonner";
+import { ApiError } from "@/apis/client";
 import { BoardPlaybookModal } from "../BoardPlaybookModal";
 import { boardPlaybookApi } from "@/apis/board-playbook.api";
 import { useAiCopilotStore } from "@/stores/ai-copilot.store";
@@ -61,14 +63,26 @@ const mockProposal = {
   },
 };
 
+async function openSrsTab() {
+  await screen.findByDisplayValue("# Scrum Playbook");
+  const tab = screen.getByRole("tab", { name: /SRS-to-Board HITL/i });
+  fireEvent.mouseDown(tab);
+  fireEvent.click(tab);
+}
+
 describe("BoardPlaybookModal", () => {
+  const decideProposalMock = vi.fn();
+  const loadPendingProposalsMock = vi.fn().mockResolvedValue(undefined);
+  const setActiveBoardIdMock = vi.fn();
+
   beforeEach(() => {
     vi.clearAllMocks();
     useAiCopilotStore.setState({
       activeBoardId: "board-1",
       decidingProposalIds: [],
-      loadPendingProposals: vi.fn().mockResolvedValue(undefined),
-      decideProposal: vi.fn().mockResolvedValue({
+      loadPendingProposals: loadPendingProposalsMock,
+      setActiveBoardId: setActiveBoardIdMock,
+      decideProposal: decideProposalMock.mockResolvedValue({
         ok: true,
         response: {
           proposal: { ...mockProposal, status: "APPROVED" },
@@ -77,6 +91,12 @@ describe("BoardPlaybookModal", () => {
       }),
     });
     vi.mocked(boardPlaybookApi.getPlaybook).mockResolvedValue(mockPlaybookResponse);
+    vi.mocked(boardPlaybookApi.generateSrsPlan).mockResolvedValue({
+      conversationId: "conv-srs-1",
+      playbookTemplate: "SOFTWARE_SCRUM",
+      targetList: { id: "list-1", name: "To Do" },
+      proposals: [mockProposal],
+    });
   });
 
   it("loads playbook presets and saves updated playbook markdown", async () => {
@@ -106,14 +126,111 @@ describe("BoardPlaybookModal", () => {
     });
   });
 
-  it("shows inline SRS Planner v2 LLM error alert with Retry and recovers on retry", async () => {
+  it("hides Approve and Reject buttons when canManageBoard is false", async () => {
+    render(
+      <BoardPlaybookModal
+        boardId="board-1"
+        boardName="Roadmap"
+        isOpen
+        canManageBoard={false}
+        onClose={vi.fn()}
+      />
+    );
+
+    await openSrsTab();
+    fireEvent.change(await screen.findByPlaceholderText(/Paste SRS requirements/i), {
+      target: { value: "- Build Auth API" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Generate Sprint Plan/i }));
+
+    expect(await screen.findByText("Build Auth API")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Approve/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Reject/i })).toBeNull();
+  });
+
+  it("delegates proposal decisions to useAiCopilotStore.decideProposal for board managers", async () => {
+    const onBoardUpdated = vi.fn();
+
+    render(
+      <BoardPlaybookModal
+        boardId="board-1"
+        boardName="Roadmap"
+        isOpen
+        canManageBoard
+        onClose={vi.fn()}
+        onBoardUpdated={onBoardUpdated}
+      />
+    );
+
+    await openSrsTab();
+    fireEvent.change(await screen.findByPlaceholderText(/Paste SRS requirements/i), {
+      target: { value: "- Build Auth API" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Generate Sprint Plan/i }));
+
+    expect(await screen.findByText("Build Auth API")).toBeTruthy();
+    expect(loadPendingProposalsMock).toHaveBeenCalledWith("board-1");
+
+    fireEvent.click(screen.getByRole("button", { name: /Approve/i }));
+
+    await waitFor(() => {
+      expect(decideProposalMock).toHaveBeenCalledWith("board-1", "prop-srs-1", "APPROVE");
+      expect(onBoardUpdated).toHaveBeenCalled();
+      expect(toast.success).toHaveBeenCalledWith("Proposal approved — card created on board.");
+    });
+  });
+
+  it("marks proposal EXPIRED and shows error toast when store returns PROPOSAL_EXPIRED", async () => {
+    decideProposalMock.mockResolvedValueOnce({
+      ok: false,
+      error: {
+        kind: "PROPOSAL_EXPIRED",
+        message: "This proposal has expired.",
+        shouldRefresh: true,
+        lockActions: true,
+        preserveIdempotencyKey: false,
+        disableAi: false,
+      },
+    });
+
+    render(
+      <BoardPlaybookModal
+        boardId="board-1"
+        boardName="Roadmap"
+        isOpen
+        canManageBoard
+        onClose={vi.fn()}
+      />
+    );
+
+    await openSrsTab();
+    fireEvent.change(await screen.findByPlaceholderText(/Paste SRS requirements/i), {
+      target: { value: "- Build Auth API" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Generate Sprint Plan/i }));
+
+    expect(await screen.findByText("Build Auth API")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Approve/i }));
+
+    await waitFor(() => {
+      expect(toast.error).toHaveBeenCalledWith("This proposal has expired.");
+      expect(screen.getByText("EXPIRED")).toBeTruthy();
+    });
+  });
+
+  it("shows AI_PLANNER_FAILED error message with Retry and renders assignmentWarning", async () => {
     vi.mocked(boardPlaybookApi.generateSrsPlan)
-      .mockRejectedValueOnce(new Error("LLM upstream timeout"))
+      .mockRejectedValueOnce(new ApiError("Upstream LLM timed out", "AI_PLANNER_FAILED", 502))
       .mockResolvedValueOnce({
         conversationId: "conv-srs-1",
         playbookTemplate: "SOFTWARE_SCRUM",
         targetList: { id: "list-1", name: "To Do" },
-        proposals: [mockProposal],
+        proposals: [
+          {
+            ...mockProposal,
+            assignmentWarning: "No active BE_DEV found; left unassigned.",
+          },
+        ],
       });
 
     const onBoardUpdated = vi.fn();
@@ -128,20 +245,18 @@ describe("BoardPlaybookModal", () => {
       />
     );
 
-    await screen.findByDisplayValue("# Scrum Playbook");
-    fireEvent.mouseDown(screen.getByRole("tab", { name: /SRS-to-Board HITL/i }));
-    fireEvent.click(screen.getByRole("tab", { name: /SRS-to-Board HITL/i }));
-
+    await openSrsTab();
     const srsInput = await screen.findByPlaceholderText(/Paste SRS requirements/i);
     fireEvent.change(srsInput, { target: { value: "- Build Auth API" } });
     fireEvent.click(screen.getByRole("button", { name: /Generate Sprint Plan/i }));
 
     const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toMatch(/Failed to generate SRS sprint plan|LLM upstream timeout/i);
+    expect(alert.textContent).toContain("Upstream LLM timed out");
 
     fireEvent.click(within(alert).getByRole("button", { name: /^Retry$/i }));
 
     expect(await screen.findByText("Build Auth API")).toBeTruthy();
+    expect(screen.getByText("No active BE_DEV found; left unassigned.")).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: /Approve/i }));

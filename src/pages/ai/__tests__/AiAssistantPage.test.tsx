@@ -504,6 +504,8 @@ describe("AiAssistantPage", () => {
     });
 
     const progress = await screen.findByTestId("ai-streaming-progress");
+    expect(progress.getAttribute("role")).toBe("status");
+    expect(progress.getAttribute("aria-live")).toBe("polite");
     expect(progress.textContent).toMatch(/Streaming live response… \(TTFT:/i);
 
     act(() => {

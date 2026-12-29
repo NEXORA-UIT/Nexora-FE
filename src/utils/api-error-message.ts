@@ -82,6 +82,10 @@ const ERROR_MESSAGES_BY_CODE: Record<string, string> = {
   INVITATION_EXISTS: "An invitation is already pending.",
   INVITATION_EXPIRED: "This invitation has expired.",
   INVALID_INVITATION_TOKEN: "This invitation is invalid or has already been used.",
+  AI_PLANNER_FAILED: "The AI planner could not generate a sprint plan. Please retry.",
+  AI_SERVICE_DISABLED: "AI features are temporarily disabled by the administrator.",
+  PROMPT_INJECTION_BLOCKED:
+    "Your input was blocked by the prompt security firewall. Please rephrase and try again.",
 };
 
 const ERROR_MESSAGES_BY_STATUS: Record<number, string> = {
@@ -115,7 +119,15 @@ const translateVietnameseString = (text: string): string | null => {
 export const getUserFacingApiError = (error: unknown, fallback: string): string => {
   if (!isApiErrorLike(error)) return fallback;
 
-  // 1. Check known error codes
+  // 1. Check known error codes (allow non-empty English detail for AI_PLANNER_FAILED)
+  if (
+    error.code === "AI_PLANNER_FAILED" &&
+    typeof error.message === "string" &&
+    error.message.trim() &&
+    !VIETNAMESE_CHAR_REGEX.test(error.message)
+  ) {
+    return error.message.trim();
+  }
   const knownMessage = ERROR_MESSAGES_BY_CODE[error.code];
   if (knownMessage) return knownMessage;
 

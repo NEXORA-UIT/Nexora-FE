@@ -146,6 +146,34 @@ describe("AiUsageCostCard", () => {
       screen.getByText(/Estimated requests use fallback token estimation/i)
     ).toBeTruthy();
   });
+
+  it("hides estimated request badges and legend when estimatedRequestCount is 0 or undefined", async () => {
+    vi.mocked(systemAdminApi.getAiUsageSummary).mockResolvedValueOnce({
+      last24h: {
+        totalPromptTokens: 1000,
+        totalCompletionTokens: 500,
+        totalEstimatedCostUsd: 0.01,
+        requestCount: 8,
+        estimatedRequestCount: 0,
+        byProvider: [],
+      },
+      last7d: {
+        totalPromptTokens: 4000,
+        totalCompletionTokens: 2000,
+        totalEstimatedCostUsd: 0.04,
+        requestCount: 30,
+        byProvider: [],
+      },
+    });
+
+    renderWithQuery(<AiUsageCostCard />);
+
+    expect(await screen.findByText("8")).toBeTruthy();
+    expect(screen.queryByText(/Includes \d+ estimated/i)).toBeNull();
+    expect(
+      screen.queryByText(/Estimated requests use fallback token estimation/i)
+    ).toBeNull();
+  });
 });
 
 describe("AdminSidebar mobile drawer", () => {

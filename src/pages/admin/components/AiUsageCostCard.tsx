@@ -69,65 +69,65 @@ export function AiUsageCostCard() {
                   </span>
                 ) : null}
               </div>
-            <div className="grid grid-cols-3 gap-4">
-              <div>
-                <div className="text-xs text-neutral-500 dark:text-neutral-400">Requests</div>
-                <div className="mt-1 text-lg font-medium tabular-nums tracking-tight text-neutral-900 dark:text-neutral-50">
-                  {formatNumber(data.last24h.requestCount)}
+              <div className="grid grid-cols-3 gap-4">
+                <div>
+                  <div className="text-xs text-neutral-500 dark:text-neutral-400">Requests</div>
+                  <div className="mt-1 text-lg font-medium tabular-nums tracking-tight text-neutral-900 dark:text-neutral-50">
+                    {formatNumber(data.last24h.requestCount)}
+                  </div>
                 </div>
-              </div>
-              <div>
-                <div className="text-xs text-neutral-500 dark:text-neutral-400">Tokens</div>
-                <div className="mt-1 text-lg font-medium tabular-nums tracking-tight text-neutral-900 dark:text-neutral-50">
-                  {formatNumber(
-                    data.last24h.totalPromptTokens + data.last24h.totalCompletionTokens
-                  )}
+                <div>
+                  <div className="text-xs text-neutral-500 dark:text-neutral-400">Tokens</div>
+                  <div className="mt-1 text-lg font-medium tabular-nums tracking-tight text-neutral-900 dark:text-neutral-50">
+                    {formatNumber(
+                      data.last24h.totalPromptTokens + data.last24h.totalCompletionTokens
+                    )}
+                  </div>
                 </div>
-              </div>
-              <div>
-                <div className="text-xs text-neutral-500 dark:text-neutral-400">Est. cost</div>
-                <div className="mt-1 text-lg font-medium tabular-nums tracking-tight text-neutral-900 dark:text-neutral-50">
-                  {formatUsd(data.last24h.totalEstimatedCostUsd)}
+                <div>
+                  <div className="text-xs text-neutral-500 dark:text-neutral-400">Est. cost</div>
+                  <div className="mt-1 text-lg font-medium tabular-nums tracking-tight text-neutral-900 dark:text-neutral-50">
+                    {formatUsd(data.last24h.totalEstimatedCostUsd)}
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
 
-          <div className="rounded-lg border border-neutral-200/80 bg-neutral-50/40 p-5 dark:border-neutral-800/80 dark:bg-neutral-900/50">
-            <div className="mb-3.5 flex items-center justify-between text-xs font-medium text-neutral-500 dark:text-neutral-400">
-              <span>Last 7 days</span>
-              {(data.last7d.estimatedRequestCount ?? 0) > 0 ? (
-                <span
-                  title="Token counts and cost for these requests were estimated because the upstream provider did not return exact usage telemetry."
-                  className="cursor-help rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
-                >
-                  Includes {formatNumber(data.last7d.estimatedRequestCount ?? 0)} estimated
-                </span>
-              ) : null}
+            <div className="rounded-lg border border-neutral-200/80 bg-neutral-50/40 p-5 dark:border-neutral-800/80 dark:bg-neutral-900/50">
+              <div className="mb-3.5 flex items-center justify-between text-xs font-medium text-neutral-500 dark:text-neutral-400">
+                <span>Last 7 days</span>
+                {(data.last7d.estimatedRequestCount ?? 0) > 0 ? (
+                  <span
+                    title="Token counts and cost for these requests were estimated because the upstream provider did not return exact usage telemetry."
+                    className="cursor-help rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
+                  >
+                    Includes {formatNumber(data.last7d.estimatedRequestCount ?? 0)} estimated
+                  </span>
+                ) : null}
+              </div>
+              <div className="grid grid-cols-3 gap-4">
+                <div>
+                  <div className="text-xs text-neutral-500 dark:text-neutral-400">Requests</div>
+                  <div className="mt-1 text-lg font-medium tabular-nums tracking-tight text-neutral-900 dark:text-neutral-50">
+                    {formatNumber(data.last7d.requestCount)}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-xs text-neutral-500 dark:text-neutral-400">Tokens</div>
+                  <div className="mt-1 text-lg font-medium tabular-nums tracking-tight text-neutral-900 dark:text-neutral-50">
+                    {formatNumber(
+                      data.last7d.totalPromptTokens + data.last7d.totalCompletionTokens
+                    )}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-xs text-neutral-500 dark:text-neutral-400">Est. cost</div>
+                  <div className="mt-1 text-lg font-medium tabular-nums tracking-tight text-neutral-900 dark:text-neutral-50">
+                    {formatUsd(data.last7d.totalEstimatedCostUsd)}
+                  </div>
+                </div>
+              </div>
             </div>
-            <div className="grid grid-cols-3 gap-4">
-              <div>
-                <div className="text-xs text-neutral-500 dark:text-neutral-400">Requests</div>
-                <div className="mt-1 text-lg font-medium tabular-nums tracking-tight text-neutral-900 dark:text-neutral-50">
-                  {formatNumber(data.last7d.requestCount)}
-                </div>
-              </div>
-              <div>
-                <div className="text-xs text-neutral-500 dark:text-neutral-400">Tokens</div>
-                <div className="mt-1 text-lg font-medium tabular-nums tracking-tight text-neutral-900 dark:text-neutral-50">
-                  {formatNumber(
-                    data.last7d.totalPromptTokens + data.last7d.totalCompletionTokens
-                  )}
-                </div>
-              </div>
-              <div>
-                <div className="text-xs text-neutral-500 dark:text-neutral-400">Est. cost</div>
-                <div className="mt-1 text-lg font-medium tabular-nums tracking-tight text-neutral-900 dark:text-neutral-50">
-                  {formatUsd(data.last7d.totalEstimatedCostUsd)}
-                </div>
-              </div>
-            </div>
-          </div>
           </div>
           {(data.last24h.estimatedRequestCount ?? 0) > 0 ||
           (data.last7d.estimatedRequestCount ?? 0) > 0 ? (

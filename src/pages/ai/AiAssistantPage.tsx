@@ -76,9 +76,15 @@ export const AiAssistantPage: React.FC = () => {
   const [seedContext, setSeedContext] = useState<AiAssistantSeedContext | null>(null);
   const [prefillText, setPrefillText] = useState("");
   const [previewTarget, setPreviewTarget] = useState<AiDocumentPreviewTarget | null>(null);
-  const [lastSubmittedPrompt, setLastSubmittedPrompt] = useState<string>("");
+  const [lastSubmittedPrompt, setLastSubmittedPrompt] = useState<{
+    boardId: string;
+    conversationId: string | null;
+    prompt: string;
+  } | null>(null);
   const [ttftMs, setTtftMs] = useState<number | null>(null);
   const streamStartRef = useRef<number | null>(null);
+  const streamRequestSeqRef = useRef(0);
+  const recordedTtftSeqRef = useRef<number | null>(null);
 
   const urlBoardId = searchParams.get("boardId");
 
@@ -172,6 +178,7 @@ export const AiAssistantPage: React.FC = () => {
     setIsLoadingBoards(true);
     setBoards([]);
     setLoadedWorkspaceId(null);
+    setLastSubmittedPrompt(null);
     boardApi
       .getBoards(activeWorkspaceId)
       .then((data) => {
@@ -326,27 +333,28 @@ export const AiAssistantPage: React.FC = () => {
     [messages]
   );
 
-  // Track live TTFT (Time-To-First-Token) during streaming
+  // Track live TTFT (Time-To-First-Token) per stream request
   useEffect(() => {
-    if (isThinking && streamStartRef.current === null) {
-      streamStartRef.current = Date.now();
-      setTtftMs(null);
-    } else if (!isThinking) {
+    if (!isThinking) {
       streamStartRef.current = null;
+      recordedTtftSeqRef.current = null;
+      setTtftMs(null);
+      return;
     }
-  }, [isThinking]);
-
-  useEffect(() => {
+    if (streamStartRef.current === null) {
+      streamStartRef.current = performance.now();
+      recordedTtftSeqRef.current = null;
+      setTtftMs(null);
+    }
     if (
-      isThinking &&
-      ttftMs === null &&
-      streamStartRef.current !== null &&
+      recordedTtftSeqRef.current !== streamRequestSeqRef.current &&
       activeStreamingMsg?.text &&
       activeStreamingMsg.text.length > 0
     ) {
-      setTtftMs(Math.max(1, Date.now() - streamStartRef.current));
+      recordedTtftSeqRef.current = streamRequestSeqRef.current;
+      setTtftMs(Math.max(1, Math.round(performance.now() - streamStartRef.current)));
     }
-  }, [isThinking, ttftMs, activeStreamingMsg?.text]);
+  }, [isThinking, activeStreamingMsg?.text]);
 
   // Auto-scroll on new messages or thinking change
   useEffect(() => {
@@ -358,6 +366,7 @@ export const AiAssistantPage: React.FC = () => {
   const handleBoardChange = (newBoardId: string) => {
     setPreviewTarget(null);
     setSeedContext(null);
+    setLastSubmittedPrompt(null);
     setIsMobileSidebarOpen(false);
     setActiveBoardId(newBoardId);
     setSearchParams({ boardId: newBoardId });
@@ -368,18 +377,28 @@ export const AiAssistantPage: React.FC = () => {
       toast.warning("Please select a board first.");
       return;
     }
-    setLastSubmittedPrompt(text);
+    streamRequestSeqRef.current += 1;
+    streamStartRef.current = performance.now();
+    recordedTtftSeqRef.current = null;
+    setTtftMs(null);
+    setLastSubmittedPrompt({
+      boardId: currentBoardId,
+      conversationId: activeConversationId,
+      prompt: text,
+    });
     setSeedContext(null);
     setPrefillText("");
     void sendMessage(text, currentBoardId);
   };
 
   const handleCreateNew = () => {
+    setLastSubmittedPrompt(null);
     startNewConversation();
     setIsMobileSidebarOpen(false);
   };
 
   const handleSelectConversation = (conversationId: string) => {
+    setLastSubmittedPrompt(null);
     setIsMobileSidebarOpen(false);
     void selectConversation(conversationId, currentBoardId);
   };
@@ -690,6 +709,8 @@ export const AiAssistantPage: React.FC = () => {
 
                 {isThinking && (thinkingStep || activeStreamingMsg) && (
                   <div
+                    role="status"
+                    aria-live="polite"
                     data-testid="ai-streaming-progress"
                     className="flex items-center gap-2 px-1 text-xs font-medium text-primary-700"
                   >
@@ -747,17 +768,19 @@ export const AiAssistantPage: React.FC = () => {
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
                   <span>{chatError}</span>
                 </div>
-                {lastSubmittedPrompt && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => handleSend(lastSubmittedPrompt)}
-                    className="h-7 shrink-0 border-rose-300 bg-white px-2.5 text-[11px] text-rose-800 hover:bg-rose-100"
-                  >
-                    Retry
-                  </Button>
-                )}
+                {lastSubmittedPrompt &&
+                  lastSubmittedPrompt.boardId === currentBoardId && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={isThinking || isLocked}
+                      onClick={() => handleSend(lastSubmittedPrompt.prompt)}
+                      className="h-7 shrink-0 border-rose-300 bg-white px-2.5 text-[11px] text-rose-800 hover:bg-rose-100"
+                    >
+                      Retry
+                    </Button>
+                  )}
               </div>
             )}
 
