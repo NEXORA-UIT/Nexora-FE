@@ -264,4 +264,180 @@ describe("BoardPlaybookModal", () => {
       expect(onBoardUpdated).toHaveBeenCalled();
     });
   });
+
+  it("clears and blocks stale SRS A proposals while B is in flight, after B fails, and approves only B after Retry", async () => {
+    const proposalB = {
+      ...mockProposal,
+      id: "prop-srs-2",
+      summary: "Backup sample data",
+      payloadJson: {
+        title: "Backup sample data",
+        priority: "MEDIUM" as const,
+      },
+    };
+    let rejectB!: (reason: unknown) => void;
+
+    vi.mocked(boardPlaybookApi.generateSrsPlan)
+      .mockResolvedValueOnce({
+        conversationId: "conv-srs-a",
+        playbookTemplate: "SOFTWARE_SCRUM",
+        targetList: { id: "list-1", name: "To Do" },
+        proposals: [mockProposal],
+      })
+      .mockImplementationOnce(
+        () =>
+          new Promise((_, reject) => {
+            rejectB = reject;
+          })
+      )
+      .mockResolvedValueOnce({
+        conversationId: "conv-srs-b",
+        playbookTemplate: "SOFTWARE_SCRUM",
+        targetList: { id: "list-1", name: "To Do" },
+        proposals: [proposalB],
+      });
+
+    decideProposalMock.mockResolvedValueOnce({
+      ok: true,
+      response: {
+        proposal: { ...proposalB, status: "APPROVED" },
+        idempotentReplay: false,
+      },
+    });
+
+    render(
+      <BoardPlaybookModal
+        boardId="board-1"
+        boardName="Core Board"
+        isOpen
+        canManageBoard
+        onClose={vi.fn()}
+      />
+    );
+
+    await openSrsTab();
+    const srsInput = await screen.findByPlaceholderText(/Paste SRS requirements/i);
+
+    // Generate A -> prop-srs-1
+    fireEvent.change(srsInput, { target: { value: "Build Auth API" } });
+    fireEvent.click(screen.getByRole("button", { name: /Generate Sprint Plan/i }));
+    expect(await screen.findByText("Build Auth API")).toBeTruthy();
+
+    // Edit input to B -> Approve/Reject for A must be disabled before regenerating
+    fireEvent.change(srsInput, { target: { value: "Delete sample data" } });
+    expect(
+      (screen.getByRole("button", { name: /Approve/i }) as HTMLButtonElement).disabled
+    ).toBe(true);
+    expect(
+      (screen.getByRole("button", { name: /Reject/i }) as HTMLButtonElement).disabled
+    ).toBe(true);
+    expect(screen.getByText(/Inputs changed/i)).toBeTruthy();
+
+    // Start generating B -> A is cleared while B is in flight
+    fireEvent.click(screen.getByRole("button", { name: /Generate Sprint Plan/i }));
+    await waitFor(() => {
+      expect(screen.queryByText("Build Auth API")).toBeNull();
+      expect(screen.queryByRole("button", { name: /Approve/i })).toBeNull();
+    });
+    expect(decideProposalMock).not.toHaveBeenCalled();
+
+    // Fail B with timeout -> alert + Retry appear, A remains absent and undecidable
+    rejectB(new ApiError("Upstream LLM timed out", "AI_PLANNER_FAILED", 502));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Upstream LLM timed out");
+    expect(screen.queryByText("Build Auth API")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Approve/i })).toBeNull();
+    expect(decideProposalMock).not.toHaveBeenCalled();
+
+    // Retry B succeeds -> only prop-srs-2 is shown and approved
+    fireEvent.click(within(alert).getByRole("button", { name: /^Retry$/i }));
+    expect(await screen.findByText("Backup sample data")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Approve/i }));
+
+    await waitFor(() => {
+      expect(decideProposalMock).toHaveBeenCalledTimes(1);
+      expect(decideProposalMock).toHaveBeenCalledWith("board-1", "prop-srs-2", "APPROVE");
+    });
+  });
+
+  it("disables Approve when input changes during generation and drops stale responses after board switch", async () => {
+    type PlanResult = Awaited<ReturnType<typeof boardPlaybookApi.generateSrsPlan>>;
+    let resolveA: ((value: PlanResult) => void) | null = null;
+    let resolveBoard1: ((value: PlanResult) => void) | null = null;
+
+    vi.mocked(boardPlaybookApi.generateSrsPlan)
+      .mockReset()
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveA = resolve;
+          })
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveBoard1 = resolve;
+          })
+      );
+
+    const { rerender } = render(
+      <BoardPlaybookModal
+        boardId="board-1"
+        boardName="Core Board"
+        isOpen
+        canManageBoard
+        onClose={vi.fn()}
+      />
+    );
+
+    await openSrsTab();
+    const srsInput = await screen.findByPlaceholderText(/Paste SRS requirements/i);
+
+    // Edit input while request A is in flight -> resolved proposals remain locked as stale
+    fireEvent.change(srsInput, { target: { value: "SRS A" } });
+    fireEvent.click(screen.getByRole("button", { name: /Generate Sprint Plan/i }));
+    await waitFor(() => {
+      expect(resolveA).toBeTypeOf("function");
+    });
+    fireEvent.change(srsInput, { target: { value: "SRS B" } });
+    resolveA!({
+      conversationId: "conv-a",
+      playbookTemplate: "SOFTWARE_SCRUM",
+      targetList: { id: "list-1", name: "To Do" },
+      proposals: [mockProposal],
+    });
+
+    expect(await screen.findByText("Build Auth API")).toBeTruthy();
+    expect(screen.getByText(/Inputs changed/i)).toBeTruthy();
+    expect(
+      (screen.getByRole("button", { name: /Approve/i }) as HTMLButtonElement).disabled
+    ).toBe(true);
+    expect(decideProposalMock).not.toHaveBeenCalled();
+
+    // Start another request on board-1, then switch to board-2 before it resolves
+    fireEvent.click(screen.getByRole("button", { name: /Generate Sprint Plan/i }));
+    await waitFor(() => {
+      expect(resolveBoard1).toBeTypeOf("function");
+    });
+    rerender(
+      <BoardPlaybookModal
+        boardId="board-2"
+        boardName="Second Board"
+        isOpen
+        canManageBoard
+        onClose={vi.fn()}
+      />
+    );
+    resolveBoard1!({
+      conversationId: "conv-board-1-stale",
+      playbookTemplate: "SOFTWARE_SCRUM",
+      targetList: { id: "list-1", name: "To Do" },
+      proposals: [mockProposal],
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByText("Build Auth API")).toBeNull();
+    });
+    expect(decideProposalMock).not.toHaveBeenCalled();
+  });
 });
