@@ -20,6 +20,8 @@ interface RoomListener {
 interface RoomSubscription {
   joined: boolean;
   joinPending: boolean;
+  needsLeave: boolean;
+  joinAttemptSeq: number;
   joinTimeoutId: number | null;
   listeners: Set<RoomListener>;
 }
@@ -53,6 +55,7 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
   let authRetryAttempt = 0;
   let authValidationInFlight = false;
   let authExpiredPause = false;
+  let roomJoinSeq = 0;
 
   const publishStatus = (nextStatus: RealtimeStatus) => {
     if (status === nextStatus) return;
@@ -173,13 +176,30 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
     const leaveEvent = kind === "board" ? "board:leave" : "workspace:leave";
     const payload = kind === "board" ? { boardId: roomId } : { workspaceId: roomId };
 
+    const attemptSeq = ++roomJoinSeq;
+    subscription.joinAttemptSeq = attemptSeq;
     subscription.joinPending = true;
+    subscription.needsLeave = true;
     clearJoinTimeout(subscription);
     subscription.joinTimeoutId = window.setTimeout(() => {
       subscription.joinTimeoutId = null;
-      if (disposed || socket !== activeSocket || store.get(roomId) !== subscription) return;
+      if (
+        disposed ||
+        socket !== activeSocket ||
+        store.get(roomId) !== subscription ||
+        subscription.joinAttemptSeq !== attemptSeq
+      ) {
+        return;
+      }
       if (!subscription.joinPending) return;
       subscription.joinPending = false;
+      // Invalidate late ACK for this timed-out join attempt and send leave so
+      // the server cancels/leaves if it processed the join.
+      subscription.joinAttemptSeq = ++roomJoinSeq;
+      if (subscription.needsLeave) {
+        subscription.needsLeave = false;
+        emitRoomLeave(leaveEvent, payload);
+      }
       publishJoined(subscription, false);
       publishEvent(
         kind === "board"
@@ -193,17 +213,26 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
       payload,
       (ack?: { ok: boolean; code?: string }) => {
         if (disposed || socket !== activeSocket) return;
-        if (store.get(roomId) !== subscription) return;
+        if (
+          store.get(roomId) !== subscription ||
+          subscription.joinAttemptSeq !== attemptSeq
+        ) {
+          return;
+        }
         clearJoinTimeout(subscription);
         subscription.joinPending = false;
         if (ack?.ok) {
           if (subscription.listeners.size === 0) {
-            emitRoomLeave(leaveEvent, payload);
+            if (subscription.needsLeave) {
+              subscription.needsLeave = false;
+              emitRoomLeave(leaveEvent, payload);
+            }
             store.delete(roomId);
             return;
           }
           publishJoined(subscription, true);
         } else {
+          subscription.needsLeave = false;
           publishJoined(subscription, false);
           const fallbackCode = kind === "board" ? "BOARD_FORBIDDEN" : "WORKSPACE_FORBIDDEN";
           publishEvent(
@@ -222,7 +251,9 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
   ) => {
     store.forEach((subscription, roomId) => {
       clearJoinTimeout(subscription);
+      subscription.joinAttemptSeq = ++roomJoinSeq;
       subscription.joinPending = false;
+      subscription.needsLeave = false;
       publishJoined(subscription, false);
       if (subscription.listeners.size === 0) {
         store.delete(roomId);
@@ -235,7 +266,9 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
   const resetRoomsOnDisconnect = (store: Map<string, RoomSubscription>) => {
     store.forEach((subscription) => {
       clearJoinTimeout(subscription);
+      subscription.joinAttemptSeq = ++roomJoinSeq;
       subscription.joinPending = false;
+      subscription.needsLeave = false;
       publishJoined(subscription, false);
     });
   };
@@ -364,6 +397,8 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
       subscription = {
         joined: false,
         joinPending: false,
+        needsLeave: false,
+        joinAttemptSeq: 0,
         joinTimeoutId: null,
         listeners: new Set(),
       };
@@ -380,7 +415,10 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
       if (!current || !current.listeners.delete(registration)) return;
       if (current.listeners.size > 0) return;
       clearJoinTimeout(current);
-      if (current.joined || current.joinPending) {
+      current.joinAttemptSeq = ++roomJoinSeq;
+      if (current.joined || current.joinPending || current.needsLeave) {
+        current.needsLeave = false;
+        current.joinPending = false;
         publishJoined(current, false);
         emitRoomLeave(leaveEvent, payload);
       }

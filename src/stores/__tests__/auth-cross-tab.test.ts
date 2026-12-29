@@ -1,0 +1,226 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import axios from "axios";
+import { apiClient, _resetClientStateForTesting } from "@/apis/client";
+import {
+  _authSyncTesting,
+  registerOnClearAuth,
+  useAuthStore,
+} from "@/stores/auth.store";
+import type { UserProfile } from "@/types";
+
+const mockUser: UserProfile = {
+  id: "user-1",
+  email: "owner@nexora.demo",
+  fullName: "Nexora Owner",
+  avatarUrl: null,
+  status: "ACTIVE",
+  systemRole: "USER",
+  createdAt: "2026-01-01T00:00:00.000Z",
+  updatedAt: "2026-01-01T00:00:00.000Z",
+};
+
+describe("cross-tab logout synchronization", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    _resetClientStateForTesting();
+    _authSyncTesting.resetDedupe();
+    useAuthStore.setState({
+      accessToken: null,
+      refreshToken: null,
+      user: null,
+      isAuthenticated: false,
+    });
+    vi.restoreAllMocks();
+  });
+
+  it("clears auth and runs cleanup callbacks immediately on remote storage logout event without looping or carrying tokens", () => {
+    const cleanupSpy = vi.fn();
+    const unsub = registerOnClearAuth(cleanupSpy);
+    const setItemSpy = vi.spyOn(Storage.prototype, "setItem");
+
+    try {
+      useAuthStore.getState().setAuth({
+        accessToken: "at-secret-123",
+        refreshToken: "rt-secret-456",
+        expiresIn: 900,
+        user: mockUser,
+      });
+      setItemSpy.mockClear();
+
+      const payload = JSON.stringify({
+        type: "LOGOUT",
+        eventId: "evt-remote-1",
+        sourceTabId: "other-tab-id",
+        sentAt: Date.now() + 10,
+        userId: mockUser.id,
+      });
+
+      window.dispatchEvent(
+        new StorageEvent("storage", {
+          key: "nexora_auth_logout",
+          newValue: payload,
+        }),
+      );
+
+      expect(useAuthStore.getState().isAuthenticated).toBe(false);
+      expect(useAuthStore.getState().accessToken).toBeNull();
+      expect(cleanupSpy).toHaveBeenCalledTimes(1);
+
+      // Remote logout must NOT re-broadcast nexora_auth_logout (prevents echo loops).
+      expect(
+        setItemSpy.mock.calls.some(([key]) => key === "nexora_auth_logout"),
+      ).toBe(false);
+    } finally {
+      unsub();
+    }
+  });
+
+  it("broadcasts token-free logout marker on local clearAuth", () => {
+    useAuthStore.getState().setAuth({
+      accessToken: "at-never-broadcast",
+      refreshToken: "rt-never-broadcast",
+      expiresIn: 900,
+      user: mockUser,
+    });
+
+    useAuthStore.getState().clearAuth();
+
+    const raw = localStorage.getItem("nexora_auth_logout");
+    expect(raw).not.toBeNull();
+    expect(raw!).not.toContain("at-never-broadcast");
+    expect(raw!).not.toContain("rt-never-broadcast");
+    const parsed = JSON.parse(raw!) as Record<string, unknown>;
+    expect(parsed.type).toBe("LOGOUT");
+    expect(parsed.sourceTabId).toBe(_authSyncTesting.getTabId());
+  });
+
+  it("ignores stale logout broadcast from before a newer login session", () => {
+    useAuthStore.getState().setAuth({
+      accessToken: "at-new-session",
+      refreshToken: "",
+      expiresIn: 900,
+      user: mockUser,
+    });
+    const loginTime = Date.now() + 1000;
+    _authSyncTesting.setSessionStartedAt(loginTime);
+
+    _authSyncTesting.handleRemoteLogout({
+      type: "LOGOUT",
+      eventId: "evt-stale-1",
+      sourceTabId: "other-tab-id",
+      sentAt: loginTime - 500,
+      userId: mockUser.id,
+    });
+
+    expect(useAuthStore.getState().isAuthenticated).toBe(true);
+    expect(useAuthStore.getState().accessToken).toBe("at-new-session");
+  });
+
+  it("prevents an in-flight token refresh from restoring session after remote logout", async () => {
+    useAuthStore.getState().setAuth({
+      accessToken: "expired-at",
+      refreshToken: "",
+      expiresIn: 900,
+      user: mockUser,
+    });
+
+    let resolveRefresh: ((val: unknown) => void) | null = null;
+    const postSpy = vi.spyOn(axios, "post").mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveRefresh = resolve;
+        }),
+    );
+
+    const originalAdapter = apiClient.defaults.adapter;
+    apiClient.defaults.adapter = async (config) => {
+      throw Object.assign(new Error("Unauthorized"), {
+        isAxiosError: true,
+        config,
+        response: {
+          status: 401,
+          statusText: "Unauthorized",
+          headers: {},
+          config,
+          data: { error: { code: "UNAUTHORIZED", message: "Expired" } },
+        },
+      });
+    };
+
+    try {
+      const pendingRequest = apiClient.get("/auth/me");
+      const settled = expect(pendingRequest).rejects.toMatchObject({
+        code: "AUTH_SESSION_CHANGED",
+        status: 409,
+      });
+
+      await vi.waitFor(() => {
+        expect(postSpy).toHaveBeenCalledTimes(1);
+        expect(resolveRefresh).toBeTypeOf("function");
+      });
+
+      // Sibling tab logs out while /auth/refresh is still in flight.
+      _authSyncTesting.handleRemoteLogout({
+        type: "LOGOUT",
+        eventId: "evt-inflight-1",
+        sourceTabId: "other-tab-id",
+        sentAt: Date.now() + 10,
+        userId: mockUser.id,
+      });
+
+      expect(useAuthStore.getState().isAuthenticated).toBe(false);
+
+      resolveRefresh!({
+        data: {
+          success: true,
+          data: {
+            accessToken: "revived-at",
+            expiresIn: 900,
+            user: mockUser,
+          },
+        },
+      });
+
+      await settled;
+      expect(useAuthStore.getState().isAuthenticated).toBe(false);
+      expect(useAuthStore.getState().accessToken).toBeNull();
+    } finally {
+      apiClient.defaults.adapter = originalAdapter;
+    }
+  });
+
+  it("clears auth when a logout message arrives via BroadcastChannel from another tab", async () => {
+    if (typeof BroadcastChannel === "undefined") {
+      return;
+    }
+    const cleanupSpy = vi.fn();
+    const unsub = registerOnClearAuth(cleanupSpy);
+    const siblingChannel = new BroadcastChannel("nexora_auth_events");
+
+    try {
+      useAuthStore.getState().setAuth({
+        accessToken: "at-bc-test",
+        refreshToken: "",
+        expiresIn: 900,
+        user: mockUser,
+      });
+
+      siblingChannel.postMessage({
+        type: "LOGOUT",
+        eventId: "evt-bc-1",
+        sourceTabId: "sibling-tab-bc",
+        sentAt: Date.now() + 10,
+        userId: mockUser.id,
+      });
+
+      await vi.waitFor(() => {
+        expect(useAuthStore.getState().isAuthenticated).toBe(false);
+      });
+      expect(useAuthStore.getState().accessToken).toBeNull();
+      expect(cleanupSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      siblingChannel.close();
+      unsub();
+    }
+  });
+});

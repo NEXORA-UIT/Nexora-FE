@@ -295,7 +295,61 @@ describe("Socket.IO realtime client", () => {
     await vi.advanceTimersByTimeAsync(10_000);
 
     expect(events).toEqual([{ event: "JOIN_TIMEOUT", boardId: BOARD_ID }]);
+    expect(sockets[0].emitted.map((e) => e.event)).toEqual([
+      "board:join",
+      "board:leave",
+    ]);
+    expect(typeof sockets[0].emitted[1].ack).toBe("function");
   });
+
+  it.each([
+    ["workspace", WORKSPACE_ID, "workspace:join", "workspace:leave"],
+    ["board", BOARD_ID, "board:join", "board:leave"],
+  ] as const)(
+    "sends %s leave after timeout + unsubscribe and ignores late old ACK after resubscribe",
+    async (kind, roomId, joinEvent, leaveEvent) => {
+      vi.useFakeTimers();
+      createClient();
+      const events: RealtimeEvent[] = [];
+      client.onEvent((e) => events.push(e));
+
+      const subscribe = (id: string, cb: (joined: boolean) => void) =>
+        kind === "board"
+          ? client.subscribeBoard(id, cb)
+          : client.subscribeWorkspace(id, cb);
+
+      const firstJoined = vi.fn();
+      const unsub1 = subscribe(roomId, firstJoined);
+      sockets[0].trigger("connect");
+      const firstAck = sockets[0].emitted[0].ack!;
+
+      // Timeout expires before ACK arrives; client must emit leave to cancel/exit room.
+      await vi.advanceTimersByTimeAsync(10_001);
+      unsub1();
+
+      expect(sockets[0].emitted.map((e) => e.event)).toEqual([
+        joinEvent,
+        leaveEvent,
+      ]);
+
+      // Resubscribe to the exact same room ID; new ACK succeeds first, then late old ACK arrives.
+      const secondJoined = vi.fn();
+      subscribe(roomId, secondJoined);
+      const joinCalls = sockets[0].emitted.filter((e) => e.event === joinEvent);
+      expect(joinCalls).toHaveLength(2);
+      const secondAck = joinCalls[1].ack!;
+
+      secondAck({ ok: true });
+      expect(secondJoined).toHaveBeenLastCalledWith(true);
+
+      const emitsBeforeLateAck = sockets[0].emitted.length;
+      firstAck({ ok: true });
+
+      // Late ACK from timed-out sub1 must NOT evict or alter sub2.
+      expect(secondJoined).toHaveBeenLastCalledWith(true);
+      expect(sockets[0].emitted.length).toBe(emitsBeforeLateAck);
+    },
+  );
 
   it("retries onAuthExpired with backoff without unhandled rejection and reconnects after success", async () => {
     vi.useFakeTimers();
