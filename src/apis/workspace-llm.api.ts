@@ -11,6 +11,8 @@ export interface WorkspaceLlmConfig {
   fallbackModelName: string | null;
   maskedApiKey: string;
   keyLast4: string;
+  maskedFallbackApiKey?: string | null;
+  fallbackKeyLast4?: string | null;
   keyVersion: number;
   isEnabled: boolean;
   lastTestedAt: string | null;
@@ -25,11 +27,13 @@ export interface UpsertWorkspaceLlmConfigRequest {
   modelName?: string | null;
   fallbackModelName?: string | null;
   apiKey?: string;
+  fallbackApiKey?: string | null;
   isEnabled?: boolean;
 }
 
 export interface TestWorkspaceLlmKeyResponse {
   provider: LlmProvider;
+  target?: "primary" | "fallback";
   endpoint: string;
   ok: boolean;
   statusCode: number | null;
@@ -63,7 +67,11 @@ export const workspaceLlmApi = {
 
   async testKey(
     workspaceId: string,
-    payload: { provider?: LlmProvider; apiKey?: string } = {}
+    payload: {
+      provider?: LlmProvider;
+      apiKey?: string;
+      target?: "primary" | "fallback";
+    } = {}
   ): Promise<TestWorkspaceLlmKeyResponse> {
     const response = await apiClient.post<ApiSuccessResponse<TestWorkspaceLlmKeyResponse>>(
       `/workspaces/${workspaceId}/llm-config/test`,

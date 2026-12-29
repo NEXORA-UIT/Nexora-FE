@@ -76,6 +76,10 @@ export const AiAssistantPage: React.FC = () => {
   const [seedContext, setSeedContext] = useState<AiAssistantSeedContext | null>(null);
   const [prefillText, setPrefillText] = useState("");
   const [previewTarget, setPreviewTarget] = useState<AiDocumentPreviewTarget | null>(null);
+  const [ttftMs, setTtftMs] = useState<number | null>(null);
+  const streamStartRef = useRef<number | null>(null);
+  const streamRequestSeqRef = useRef(0);
+  const recordedTtftSeqRef = useRef<number | null>(null);
 
   const urlBoardId = searchParams.get("boardId");
 
@@ -92,6 +96,7 @@ export const AiAssistantPage: React.FC = () => {
     isThinking,
     thinkingStep,
     chatError,
+    lastFailedPrompt,
     aiDisabledMessage,
     proposalsByBoard,
     allProposalsByBoard,
@@ -318,6 +323,34 @@ export const AiAssistantPage: React.FC = () => {
     return map;
   }, [currentBoardId, activeConversationId, proposalsByBoard, proposalsByConversation]);
 
+  const activeStreamingMsg = useMemo(
+    () => messages.find((m) => m.sender === "assistant" && m.isStreaming),
+    [messages]
+  );
+
+  // Track live TTFT (Time-To-First-Token) per stream request
+  useEffect(() => {
+    if (!isThinking) {
+      streamStartRef.current = null;
+      recordedTtftSeqRef.current = null;
+      setTtftMs(null);
+      return;
+    }
+    if (streamStartRef.current === null) {
+      streamStartRef.current = performance.now();
+      recordedTtftSeqRef.current = null;
+      setTtftMs(null);
+    }
+    if (
+      recordedTtftSeqRef.current !== streamRequestSeqRef.current &&
+      activeStreamingMsg?.text &&
+      activeStreamingMsg.text.length > 0
+    ) {
+      recordedTtftSeqRef.current = streamRequestSeqRef.current;
+      setTtftMs(Math.max(1, Math.round(performance.now() - streamStartRef.current)));
+    }
+  }, [isThinking, activeStreamingMsg?.text]);
+
   // Auto-scroll on new messages or thinking change
   useEffect(() => {
     if (typeof messagesEndRef.current?.scrollIntoView === "function") {
@@ -338,6 +371,10 @@ export const AiAssistantPage: React.FC = () => {
       toast.warning("Please select a board first.");
       return;
     }
+    streamRequestSeqRef.current += 1;
+    streamStartRef.current = performance.now();
+    recordedTtftSeqRef.current = null;
+    setTtftMs(null);
     setSeedContext(null);
     setPrefillText("");
     void sendMessage(text, currentBoardId);
@@ -657,13 +694,24 @@ export const AiAssistantPage: React.FC = () => {
                     </div>
                   )}
 
-                {isThinking && thinkingStep && (
-                  <div className="flex items-center gap-2 px-1 text-xs font-medium text-primary-700">
+                {isThinking && (thinkingStep || activeStreamingMsg) && (
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    data-testid="ai-streaming-progress"
+                    className="flex items-center gap-2 px-1 text-xs font-medium text-primary-700"
+                  >
                     <span className="relative flex h-2 w-2">
                       <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary-400 opacity-75" />
                       <span className="relative inline-flex h-2 w-2 rounded-full bg-primary-600" />
                     </span>
-                    <span>{thinkingStep}</span>
+                    <span>
+                      {activeStreamingMsg?.text
+                        ? ttftMs !== null
+                          ? `Streaming live response… (TTFT: ${(ttftMs / 1000).toFixed(1)}s)`
+                          : "Streaming live response…"
+                        : thinkingStep || "Waiting for first token…"}
+                    </span>
                   </div>
                 )}
 
@@ -701,10 +749,26 @@ export const AiAssistantPage: React.FC = () => {
             {chatError && !aiDisabledMessage && (
               <div
                 role="alert"
-                className="mx-3 mt-3 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700"
+                className="mx-3 mt-3 flex items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700"
               >
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
-                <span>{chatError}</span>
+                <div className="flex items-start gap-2">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+                  <span>{chatError}</span>
+                </div>
+                {lastFailedPrompt &&
+                  lastFailedPrompt.boardId === currentBoardId &&
+                  lastFailedPrompt.conversationId === activeConversationId && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={isThinking || isLocked}
+                      onClick={() => handleSend(lastFailedPrompt.prompt)}
+                      className="h-7 shrink-0 border-rose-300 bg-white px-2.5 text-[11px] text-rose-800 hover:bg-rose-100"
+                    >
+                      Retry
+                    </Button>
+                  )}
               </div>
             )}
 

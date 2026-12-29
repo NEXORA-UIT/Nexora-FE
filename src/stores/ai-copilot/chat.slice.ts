@@ -68,6 +68,7 @@ export const createChatSlice: AiCopilotSliceCreator<ChatSlice> = (set, get) => (
       isThinking: true,
       thinkingStep: "Analyzing your question...",
       chatError: null,
+      lastFailedPrompt: null,
       aiDisabledMessage: null,
     }));
 
@@ -147,6 +148,7 @@ export const createChatSlice: AiCopilotSliceCreator<ChatSlice> = (set, get) => (
               set((state) => ({
                 aiDisabledMessage: payload.message,
                 chatError: null,
+                lastFailedPrompt: null,
                 isThinking: false,
                 thinkingStep: null,
                 messages: state.messages.filter((msg) => msg.id !== currentAssistantId),
@@ -159,6 +161,11 @@ export const createChatSlice: AiCopilotSliceCreator<ChatSlice> = (set, get) => (
             );
             set((state) => ({
               chatError: friendly,
+              lastFailedPrompt: {
+                boardId: targetBoardId,
+                conversationId: state.activeConversationId,
+                prompt: trimmed,
+              },
               isThinking: false,
               thinkingStep: null,
               messages: state.messages.map((msg) =>
@@ -190,6 +197,7 @@ export const createChatSlice: AiCopilotSliceCreator<ChatSlice> = (set, get) => (
         set((state) => ({
           aiDisabledMessage: err.message,
           chatError: null,
+          lastFailedPrompt: null,
           isThinking: false,
           thinkingStep: null,
           messages: state.messages.filter((msg) => msg.id !== currentAssistantId),
@@ -199,6 +207,11 @@ export const createChatSlice: AiCopilotSliceCreator<ChatSlice> = (set, get) => (
       const friendly = formatAiErrorMessage(err, "Failed to reach AI Assistant.");
       set((state) => ({
         chatError: friendly,
+        lastFailedPrompt: {
+          boardId: targetBoardId,
+          conversationId: state.activeConversationId,
+          prompt: trimmed,
+        },
         isThinking: false,
         thinkingStep: null,
         messages: state.messages.map((msg) =>

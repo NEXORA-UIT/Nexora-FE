@@ -39,6 +39,11 @@ export interface AiCopilotStoreState {
   isThinking: boolean;
   thinkingStep: string | null;
   chatError: string | null;
+  lastFailedPrompt: {
+    boardId: string;
+    conversationId: string | null;
+    prompt: string;
+  } | null;
   aiDisabledMessage: string | null;
   proposalsByBoard: Record<string, AiProposalSummary[]>;
   allProposalsByBoard: Record<string, AiProposalSummary[]>;
@@ -99,6 +104,11 @@ export const initialAiCopilotState = {
   isThinking: false,
   thinkingStep: null as string | null,
   chatError: null as string | null,
+  lastFailedPrompt: null as {
+    boardId: string;
+    conversationId: string | null;
+    prompt: string;
+  } | null,
   aiDisabledMessage: null as string | null,
   proposalsByBoard: {} as Record<string, AiProposalSummary[]>,
   allProposalsByBoard: {} as Record<string, AiProposalSummary[]>,

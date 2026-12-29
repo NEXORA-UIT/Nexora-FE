@@ -66,6 +66,7 @@ export const createConversationsSlice: AiCopilotSliceCreator<ConversationsSlice>
       isLoadingMessages: true,
       messagesError: null,
       chatError: null,
+      lastFailedPrompt: null,
       isThinking: false,
       thinkingStep: null,
     });
@@ -119,6 +120,7 @@ export const createConversationsSlice: AiCopilotSliceCreator<ConversationsSlice>
       isLoadingMessages: true,
       messagesError: null,
       chatError: null,
+      lastFailedPrompt: null,
       isThinking: false,
       thinkingStep: null,
     });
@@ -175,6 +177,7 @@ export const createConversationsSlice: AiCopilotSliceCreator<ConversationsSlice>
       messages: [],
       messagesError: null,
       chatError: null,
+      lastFailedPrompt: null,
       isLoadingMessages: false,
       isThinking: false,
       thinkingStep: null,
@@ -210,6 +213,7 @@ export const createConversationsSlice: AiCopilotSliceCreator<ConversationsSlice>
                 messages: [],
                 messagesError: null,
                 chatError: null,
+                lastFailedPrompt: null,
                 isThinking: false,
                 thinkingStep: null,
               }
