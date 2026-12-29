@@ -1,5 +1,9 @@
 import { ApiError } from "@/apis/client";
-import { normalizeAiCitation, normalizeReferencedCard } from "@/apis/ai.api";
+import {
+  normalizeAiCitation,
+  normalizeGitHubReferencesArray,
+  normalizeReferencedCard,
+} from "@/apis/ai.api";
 import type {
   AiAgentStatus,
   AiCitation,
@@ -73,6 +77,18 @@ export function mapPersistedMessage(
     });
   }
 
+  const githubReferences = normalizeGitHubReferencesArray(
+    dto.githubReferences ?? toolCallsObj?.github_references ?? toolCallsObj?.githubReferences
+  );
+
+  const explicitProposalIds = Array.isArray(dto.proposalIds)
+    ? dto.proposalIds.filter((id): id is string => typeof id === "string" && id.length > 0)
+    : [];
+  const linkedProposalIds =
+    explicitProposalIds.length > 0
+      ? explicitProposalIds
+      : proposalsForConv.filter((p) => p.messageId === dto.id).map((p) => p.id);
+
   return {
     id: dto.id,
     sender: dto.role === "USER" ? "user" : "assistant",
@@ -83,6 +99,9 @@ export function mapPersistedMessage(
     isPersisted: true,
     citations,
     referencedCards,
-    ...(proposalsForConv.length > 0 ? { proposalIds: [] } : {}),
+    ...(githubReferences.length > 0 ? { githubReferences } : {}),
+    ...(proposalsForConv.length > 0 || linkedProposalIds.length > 0
+      ? { proposalIds: linkedProposalIds }
+      : {}),
   };
 }
