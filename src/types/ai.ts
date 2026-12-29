@@ -139,7 +139,7 @@ export interface AiChatDonePayload {
   status: AiAgentStatus;
   citations: AiCitation[];
   referencedCards: ReferencedCard[];
-  githubReferences: GitHubReference[];
+  githubReferences?: GitHubReference[];
   executionSteps: string[];
   proposalCount: number;
 }

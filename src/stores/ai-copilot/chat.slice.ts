@@ -118,7 +118,7 @@ export const createChatSlice: AiCopilotSliceCreator<ChatSlice> = (set, get) => (
                       status: payload.status,
                       citations: payload.citations,
                       referencedCards: payload.referencedCards,
-                      githubReferences: payload.githubReferences,
+                      githubReferences: payload.githubReferences ?? [],
                       executionSteps: payload.executionSteps,
                       isStreaming: false,
                     }
