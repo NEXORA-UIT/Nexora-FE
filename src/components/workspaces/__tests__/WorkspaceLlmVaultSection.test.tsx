@@ -85,4 +85,64 @@ describe("WorkspaceLlmVaultSection", () => {
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toMatch(/Failed to test BYOK LLM key/i);
   });
+
+  it("displays masked fallback key and supports saving, testing, and clearing Fallback API Key", async () => {
+    vi.mocked(workspaceLlmApi.getConfig).mockResolvedValue({
+      ...existingConfig,
+      fallbackProvider: "openai",
+      maskedFallbackApiKey: "sk-****9999",
+      fallbackKeyLast4: "9999",
+    });
+    vi.mocked(workspaceLlmApi.saveConfig).mockResolvedValue({
+      ...existingConfig,
+      fallbackProvider: "openai",
+      maskedFallbackApiKey: "sk-****8888",
+      fallbackKeyLast4: "8888",
+    });
+    vi.mocked(workspaceLlmApi.testKey).mockResolvedValue({
+      provider: "openai",
+      endpoint: "https://api.openai.com/v1/models",
+      ok: true,
+      statusCode: 200,
+      latencyMs: 145,
+      message: "Fallback key verified",
+      testedAt: "2026-12-29T00:00:00.000Z",
+    });
+
+    render(<WorkspaceLlmVaultSection workspaceId="ws-1" />);
+
+    expect(await screen.findByText(/\(Current: sk-\*\*\*\*9999\)/i)).toBeTruthy();
+
+    const fallbackInput = screen.getByPlaceholderText(/Enter new fallback key to rotate/i);
+    fireEvent.change(fallbackInput, { target: { value: "sk-new-fallback-8888" } });
+
+    fireEvent.click(screen.getByRole("button", { name: /Test Fallback Key/i }));
+    await waitFor(() => {
+      expect(workspaceLlmApi.testKey).toHaveBeenCalledWith("ws-1", {
+        provider: "openai",
+        apiKey: "sk-new-fallback-8888",
+      });
+    });
+    expect(await screen.findByText(/Fallback key verified — 145ms/i)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /Save Key/i }));
+    await waitFor(() => {
+      expect(workspaceLlmApi.saveConfig).toHaveBeenCalledWith("ws-1", {
+        provider: "deepseek",
+        fallbackProvider: "openai",
+        apiKey: undefined,
+        fallbackApiKey: "sk-new-fallback-8888",
+      });
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Clear Fallback Key/i }));
+    await waitFor(() => {
+      expect(workspaceLlmApi.saveConfig).toHaveBeenLastCalledWith("ws-1", {
+        provider: "deepseek",
+        fallbackProvider: "openai",
+        fallbackApiKey: null,
+      });
+    });
+    expect(await screen.findByText(/Fallback API key cleared/i)).toBeTruthy();
+  });
 });

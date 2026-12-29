@@ -1,6 +1,6 @@
 import * as React from "react";
 import * as Tabs from "@radix-ui/react-tabs";
-import { BookOpen, Check, Loader2, Sparkles, X, XCircle } from "lucide-react";
+import { AlertCircle, BookOpen, Check, Loader2, Sparkles, X, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -55,6 +55,7 @@ export const BoardPlaybookModal: React.FC<BoardPlaybookModalProps> = ({
   const [srsText, setSrsText] = React.useState("");
   const [goal, setGoal] = React.useState("");
   const [isGenerating, setIsGenerating] = React.useState(false);
+  const [srsError, setSrsError] = React.useState<string | null>(null);
   const [proposals, setProposals] = React.useState<SrsProposal[]>([]);
 
   const decideProposal = useAiCopilotStore((state) => state.decideProposal);
@@ -87,7 +88,7 @@ export const BoardPlaybookModal: React.FC<BoardPlaybookModalProps> = ({
     return () => {
       active = false;
     };
-  }, [boardId, isOpen]);
+  }, [boardId, isOpen, setActiveBoardId]);
 
   const handleSelectPreset = (key: Exclude<PlaybookTemplate, "CUSTOM">) => {
     setTemplate(key);
@@ -117,6 +118,7 @@ export const BoardPlaybookModal: React.FC<BoardPlaybookModalProps> = ({
       return;
     }
     setIsGenerating(true);
+    setSrsError(null);
     try {
       const result = await boardPlaybookApi.generateSrsPlan(boardId, {
         srsText: srsText.trim(),
@@ -126,7 +128,9 @@ export const BoardPlaybookModal: React.FC<BoardPlaybookModalProps> = ({
       void loadPendingProposals(boardId);
       toast.success(`Generated ${result.proposals.length} pending HITL proposal(s).`);
     } catch (err) {
-      toast.error(getUserFacingApiError(err, "Failed to generate SRS sprint plan."));
+      const message = getUserFacingApiError(err, "Failed to generate SRS sprint plan.");
+      setSrsError(message);
+      toast.error(message);
     } finally {
       setIsGenerating(false);
     }
@@ -291,7 +295,18 @@ export const BoardPlaybookModal: React.FC<BoardPlaybookModalProps> = ({
                   placeholder={`Paste SRS requirements (one per line):\n- Build REST API for user authentication\n- Design responsive dashboard modal UI\n- Write QA integration tests for login flow`}
                   className="w-full rounded-xl border border-neutral-200 p-3 text-xs leading-relaxed text-neutral-800 focus:border-primary-500 focus:outline-none"
                 />
-                <div className="flex justify-end">
+                <div className="flex items-center justify-between gap-2">
+                  {isGenerating ? (
+                    <span
+                      role="status"
+                      className="inline-flex items-center gap-1.5 text-xs text-primary-700"
+                    >
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      Analyzing SRS requirements &amp; generating HITL sprint plan…
+                    </span>
+                  ) : (
+                    <span />
+                  )}
                   <Button
                     type="button"
                     size="sm"
@@ -306,6 +321,28 @@ export const BoardPlaybookModal: React.FC<BoardPlaybookModalProps> = ({
                     Generate Sprint Plan (HITL)
                   </Button>
                 </div>
+
+                {srsError && (
+                  <div
+                    role="alert"
+                    className="flex items-center justify-between gap-3 rounded-lg border border-red-200/80 bg-red-50/70 px-3 py-2 text-xs text-red-700"
+                  >
+                    <div className="flex items-center gap-2">
+                      <AlertCircle className="h-4 w-4 shrink-0" />
+                      <span>{srsError}</span>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={isGenerating}
+                      onClick={() => void handleGeneratePlan()}
+                      className="h-7 shrink-0 px-2.5 text-[11px]"
+                    >
+                      Retry
+                    </Button>
+                  </div>
+                )}
               </div>
 
               {proposals.length > 0 && (

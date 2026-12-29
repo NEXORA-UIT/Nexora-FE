@@ -19,6 +19,7 @@ export function WorkspaceLlmVaultSection({ workspaceId }: WorkspaceLlmVaultSecti
   const [provider, setProvider] = useState<LlmProvider>("deepseek");
   const [fallbackProvider, setFallbackProvider] = useState<LlmProvider | "">("");
   const [apiKey, setApiKey] = useState("");
+  const [fallbackApiKey, setFallbackApiKey] = useState("");
   const [testResult, setTestResult] = useState<TestWorkspaceLlmKeyResponse | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
@@ -38,6 +39,7 @@ export function WorkspaceLlmVaultSection({ workspaceId }: WorkspaceLlmVaultSecti
 
   useEffect(() => {
     setApiKey("");
+    setFallbackApiKey("");
     setTestResult(null);
     setStatusMessage(null);
     setStatusError(null);
@@ -56,9 +58,15 @@ export function WorkspaceLlmVaultSection({ workspaceId }: WorkspaceLlmVaultSecti
         provider,
         fallbackProvider: fallbackProvider || null,
         apiKey: apiKey.trim() || undefined,
+        ...(fallbackProvider && fallbackApiKey.trim()
+          ? { fallbackApiKey: fallbackApiKey.trim() }
+          : !fallbackProvider
+            ? { fallbackApiKey: null }
+            : {}),
       }),
     onSuccess: () => {
       setApiKey("");
+      setFallbackApiKey("");
       setStatusError(null);
       setStatusMessage("BYOK LLM configuration saved securely.");
       void queryClient.invalidateQueries({ queryKey: ["workspace-llm-config", workspaceId] });
@@ -87,10 +95,49 @@ export function WorkspaceLlmVaultSection({ workspaceId }: WorkspaceLlmVaultSecti
     },
   });
 
+  const testFallbackMutation = useMutation({
+    mutationFn: () =>
+      workspaceLlmApi.testKey(workspaceId, {
+        provider: fallbackProvider || undefined,
+        apiKey: fallbackApiKey.trim() || undefined,
+      }),
+    onSuccess: (result) => {
+      setStatusError(null);
+      setTestResult(result);
+      void queryClient.invalidateQueries({ queryKey: ["workspace-llm-config", workspaceId] });
+    },
+    onError: (err) => {
+      setTestResult(null);
+      setStatusMessage(null);
+      setStatusError(getUserFacingApiError(err, "Failed to test fallback BYOK LLM key."));
+    },
+  });
+
+  const clearFallbackMutation = useMutation({
+    mutationFn: () =>
+      workspaceLlmApi.saveConfig(workspaceId, {
+        provider,
+        fallbackProvider: fallbackProvider || null,
+        fallbackApiKey: null,
+      }),
+    onSuccess: () => {
+      setFallbackApiKey("");
+      setStatusError(null);
+      setStatusMessage("Fallback API key cleared.");
+      void queryClient.invalidateQueries({ queryKey: ["workspace-llm-config", workspaceId] });
+    },
+    onError: (err) => {
+      setStatusMessage(null);
+      setStatusError(getUserFacingApiError(err, "Failed to clear fallback BYOK LLM key."));
+    },
+  });
+
   const deleteMutation = useMutation({
     mutationFn: () => workspaceLlmApi.deleteConfig(workspaceId),
     onSuccess: () => {
       setApiKey("");
+      setFallbackApiKey("");
+      setFallbackProvider("");
       setTestResult(null);
       setStatusError(null);
       setStatusMessage("BYOK LLM key removed.");
@@ -189,6 +236,31 @@ export function WorkspaceLlmVaultSection({ workspaceId }: WorkspaceLlmVaultSecti
               className="h-9 w-full rounded-lg border border-neutral-200/80 bg-white px-3 font-mono text-xs text-neutral-900 placeholder:font-sans placeholder:text-neutral-400 transition-colors focus:border-neutral-400 focus:outline-none dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 dark:placeholder:text-neutral-500"
             />
           </label>
+
+          {fallbackProvider ? (
+            <label className="space-y-1.5 text-xs sm:col-span-2">
+              <span className="font-medium text-neutral-700 dark:text-neutral-300">
+                Fallback API key{" "}
+                {config?.maskedFallbackApiKey ? (
+                  <span className="font-mono font-normal tabular-nums text-neutral-500 dark:text-neutral-400">
+                    (Current: {config.maskedFallbackApiKey})
+                  </span>
+                ) : null}
+              </span>
+              <input
+                type="password"
+                value={fallbackApiKey}
+                onChange={(e) => setFallbackApiKey(e.target.value)}
+                placeholder={
+                  config?.maskedFallbackApiKey
+                    ? "Enter new fallback key to rotate…"
+                    : "Optional dedicated key for fallback provider"
+                }
+                autoComplete="off"
+                className="h-9 w-full rounded-lg border border-neutral-200/80 bg-white px-3 font-mono text-xs text-neutral-900 placeholder:font-sans placeholder:text-neutral-400 transition-colors focus:border-neutral-400 focus:outline-none dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 dark:placeholder:text-neutral-500"
+              />
+            </label>
+          ) : null}
         </div>
       )}
 
@@ -242,6 +314,31 @@ export function WorkspaceLlmVaultSection({ workspaceId }: WorkspaceLlmVaultSecti
           >
             {testMutation.isPending ? "Testing…" : "Test Key Live"}
           </Button>
+          {fallbackProvider ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={
+                testFallbackMutation.isPending ||
+                (!config?.maskedFallbackApiKey && !fallbackApiKey.trim())
+              }
+              onClick={() => testFallbackMutation.mutate()}
+            >
+              {testFallbackMutation.isPending ? "Testing fallback…" : "Test Fallback Key"}
+            </Button>
+          ) : null}
+          {config?.maskedFallbackApiKey ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={clearFallbackMutation.isPending}
+              onClick={() => clearFallbackMutation.mutate()}
+            >
+              {clearFallbackMutation.isPending ? "Clearing…" : "Clear Fallback Key"}
+            </Button>
+          ) : null}
           {config ? (
             <Button
               type="button"

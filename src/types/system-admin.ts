@@ -183,6 +183,7 @@ export interface AiUsageWindowSummary {
   totalCompletionTokens: number;
   totalEstimatedCostUsd: number;
   requestCount: number;
+  estimatedRequestCount?: number;
   byProvider: Array<{
     provider: string;
     promptTokens: number;

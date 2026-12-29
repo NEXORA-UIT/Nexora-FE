@@ -11,6 +11,8 @@ export interface WorkspaceLlmConfig {
   fallbackModelName: string | null;
   maskedApiKey: string;
   keyLast4: string;
+  maskedFallbackApiKey?: string | null;
+  fallbackKeyLast4?: string | null;
   keyVersion: number;
   isEnabled: boolean;
   lastTestedAt: string | null;
@@ -25,6 +27,7 @@ export interface UpsertWorkspaceLlmConfigRequest {
   modelName?: string | null;
   fallbackModelName?: string | null;
   apiKey?: string;
+  fallbackApiKey?: string | null;
   isEnabled?: boolean;
 }
 

@@ -115,6 +115,37 @@ describe("AiUsageCostCard", () => {
     expect(screen.queryByText(/Loading usage metrics/i)).toBeNull();
     expect(screen.getByRole("button", { name: /Retry/i })).toBeTruthy();
   });
+
+  it("renders estimated request badges with tooltip and legend when estimatedRequestCount > 0", async () => {
+    vi.mocked(systemAdminApi.getAiUsageSummary).mockResolvedValueOnce({
+      last24h: {
+        totalPromptTokens: 1200,
+        totalCompletionTokens: 800,
+        totalEstimatedCostUsd: 0.0125,
+        requestCount: 10,
+        estimatedRequestCount: 3,
+        byProvider: [],
+      },
+      last7d: {
+        totalPromptTokens: 5000,
+        totalCompletionTokens: 3000,
+        totalEstimatedCostUsd: 0.045,
+        requestCount: 42,
+        estimatedRequestCount: 7,
+        byProvider: [],
+      },
+    });
+
+    renderWithQuery(<AiUsageCostCard />);
+
+    const badge24h = await screen.findByText(/Includes 3 estimated/i);
+    const badge7d = screen.getByText(/Includes 7 estimated/i);
+    expect(badge24h.getAttribute("title")).toMatch(/estimated/i);
+    expect(badge7d.getAttribute("title")).toMatch(/estimated/i);
+    expect(
+      screen.getByText(/Estimated requests use fallback token estimation/i)
+    ).toBeTruthy();
+  });
 });
 
 describe("AdminSidebar mobile drawer", () => {

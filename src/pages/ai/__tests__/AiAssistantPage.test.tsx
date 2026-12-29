@@ -452,4 +452,77 @@ describe("AiAssistantPage", () => {
     expect(screen.getByText("Panel review proposal")).toBeDefined();
     expect(screen.queryByRole("button", { name: /^Approve$/i })).toBeNull();
   });
+
+  it("displays live streaming TTFT progress and allows retrying after chunk streaming error", async () => {
+    const streamSpy = vi
+      .spyOn(aiApi, "streamAgentChat")
+      .mockImplementationOnce(async (_boardId, _payload, callbacks) => {
+        callbacks.onStatus?.("Searching board context…");
+        callbacks.onDelta?.("Partial chunk");
+        callbacks.onError?.({
+          code: "AI_SERVICE_UNAVAILABLE",
+          message: "Upstream stream interrupted",
+        });
+      })
+      .mockImplementationOnce(async (_boardId, _payload, callbacks) => {
+        callbacks.onDelta?.("Recovered live response");
+        callbacks.onDone?.({
+          answer: "Recovered live response",
+          status: "answered",
+          citations: [],
+          referencedCards: [],
+          executionSteps: [],
+          proposalCount: 0,
+        });
+      });
+
+    render(
+      <MemoryRouter initialEntries={["/assistant?boardId=board-1"]}>
+        <Routes>
+          <Route path="/assistant" element={<AiAssistantPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText("Sprint Goals")).toBeDefined();
+
+    // Verify live TTFT progress indicator renders while streaming deltas
+    act(() => {
+      useAiCopilotStore.setState({
+        isThinking: true,
+        thinkingStep: "Generating answer…",
+        messages: [
+          {
+            id: "stream-live-1",
+            sender: "assistant",
+            text: "First token arrived",
+            timestamp: "10:31",
+            isStreaming: true,
+          },
+        ],
+      });
+    });
+
+    const progress = await screen.findByTestId("ai-streaming-progress");
+    expect(progress.textContent).toMatch(/Streaming live response… \(TTFT:/i);
+
+    act(() => {
+      useAiCopilotStore.setState({ isThinking: false, thinkingStep: null, messages: [] });
+    });
+
+    // Trigger a real prompt that fails mid-stream, then click Retry
+    const input = screen.getByPlaceholderText(/Ask AI Assistant/i);
+    fireEvent.change(input, { target: { value: "Summarize sprint blockers" } });
+    fireEvent.submit(input.closest("form")!);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toMatch(/AI service is temporarily unavailable/i);
+    const retryBtn = screen.getByRole("button", { name: /^Retry$/i });
+    fireEvent.click(retryBtn);
+
+    await waitFor(() => {
+      expect(streamSpy).toHaveBeenCalledTimes(2);
+    });
+    expect(await screen.findByText("Recovered live response")).toBeDefined();
+  });
 });
