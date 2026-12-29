@@ -522,4 +522,39 @@ describe("BoardDetailPage Workspace Owner Permission & Dependency Access Suite",
       expect(screen.getByRole("button", { name: /Delete other_user_spec\.pdf/i })).toBeDefined();
     });
   });
+
+  it("denies dependency management to a MEMBER even when named Phan Gia Đạt", async () => {
+    const board = createMockBoard("ws-alpha", "MEMBER");
+    board.members = [
+      {
+        id: "user-other-pm",
+        name: "Phan Gia Đạt",
+        initials: "PG",
+        role: "PM",
+      },
+      {
+        id: "user-target-1",
+        name: "Target User",
+        initials: "TU",
+        role: "MEMBER",
+      },
+    ];
+    setupMockHook(board);
+
+    vi.spyOn(workspaceApi, "listWorkspaceMembers").mockResolvedValueOnce({
+      items: [createMockMemberDto("ws-alpha", "MEMBER")],
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/boards/board-101"]}>
+        <Routes>
+          <Route path="/boards/:boardId" element={<BoardDetailPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: /Add dependency/i })).toBeNull();
+    });
+  });
 });

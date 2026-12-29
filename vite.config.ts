@@ -12,6 +12,15 @@ export default defineConfig({
   plugins: [react()],
   build: {
     emptyOutDir: true,
+    modulePreload: {
+      resolveDependencies: (_filename, deps) =>
+        deps.filter(
+          (dep) =>
+            !dep.includes("vendor-charts") &&
+            !dep.includes("vendor-dnd") &&
+            !dep.includes("vendor-realtime")
+        ),
+    },
     rollupOptions: {
       output: {
         manualChunks: {

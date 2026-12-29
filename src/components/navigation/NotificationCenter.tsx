@@ -421,7 +421,7 @@ export function NotificationCenter() {
           variant="ghost"
           size="md"
           aria-label="Notifications"
-          className="relative h-9 w-9 rounded-lg text-neutral-600 hover:bg-neutral-100"
+          className="relative h-9 w-9 rounded-lg p-0 text-neutral-600 hover:bg-neutral-100 after:absolute after:-inset-0.5 after:content-['']"
         >
           <Bell className="h-4 w-4" />
           {unreadCount > 0 && (

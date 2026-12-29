@@ -60,14 +60,14 @@ export const DocumentTableRow: React.FC<DocumentTableRowProps> = ({
           : "Pending indexing";
 
   return (
-    <tr className="border-b border-neutral-100 transition-colors hover:bg-neutral-50/70">
+    <tr className="group border-b border-neutral-100 transition-colors hover:bg-neutral-50/70">
       {/* File Name & Icon */}
       <td className="py-3.5 pl-4 pr-3 text-sm">
         <div className="flex items-center gap-3">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-neutral-200/80 bg-neutral-50">
             {getFileIcon(document.fileExtension)}
           </div>
-          <div className="min-w-0 max-w-[220px] sm:max-w-[260px]">
+          <div className="min-w-0 max-w-[170px] xl:max-w-[220px]">
             {onPreview ? (
               <button
                 type="button"
@@ -82,20 +82,23 @@ export const DocumentTableRow: React.FC<DocumentTableRowProps> = ({
                 {document.fileName}
               </p>
             )}
-            <p className="text-[11px] text-neutral-500">
+            <p className="tabular-nums text-[11px] text-neutral-500">
               {chunkLabel} · {uploaderLabel}
+              <span className="2xl:hidden"> · {formattedDate}</span>
             </p>
           </div>
         </div>
       </td>
 
       {/* File Size */}
-      <td className="whitespace-nowrap px-3 py-3.5 text-xs text-neutral-600">
+      <td className="whitespace-nowrap px-3 py-3.5 text-xs tabular-nums text-neutral-600">
         {formatFileSize(document.fileSize)}
       </td>
 
       {/* Upload Date */}
-      <td className="whitespace-nowrap px-3 py-3.5 text-xs text-neutral-500">{formattedDate}</td>
+      <td className="hidden whitespace-nowrap px-3 py-3.5 text-xs tabular-nums text-neutral-500 2xl:table-cell">
+        {formattedDate}
+      </td>
 
       {/* Status Badge & Error Message */}
       <td className="px-3 py-3.5">
@@ -113,15 +116,15 @@ export const DocumentTableRow: React.FC<DocumentTableRowProps> = ({
       </td>
 
       {/* Actions */}
-      <td className="whitespace-nowrap py-3.5 pl-3 pr-4 text-right text-xs">
-        <div className="flex items-center justify-end gap-1">
+      <td className="sticky right-0 z-10 whitespace-nowrap border-l border-neutral-100 bg-white py-3.5 pl-2.5 pr-3 text-right text-xs group-hover:bg-neutral-50">
+        <div className="flex items-center justify-end gap-0.5">
           {onPreview && (
             <button
               type="button"
               onClick={() => onPreview(document)}
               aria-label={`Preview ${document.fileName}`}
               title="Preview document"
-              className="rounded-lg p-1.5 text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-700"
+              className="flex h-7 w-7 items-center justify-center rounded-lg p-1.5 text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-700"
             >
               <Eye className="h-4 w-4" />
             </button>
@@ -131,7 +134,7 @@ export const DocumentTableRow: React.FC<DocumentTableRowProps> = ({
             onClick={() => onDownload(document)}
             aria-label={`Download ${document.fileName}`}
             title="Download document"
-            className="rounded-lg p-1.5 text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-700"
+            className="flex h-7 w-7 items-center justify-center rounded-lg p-1.5 text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-700"
           >
             <Download className="h-4 w-4" />
           </button>
@@ -142,7 +145,7 @@ export const DocumentTableRow: React.FC<DocumentTableRowProps> = ({
               onClick={() => onRetry(document)}
               aria-label={`Retry ${document.fileName}`}
               title="Retry ingestion"
-              className="rounded-lg p-1.5 text-amber-600 transition-colors hover:bg-amber-50 disabled:opacity-50"
+              className="flex h-7 w-7 items-center justify-center rounded-lg p-1.5 text-amber-600 transition-colors hover:bg-amber-50 disabled:opacity-50"
             >
               <RefreshCw className={`h-4 w-4 ${isRetrying ? "animate-spin" : ""}`} />
             </button>
@@ -153,7 +156,7 @@ export const DocumentTableRow: React.FC<DocumentTableRowProps> = ({
               onClick={() => onDelete(document.id)}
               aria-label={`Delete ${document.fileName}`}
               title="Delete document"
-              className="rounded-lg p-1.5 text-neutral-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
+              className="flex h-7 w-7 items-center justify-center rounded-lg p-1.5 text-neutral-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
             >
               <Trash2 className="h-4 w-4" />
             </button>

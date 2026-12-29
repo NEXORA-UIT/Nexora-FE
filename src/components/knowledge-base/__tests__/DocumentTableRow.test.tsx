@@ -124,4 +124,25 @@ describe("DocumentTableRow", () => {
     fireEvent.click(screen.getByLabelText(/Retry Architecture_Spec\.pdf/i));
     expect(onRetry).toHaveBeenCalledWith(failedDoc);
   });
+
+  it("pins Actions column sticky right and folds upload date below 2xl", () => {
+    const { container } = render(
+      <table>
+        <tbody>
+          <DocumentTableRow
+            document={mockDoc}
+            canManage={true}
+            onPreview={vi.fn()}
+            onDownload={vi.fn()}
+            onDelete={vi.fn()}
+          />
+        </tbody>
+      </table>
+    );
+    const cells = container.querySelectorAll("td");
+    expect(cells[2].className).toContain("hidden");
+    expect(cells[2].className).toContain("2xl:table-cell");
+    expect(cells[4].className).toContain("sticky");
+    expect(cells[4].className).toContain("right-0");
+  });
 });

@@ -203,8 +203,7 @@ export const BoardDetailPage: React.FC = () => {
     const member = (board.members || []).find(
       (m) =>
         (currentUser && m.id === currentUser.id) ||
-        (currentUser && m.name === currentUser.fullName) ||
-        m.name === "Phan Gia Đạt" // Primary authenticated workspace user
+        (currentUser && m.name === currentUser.fullName)
     );
     const role = member?.role;
     return canUserManageDependencies(role);
@@ -350,7 +349,7 @@ export const BoardDetailPage: React.FC = () => {
                 : undefined;
 
   const handleFilterClick = () => {
-    toast.info("Filter panel toggled");
+    // Filter state is managed inline inside the board toolbar.
   };
 
   const handleArchivedListsClick = () => {

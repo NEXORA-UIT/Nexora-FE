@@ -105,7 +105,7 @@ export const LoginForm: React.FC<LoginFormProps> = ({ onSuccess }) => {
           required
           disabled={isSubmitting}
           autoComplete="current-password"
-          placeholder="EnterpriseShield2025!"
+          placeholder="Enter your password"
           error={errors.password?.message}
           actionSlot={
             <button

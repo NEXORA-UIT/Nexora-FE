@@ -139,13 +139,16 @@ export const DocumentTable: React.FC<DocumentTableProps> = ({
                 <th scope="col" className="px-3 py-3">
                   Size
                 </th>
-                <th scope="col" className="px-3 py-3">
+                <th scope="col" className="hidden px-3 py-3 2xl:table-cell">
                   Uploaded
                 </th>
                 <th scope="col" className="px-3 py-3">
                   Ingestion Status
                 </th>
-                <th scope="col" className="py-3 pl-3 pr-4 text-right">
+                <th
+                  scope="col"
+                  className="sticky right-0 z-10 border-l border-neutral-200/80 bg-neutral-50/95 py-3 pl-3 pr-4 text-right"
+                >
                   Actions
                 </th>
               </tr>
