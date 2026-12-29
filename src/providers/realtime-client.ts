@@ -22,12 +22,15 @@ interface RoomSubscription {
   joinPending: boolean;
   needsLeave: boolean;
   joinAttemptSeq: number;
+  joinRetryAttempt: number;
   joinTimeoutId: number | null;
+  joinRetryTimerId: number | null;
   listeners: Set<RoomListener>;
 }
 
 const MAX_RECONNECT_DELAY_MS = 30_000;
 const JOIN_TIMEOUT_MS = 10_000;
+const JOIN_RETRY_BACKOFF_MS = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000] as const;
 const SERVER_DISCONNECT_BACKOFF_MS = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000] as const;
 const AUTH_RETRY_BACKOFF_MS = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000] as const;
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -77,6 +80,13 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
     if (subscription.joinTimeoutId !== null) {
       window.clearTimeout(subscription.joinTimeoutId);
       subscription.joinTimeoutId = null;
+    }
+  };
+
+  const clearJoinRetryTimer = (subscription: RoomSubscription) => {
+    if (subscription.joinRetryTimerId !== null) {
+      window.clearTimeout(subscription.joinRetryTimerId);
+      subscription.joinRetryTimerId = null;
     }
   };
 
@@ -155,6 +165,45 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
     socket.emit(eventName, payload, () => undefined);
   };
 
+  const scheduleRoomJoinRetry = (
+    kind: "board" | "workspace",
+    roomId: string,
+    subscription: RoomSubscription,
+  ) => {
+    const activeSocket = socket;
+    const store = kind === "board" ? boardSubscriptions : workspaceSubscriptions;
+    if (
+      kind !== "workspace" ||
+      disposed ||
+      !activeSocket?.connected ||
+      store.get(roomId) !== subscription ||
+      subscription.listeners.size === 0 ||
+      subscription.joined ||
+      subscription.joinPending ||
+      subscription.joinRetryTimerId !== null
+    ) {
+      return;
+    }
+    const idx = Math.min(subscription.joinRetryAttempt, JOIN_RETRY_BACKOFF_MS.length - 1);
+    const delay = JOIN_RETRY_BACKOFF_MS[idx];
+    subscription.joinRetryAttempt += 1;
+    subscription.joinRetryTimerId = window.setTimeout(() => {
+      subscription.joinRetryTimerId = null;
+      if (
+        disposed ||
+        socket !== activeSocket ||
+        !activeSocket.connected ||
+        store.get(roomId) !== subscription ||
+        subscription.listeners.size === 0 ||
+        subscription.joined ||
+        subscription.joinPending
+      ) {
+        return;
+      }
+      joinRoomOnSocket(kind, roomId, subscription);
+    }, delay);
+  };
+
   const joinRoomOnSocket = (
     kind: "board" | "workspace",
     roomId: string,
@@ -180,6 +229,7 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
     subscription.joinAttemptSeq = attemptSeq;
     subscription.joinPending = true;
     subscription.needsLeave = true;
+    clearJoinRetryTimer(subscription);
     clearJoinTimeout(subscription);
     subscription.joinTimeoutId = window.setTimeout(() => {
       subscription.joinTimeoutId = null;
@@ -206,6 +256,9 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
           ? { event: "JOIN_TIMEOUT", boardId: roomId }
           : { event: "JOIN_TIMEOUT", workspaceId: roomId },
       );
+      if (kind === "workspace" && subscription.listeners.size > 0) {
+        scheduleRoomJoinRetry(kind, roomId, subscription);
+      }
     }, JOIN_TIMEOUT_MS);
 
     activeSocket.emit(
@@ -220,8 +273,10 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
           return;
         }
         clearJoinTimeout(subscription);
+        clearJoinRetryTimer(subscription);
         subscription.joinPending = false;
         if (ack?.ok) {
+          subscription.joinRetryAttempt = 0;
           if (subscription.listeners.size === 0) {
             if (subscription.needsLeave) {
               subscription.needsLeave = false;
@@ -233,6 +288,7 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
           publishJoined(subscription, true);
         } else {
           subscription.needsLeave = false;
+          subscription.joinRetryAttempt = 0;
           publishJoined(subscription, false);
           const fallbackCode = kind === "board" ? "BOARD_FORBIDDEN" : "WORKSPACE_FORBIDDEN";
           publishEvent(
@@ -251,7 +307,9 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
   ) => {
     store.forEach((subscription, roomId) => {
       clearJoinTimeout(subscription);
+      clearJoinRetryTimer(subscription);
       subscription.joinAttemptSeq = ++roomJoinSeq;
+      subscription.joinRetryAttempt = 0;
       subscription.joinPending = false;
       subscription.needsLeave = false;
       publishJoined(subscription, false);
@@ -266,7 +324,9 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
   const resetRoomsOnDisconnect = (store: Map<string, RoomSubscription>) => {
     store.forEach((subscription) => {
       clearJoinTimeout(subscription);
+      clearJoinRetryTimer(subscription);
       subscription.joinAttemptSeq = ++roomJoinSeq;
+      subscription.joinRetryAttempt = 0;
       subscription.joinPending = false;
       subscription.needsLeave = false;
       publishJoined(subscription, false);
@@ -399,7 +459,9 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
         joinPending: false,
         needsLeave: false,
         joinAttemptSeq: 0,
+        joinRetryAttempt: 0,
         joinTimeoutId: null,
+        joinRetryTimerId: null,
         listeners: new Set(),
       };
       store.set(roomId, subscription);
@@ -415,7 +477,9 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
       if (!current || !current.listeners.delete(registration)) return;
       if (current.listeners.size > 0) return;
       clearJoinTimeout(current);
+      clearJoinRetryTimer(current);
       current.joinAttemptSeq = ++roomJoinSeq;
+      current.joinRetryAttempt = 0;
       if (current.joined || current.joinPending || current.needsLeave) {
         current.needsLeave = false;
         current.joinPending = false;
@@ -463,11 +527,13 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
       clearAuthRetryTimer();
       boardSubscriptions.forEach((subscription) => {
         clearJoinTimeout(subscription);
+        clearJoinRetryTimer(subscription);
         publishJoined(subscription, false);
       });
       boardSubscriptions.clear();
       workspaceSubscriptions.forEach((subscription) => {
         clearJoinTimeout(subscription);
+        clearJoinRetryTimer(subscription);
         publishJoined(subscription, false);
       });
       workspaceSubscriptions.clear();

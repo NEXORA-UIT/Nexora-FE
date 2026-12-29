@@ -5,6 +5,7 @@ import { Toaster } from "sonner";
 import { router } from "./routes";
 import { RealtimeProvider } from "@/providers/RealtimeProvider";
 import { registerOnClearAuth } from "@/stores/auth.store";
+import { ErrorBoundary } from "@/components/common/ErrorBoundary";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -19,11 +20,13 @@ export default function App() {
   React.useEffect(() => registerOnClearAuth(() => queryClient.clear()), []);
 
   return (
-    <QueryClientProvider client={queryClient}>
-      <RealtimeProvider>
-        <RouterProvider router={router} />
-      </RealtimeProvider>
-      <Toaster position="top-right" richColors closeButton />
-    </QueryClientProvider>
+    <ErrorBoundary>
+      <QueryClientProvider client={queryClient}>
+        <RealtimeProvider>
+          <RouterProvider router={router} />
+        </RealtimeProvider>
+        <Toaster position="bottom-right" richColors closeButton />
+      </QueryClientProvider>
+    </ErrorBoundary>
   );
 }

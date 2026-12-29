@@ -351,6 +351,96 @@ describe("Socket.IO realtime client", () => {
     },
   );
 
+  it("retries workspace join with backoff after timeout, ignores stale ACK, receives events, and cancels retry on unsubscribe/disconnect/permission error", async () => {
+    vi.useFakeTimers();
+    createClient();
+    const events: RealtimeEvent[] = [];
+    const onJoined = vi.fn();
+    client.onEvent((e) => events.push(e));
+
+    const unsub = client.subscribeWorkspace(WORKSPACE_ID, onJoined);
+    sockets[0].trigger("connect");
+
+    const firstJoin = sockets[0].emitted[0];
+    expect(firstJoin.event).toBe("workspace:join");
+
+    // 1. Timeout leaves room and schedules retry after 1s backoff
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(events).toEqual([{ event: "JOIN_TIMEOUT", workspaceId: WORKSPACE_ID }]);
+    expect(sockets[0].emitted.map((e) => e.event)).toEqual([
+      "workspace:join",
+      "workspace:leave",
+    ]);
+
+    await vi.advanceTimersByTimeAsync(1_000);
+    const joinsAfterFirstRetry = sockets[0].emitted.filter(
+      (e) => e.event === "workspace:join",
+    );
+    expect(joinsAfterFirstRetry).toHaveLength(2);
+
+    // 2. Second join succeeds; late ACK from first join must not alter state; events arrive
+    joinsAfterFirstRetry[1].ack?.({ ok: true });
+    expect(onJoined).toHaveBeenLastCalledWith(true);
+
+    const emitsBeforeLateAck = sockets[0].emitted.length;
+    firstJoin.ack?.({ ok: false, code: "FORBIDDEN" });
+    expect(onJoined).toHaveBeenLastCalledWith(true);
+    expect(sockets[0].emitted.length).toBe(emitsBeforeLateAck);
+
+    sockets[0].trigger("workspace:changed", {
+      workspaceId: WORKSPACE_ID,
+      change: "MEMBER_UPDATED",
+    });
+    expect(events[events.length - 1]).toMatchObject({
+      event: "WORKSPACE_CHANGED",
+      workspaceId: WORKSPACE_ID,
+    });
+
+    // 3. Reconnect -> timeout -> permission error stops retries
+    sockets[0].trigger("disconnect", "transport close");
+    sockets[0].trigger("connect");
+    const joinsAfterReconnect = sockets[0].emitted.filter(
+      (e) => e.event === "workspace:join",
+    );
+    expect(joinsAfterReconnect).toHaveLength(3);
+    joinsAfterReconnect[2].ack?.({ ok: false, code: "WORKSPACE_FORBIDDEN" });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(
+      sockets[0].emitted.filter((e) => e.event === "workspace:join"),
+    ).toHaveLength(3);
+
+    // 4. Reconnect -> timeout -> unsubscribe cancels pending retry timer
+    sockets[0].trigger("disconnect", "transport close");
+    sockets[0].trigger("connect");
+    const joinsBeforeUnsub = sockets[0].emitted.filter(
+      (e) => e.event === "workspace:join",
+    ).length;
+    await vi.advanceTimersByTimeAsync(10_000);
+    unsub();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(
+      sockets[0].emitted.filter((e) => e.event === "workspace:join"),
+    ).toHaveLength(joinsBeforeUnsub);
+  });
+
+  it("cancels pending workspace join retry when socket disconnects", async () => {
+    vi.useFakeTimers();
+    createClient();
+    client.subscribeWorkspace(WORKSPACE_ID, vi.fn());
+    sockets[0].trigger("connect");
+
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(
+      sockets[0].emitted.filter((e) => e.event === "workspace:join"),
+    ).toHaveLength(1);
+
+    sockets[0].trigger("disconnect", "transport close");
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(
+      sockets[0].emitted.filter((e) => e.event === "workspace:join"),
+    ).toHaveLength(1);
+  });
+
   it("retries onAuthExpired with backoff without unhandled rejection and reconnects after success", async () => {
     vi.useFakeTimers();
     createClient();
