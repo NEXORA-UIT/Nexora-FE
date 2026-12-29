@@ -59,6 +59,11 @@ export interface AiCopilotStoreState {
   isThinking: boolean;
   thinkingStep: string | null;
   chatError: string | null;
+  lastFailedPrompt: {
+    boardId: string;
+    conversationId: string | null;
+    prompt: string;
+  } | null;
   aiDisabledMessage: string | null;
   proposalsByBoard: Record<string, AiProposalSummary[]>;
   allProposalsByBoard: Record<string, AiProposalSummary[]>;
@@ -117,6 +122,11 @@ const initialState = {
   isThinking: false,
   thinkingStep: null as string | null,
   chatError: null as string | null,
+  lastFailedPrompt: null as {
+    boardId: string;
+    conversationId: string | null;
+    prompt: string;
+  } | null,
   aiDisabledMessage: null as string | null,
   proposalsByBoard: {} as Record<string, AiProposalSummary[]>,
   allProposalsByBoard: {} as Record<string, AiProposalSummary[]>,
@@ -452,6 +462,7 @@ export const useAiCopilotStore = create<AiCopilotStoreState>((set, get) => ({
       messages: [],
       messagesError: null,
       chatError: null,
+      lastFailedPrompt: null,
       isLoadingMessages: false,
       isThinking: false,
       thinkingStep: null,
@@ -487,6 +498,7 @@ export const useAiCopilotStore = create<AiCopilotStoreState>((set, get) => ({
                 messages: [],
                 messagesError: null,
                 chatError: null,
+                lastFailedPrompt: null,
                 isThinking: false,
                 thinkingStep: null,
               }
@@ -558,6 +570,7 @@ export const useAiCopilotStore = create<AiCopilotStoreState>((set, get) => ({
       isThinking: true,
       thinkingStep: "Analyzing your question...",
       chatError: null,
+      lastFailedPrompt: null,
       aiDisabledMessage: null,
     }));
 
@@ -637,6 +650,7 @@ export const useAiCopilotStore = create<AiCopilotStoreState>((set, get) => ({
               set((state) => ({
                 aiDisabledMessage: payload.message,
                 chatError: null,
+                lastFailedPrompt: null,
                 isThinking: false,
                 thinkingStep: null,
                 messages: state.messages.filter((msg) => msg.id !== currentAssistantId),
@@ -649,6 +663,11 @@ export const useAiCopilotStore = create<AiCopilotStoreState>((set, get) => ({
             );
             set((state) => ({
               chatError: friendly,
+              lastFailedPrompt: {
+                boardId: targetBoardId,
+                conversationId: state.activeConversationId,
+                prompt: trimmed,
+              },
               isThinking: false,
               thinkingStep: null,
               messages: state.messages.map((msg) =>
@@ -680,6 +699,7 @@ export const useAiCopilotStore = create<AiCopilotStoreState>((set, get) => ({
         set((state) => ({
           aiDisabledMessage: err.message,
           chatError: null,
+          lastFailedPrompt: null,
           isThinking: false,
           thinkingStep: null,
           messages: state.messages.filter((msg) => msg.id !== currentAssistantId),
@@ -689,6 +709,11 @@ export const useAiCopilotStore = create<AiCopilotStoreState>((set, get) => ({
       const friendly = formatAiErrorMessage(err, "Failed to reach AI Assistant.");
       set((state) => ({
         chatError: friendly,
+        lastFailedPrompt: {
+          boardId: targetBoardId,
+          conversationId: state.activeConversationId,
+          prompt: trimmed,
+        },
         isThinking: false,
         thinkingStep: null,
         messages: state.messages.map((msg) =>

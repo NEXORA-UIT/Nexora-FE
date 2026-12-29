@@ -1,10 +1,11 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { aiApi } from "@/apis/ai.api";
 import { boardApi } from "@/apis/board.api";
 import { cardCoreApi } from "@/apis/card";
 import { listApi } from "@/apis/list.api";
+import { workspaceApi } from "@/apis/workspace.api";
 import { toast } from "sonner";
 import { useAiCopilotStore } from "@/stores/ai-copilot.store";
 import { useAuthStore } from "@/stores/auth.store";
@@ -45,6 +46,10 @@ describe("AiAssistantPage", () => {
       { id: "u-1", name: "Alice", initials: "AL", role: "PM" },
     ]);
     vi.spyOn(cardCoreApi, "getBoardCards").mockResolvedValue([]);
+    vi.spyOn(workspaceApi, "listWorkspaceMembers").mockResolvedValue({
+      items: [],
+      pagination: { page: 1, limit: 50, total: 0, totalPages: 1 },
+    } as never);
     useWorkspaceStore.setState({
       workspaces: [
         {
@@ -519,12 +524,19 @@ describe("AiAssistantPage", () => {
 
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toMatch(/AI service is temporarily unavailable/i);
-    const retryBtn = screen.getByRole("button", { name: /^Retry$/i });
+    const retryBtn = await within(alert).findByRole("button", { name: /^Retry$/i });
     fireEvent.click(retryBtn);
 
     await waitFor(() => {
       expect(streamSpy).toHaveBeenCalledTimes(2);
     });
+    expect(streamSpy).toHaveBeenNthCalledWith(
+      2,
+      "board-1",
+      expect.objectContaining({ question: "Summarize sprint blockers" }),
+      expect.anything(),
+      expect.anything()
+    );
     expect(await screen.findByText("Recovered live response")).toBeDefined();
   });
 });

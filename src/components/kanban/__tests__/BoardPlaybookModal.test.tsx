@@ -440,4 +440,29 @@ describe("BoardPlaybookModal", () => {
     });
     expect(decideProposalMock).not.toHaveBeenCalled();
   });
+
+  it("refreshes pending proposals and warns against duplicate retries on REQUEST_TIMEOUT", async () => {
+    vi.mocked(boardPlaybookApi.generateSrsPlan)
+      .mockReset()
+      .mockRejectedValueOnce(new ApiError("Timed out", "REQUEST_TIMEOUT", 408));
+
+    render(
+      <BoardPlaybookModal
+        boardId="board-1"
+        boardName="Core Board"
+        isOpen
+        canManageBoard
+        onClose={vi.fn()}
+      />
+    );
+
+    await openSrsTab();
+    const srsInput = await screen.findByPlaceholderText(/Paste SRS requirements/i);
+    fireEvent.change(srsInput, { target: { value: "Build Auth API" } });
+    fireEvent.click(screen.getByRole("button", { name: /Generate Sprint Plan/i }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toMatch(/check Board Proposals before retrying/i);
+    expect(loadPendingProposalsMock).toHaveBeenCalledWith("board-1");
+  });
 });

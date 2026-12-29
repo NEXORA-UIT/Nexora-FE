@@ -76,11 +76,6 @@ export const AiAssistantPage: React.FC = () => {
   const [seedContext, setSeedContext] = useState<AiAssistantSeedContext | null>(null);
   const [prefillText, setPrefillText] = useState("");
   const [previewTarget, setPreviewTarget] = useState<AiDocumentPreviewTarget | null>(null);
-  const [lastSubmittedPrompt, setLastSubmittedPrompt] = useState<{
-    boardId: string;
-    conversationId: string | null;
-    prompt: string;
-  } | null>(null);
   const [ttftMs, setTtftMs] = useState<number | null>(null);
   const streamStartRef = useRef<number | null>(null);
   const streamRequestSeqRef = useRef(0);
@@ -101,6 +96,7 @@ export const AiAssistantPage: React.FC = () => {
     isThinking,
     thinkingStep,
     chatError,
+    lastFailedPrompt,
     aiDisabledMessage,
     proposalsByBoard,
     allProposalsByBoard,
@@ -178,7 +174,6 @@ export const AiAssistantPage: React.FC = () => {
     setIsLoadingBoards(true);
     setBoards([]);
     setLoadedWorkspaceId(null);
-    setLastSubmittedPrompt(null);
     boardApi
       .getBoards(activeWorkspaceId)
       .then((data) => {
@@ -366,7 +361,6 @@ export const AiAssistantPage: React.FC = () => {
   const handleBoardChange = (newBoardId: string) => {
     setPreviewTarget(null);
     setSeedContext(null);
-    setLastSubmittedPrompt(null);
     setIsMobileSidebarOpen(false);
     setActiveBoardId(newBoardId);
     setSearchParams({ boardId: newBoardId });
@@ -381,24 +375,17 @@ export const AiAssistantPage: React.FC = () => {
     streamStartRef.current = performance.now();
     recordedTtftSeqRef.current = null;
     setTtftMs(null);
-    setLastSubmittedPrompt({
-      boardId: currentBoardId,
-      conversationId: activeConversationId,
-      prompt: text,
-    });
     setSeedContext(null);
     setPrefillText("");
     void sendMessage(text, currentBoardId);
   };
 
   const handleCreateNew = () => {
-    setLastSubmittedPrompt(null);
     startNewConversation();
     setIsMobileSidebarOpen(false);
   };
 
   const handleSelectConversation = (conversationId: string) => {
-    setLastSubmittedPrompt(null);
     setIsMobileSidebarOpen(false);
     void selectConversation(conversationId, currentBoardId);
   };
@@ -768,14 +755,15 @@ export const AiAssistantPage: React.FC = () => {
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
                   <span>{chatError}</span>
                 </div>
-                {lastSubmittedPrompt &&
-                  lastSubmittedPrompt.boardId === currentBoardId && (
+                {lastFailedPrompt &&
+                  lastFailedPrompt.boardId === currentBoardId &&
+                  lastFailedPrompt.conversationId === activeConversationId && (
                     <Button
                       type="button"
                       size="sm"
                       variant="outline"
                       disabled={isThinking || isLocked}
-                      onClick={() => handleSend(lastSubmittedPrompt.prompt)}
+                      onClick={() => handleSend(lastFailedPrompt.prompt)}
                       className="h-7 shrink-0 border-rose-300 bg-white px-2.5 text-[11px] text-rose-800 hover:bg-rose-100"
                     >
                       Retry

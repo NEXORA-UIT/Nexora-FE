@@ -89,10 +89,12 @@ export const boardPlaybookApi = {
     boardId: string,
     payload: { documentId?: string; srsText?: string; goal?: string; targetListId?: string }
   ): Promise<SrsPlanResponse> => {
+    // BE #25 allows up to 45s per provider call (primary + fallback = 90s worst case);
+    // give Axios 100s so the client does not abort prematurely and invite duplicate retries.
     const res = await apiClient.post<{ success: true; data: SrsPlanResponse }>(
       `/boards/${boardId}/ai/srs-plan`,
       payload,
-      { timeout: 60_000 }
+      { timeout: 100_000 }
     );
     return res.data.data;
   },

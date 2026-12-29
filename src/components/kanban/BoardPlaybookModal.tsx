@@ -18,6 +18,7 @@ import {
   type PlaybookTemplate,
   type SrsProposal,
 } from "@/apis/board-playbook.api";
+import { ApiError } from "@/apis/client";
 import { useAiCopilotStore } from "@/stores/ai-copilot.store";
 import { getUserFacingApiError } from "@/utils/api-error-message";
 
@@ -165,7 +166,17 @@ export const BoardPlaybookModal: React.FC<BoardPlaybookModalProps> = ({
       toast.success(`Generated ${result.proposals.length} pending HITL proposal(s).`);
     } catch (err) {
       if (requestId !== srsRequestSeqRef.current) return;
-      const message = getUserFacingApiError(err, "Failed to generate SRS sprint plan.");
+      const isTimeout =
+        err instanceof ApiError &&
+        (err.code === "REQUEST_TIMEOUT" || err.status === 408);
+      if (isTimeout) {
+        // Server may still finish saving proposals after a client timeout; refresh
+        // pending proposals so users can inspect before retrying.
+        void loadPendingProposals(boardId);
+      }
+      const message = isTimeout
+        ? "Request timed out before finishing. The server may still have created proposals — check Board Proposals before retrying to avoid duplicates."
+        : getUserFacingApiError(err, "Failed to generate SRS sprint plan.");
       setSrsError(message);
       toast.error(message);
     } finally {
