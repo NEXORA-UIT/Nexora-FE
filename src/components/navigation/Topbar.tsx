@@ -3,9 +3,8 @@ import { Link, useNavigate } from "react-router-dom";
 import { Plus, Sparkles, ChevronDown, Layers, LogOut, Menu } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ROUTES } from "@/constants/routes";
-import { useAuthStore } from "@/stores/auth.store";
+import { useLogout } from "@/hooks/useLogout";
 import { useWorkspaceStore } from "@/stores/workspace.store";
-import { authApi } from "@/apis/auth.api";
 import { UserMenu } from "./UserMenu";
 import { MobileNavDrawer } from "./MobileNavDrawer";
 import nexoraLogoSrc from "@/assets/logo/logo.png";
@@ -23,24 +22,15 @@ import {
 export const Topbar: React.FC = () => {
   const navigate = useNavigate();
   const [showLogoutConfirm, setShowLogoutConfirm] = React.useState(false);
-  const [isLoggingOut, setIsLoggingOut] = React.useState(false);
   const [isDrawerOpen, setIsDrawerOpen] = React.useState(false);
 
-  const clearAuth = useAuthStore((state) => state.clearAuth);
+  const { logout, isLoggingOut } = useLogout();
   const activeWorkspace = useWorkspaceStore((state) => state.getActiveWorkspace());
 
   const handleConfirmLogout = async () => {
-    setIsLoggingOut(true);
-    try {
-      await authApi.logout();
-    } catch {
-      // Ignore network errors on logout, proceed with client cleanup
-    } finally {
-      setIsLoggingOut(false);
-      setShowLogoutConfirm(false);
-      clearAuth();
-      navigate(ROUTES.LOGIN);
-    }
+    await logout({
+      onBeforeRedirect: () => setShowLogoutConfirm(false),
+    });
   };
 
   return (

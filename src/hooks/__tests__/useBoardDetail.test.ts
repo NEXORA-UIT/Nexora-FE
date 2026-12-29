@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
 import { useBoardDetail } from "../useBoardDetail";
-import { useBoardRealtime } from "@/providers/RealtimeProvider";
+import { useBoardRealtime } from "@/providers/realtime-hooks";
 import { ApiError } from "@/apis/client";
 import { boardApi } from "@/apis/board.api";
 import { listApi } from "@/apis/list.api";
@@ -17,7 +17,7 @@ import type {
   BoardLabel,
 } from "@/types";
 
-vi.mock("@/providers/RealtimeProvider", () => ({ useBoardRealtime: vi.fn() }));
+vi.mock("@/providers/realtime-hooks", () => ({ useBoardRealtime: vi.fn() }));
 
 describe("useBoardDetail Live Read Integration & State Orchestration", () => {
   const mockBoard: Board = {

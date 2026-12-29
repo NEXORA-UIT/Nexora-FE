@@ -22,7 +22,7 @@ import { cn } from "@/lib/utils";
 import { ROUTES } from "@/constants/routes";
 import { useWorkspaceStore } from "@/stores/workspace.store";
 import { useAuthStore } from "@/stores/auth.store";
-import { authApi } from "@/apis/auth.api";
+import { useLogout } from "@/hooks/useLogout";
 import { CreateWorkspaceModal } from "@/components/workspace";
 import nexoraLogoSrc from "@/assets/logo/logo.png";
 
@@ -36,7 +36,8 @@ export const MobileNavDrawer: React.FC<MobileNavDrawerProps> = ({ isOpen, onClos
   const navigate = useNavigate();
 
   const { workspaces, activeWorkspaceId, setActiveWorkspaceId } = useWorkspaceStore();
-  const { user, clearAuth } = useAuthStore();
+  const { user } = useAuthStore();
+  const { logout, isLoggingOut } = useLogout();
 
   const [isWorkspaceListOpen, setIsWorkspaceListOpen] = React.useState(false);
   const [isCreateWorkspaceOpen, setIsCreateWorkspaceOpen] = React.useState(false);
@@ -50,16 +51,8 @@ export const MobileNavDrawer: React.FC<MobileNavDrawerProps> = ({ isOpen, onClos
     onClose();
   };
 
-  const handleLogout = async () => {
-    try {
-      await authApi.logout();
-    } catch {
-      // Ignore network errors on logout, proceed with client cleanup
-    } finally {
-      clearAuth();
-      onClose();
-      navigate(ROUTES.LOGIN);
-    }
+  const handleLogout = () => {
+    void logout({ onBeforeRedirect: onClose });
   };
 
   const navLinks = [
@@ -227,7 +220,8 @@ export const MobileNavDrawer: React.FC<MobileNavDrawerProps> = ({ isOpen, onClos
                 <button
                   type="button"
                   onClick={handleLogout}
-                  className="flex h-8 w-8 items-center justify-center rounded-lg text-neutral-500 hover:bg-neutral-200/60 hover:text-rose-600 transition-colors"
+                  disabled={isLoggingOut}
+                  className="flex h-8 w-8 items-center justify-center rounded-lg text-neutral-500 hover:bg-neutral-200/60 hover:text-rose-600 transition-colors disabled:opacity-50"
                   title="Log out"
                   aria-label="Log out"
                 >

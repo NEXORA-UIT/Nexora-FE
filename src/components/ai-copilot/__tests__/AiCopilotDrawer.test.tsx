@@ -21,7 +21,7 @@ const mockDrawerClient = {
   }),
 };
 
-vi.mock("@/providers/RealtimeProvider", () => ({
+vi.mock("@/providers/realtime-hooks", () => ({
   useRealtime: () => ({ client: mockDrawerClient, status: "connected" }),
 }));
 

@@ -41,24 +41,26 @@ export const CardDetailHeader: React.FC<CardDetailHeaderProps> = ({
     setIsEditingTitle(false);
   }, [card.id]);
 
+  const { draft, isConflict, isSaving, latestSnapshot, saveTitle } = editModel;
+
   React.useEffect(() => {
-    const title = editModel.draft.title.trim();
+    const title = draft.title.trim();
     if (
       isEditingTitle ||
-      editModel.isConflict ||
-      editModel.isSaving ||
+      isConflict ||
+      isSaving ||
       !title ||
-      title === editModel.latestSnapshot.title
+      title === latestSnapshot.title
     ) {
       return;
     }
-    void editModel.saveTitle().catch(() => undefined);
+    void saveTitle().catch(() => undefined);
   }, [
-    editModel.draft.title,
-    editModel.isConflict,
-    editModel.isSaving,
-    editModel.latestSnapshot.title,
-    editModel.saveTitle,
+    draft.title,
+    isConflict,
+    isSaving,
+    latestSnapshot.title,
+    saveTitle,
     isEditingTitle,
   ]);
 

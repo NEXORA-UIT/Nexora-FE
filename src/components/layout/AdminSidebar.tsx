@@ -1,6 +1,6 @@
 import * as React from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { NavLink, Link, useNavigate } from "react-router-dom";
+import { NavLink, Link } from "react-router-dom";
 import {
   ArrowLeft,
   Building2,
@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth.store";
+import { useLogout } from "@/hooks/useLogout";
 import { ROUTES } from "@/constants/routes";
 
 interface NavItem {
@@ -44,12 +45,10 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
   onCloseMobile,
 }) => {
   const user = useAuthStore((state) => state.user);
-  const clearAuth = useAuthStore((state) => state.clearAuth);
-  const navigate = useNavigate();
+  const { logout, isLoggingOut } = useLogout();
 
-  const handleSignOut = () => {
-    clearAuth();
-    navigate(ROUTES.LOGIN);
+  const handleSignOut = async () => {
+    await logout({ onBeforeRedirect: onCloseMobile });
   };
 
   const sidebarContent = (
@@ -127,8 +126,9 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           </Link>
           <button
             type="button"
-            onClick={handleSignOut}
-            className="flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-sm text-neutral-600 transition-colors hover:bg-neutral-100 hover:text-neutral-900 dark:text-neutral-400 dark:hover:bg-neutral-900 dark:hover:text-neutral-100"
+            disabled={isLoggingOut}
+            onClick={() => void handleSignOut()}
+            className="flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-sm text-neutral-600 transition-colors hover:bg-neutral-100 hover:text-neutral-900 disabled:opacity-50 dark:text-neutral-400 dark:hover:bg-neutral-900 dark:hover:text-neutral-100"
           >
             <LogOut className="h-4 w-4 shrink-0" strokeWidth={1.5} />
             <span>Sign out</span>

@@ -2,22 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { toast } from "sonner";
 import { BoardMembersDialog } from "../BoardMembersDialog";
-import { boardPlaybookApi } from "@/apis/board-playbook.api";
 import { useBoardMembership } from "@/hooks";
 import type { BoardDetail } from "@/types";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/hooks", () => ({ useBoardMembership: vi.fn() }));
-vi.mock("@/apis/board-playbook.api", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/apis/board-playbook.api")>();
-  return {
-    ...actual,
-    boardPlaybookApi: {
-      ...actual.boardPlaybookApi,
-      updateMemberProfile: vi.fn(),
-    },
-  };
-});
 
 const board = {
   id: "board-1",
@@ -232,10 +221,11 @@ describe("BoardMembersDialog", () => {
     });
   });
 
-  it("rolls back optimistic functionalRole override when updateMemberProfile fails", async () => {
-    vi.mocked(boardPlaybookApi.updateMemberProfile).mockRejectedValueOnce(
-      new Error("Forbidden")
-    );
+  it("edits functionalRole inside the unified Edit profile form with no duplicate inline dropdown", async () => {
+    updateMemberMock.mockResolvedValue({
+      ...mockBoardMembers[1],
+      functionalRole: "FE_DEV",
+    });
 
     render(
       <BoardMembersDialog
@@ -249,19 +239,30 @@ describe("BoardMembersDialog", () => {
 
     fireEvent.focus(screen.getByRole("tab", { name: "Members" }));
 
+    // No duplicate inline functional role select before opening Edit
+    expect(
+      screen.queryByRole("combobox", { name: /Functional role for Existing Member/i })
+    ).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit Existing Member" }));
+
     const roleSelect = screen.getByRole("combobox", {
       name: /Functional role for Existing Member/i,
     }) as HTMLSelectElement;
     expect(roleSelect.value).toBe("");
 
     fireEvent.change(roleSelect, { target: { value: "FE_DEV" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
 
     await waitFor(() => {
-      expect(boardPlaybookApi.updateMemberProfile).toHaveBeenCalledWith("board-1", "user-3", {
+      expect(updateMemberMock).toHaveBeenCalledWith("user-3", {
         functionalRole: "FE_DEV",
+        specialty: null,
+        skills: [],
+        maxActiveCards: 5,
+        githubUsername: null,
       });
-      expect(toast.error).toHaveBeenCalled();
-      expect(roleSelect.value).toBe("");
+      expect(toast.success).toHaveBeenCalledWith("Member profile updated.");
     });
   });
 
@@ -323,6 +324,7 @@ describe("BoardMembersDialog", () => {
 
     await waitFor(() => {
       expect(updateMemberMock).toHaveBeenCalledWith("user-3", {
+        functionalRole: null,
         specialty: "Backend Engineering",
         skills: ["Node.js"],
         maxActiveCards: 6,

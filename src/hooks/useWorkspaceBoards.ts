@@ -11,7 +11,7 @@ import type {
   CreateBoardInput,
   UpdateBoardRequest,
 } from "@/types";
-import { useWorkspaceRealtime } from "@/providers/RealtimeProvider";
+import { useWorkspaceRealtime } from "@/providers/realtime-hooks";
 
 export function useWorkspaceBoards(customWorkspaceId?: string) {
   const storeWorkspaces = useWorkspaceStore((state) => state.workspaces);
