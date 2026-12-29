@@ -539,4 +539,37 @@ describe("SystemAdminPage", () => {
       expect(systemAdminApi.revokeIncidentBypass).toHaveBeenCalledWith("inc-2");
     });
   });
+
+  it("loads BYOK workspaces with limit 20, shows inline error alert on failure, and retries", async () => {
+    vi.mocked(systemAdminApi.listWorkspaces)
+      .mockRejectedValueOnce(new Error("Gateway timeout"))
+      .mockResolvedValueOnce({
+        items: [activeWorkspace, frozenWorkspace],
+        total: 2,
+        page: 1,
+        limit: 20,
+      });
+
+    render(<SystemAdminPage section="ai-usage" />);
+
+    await waitFor(() => {
+      expect(systemAdminApi.listWorkspaces).toHaveBeenCalledWith({
+        q: "",
+        page: 1,
+        limit: 20,
+      });
+    });
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toMatch(/failed to load workspaces for byok configuration/i);
+
+    fireEvent.click(within(alert).getByRole("button", { name: /^retry$/i }));
+
+    await waitFor(() => {
+      expect(systemAdminApi.listWorkspaces).toHaveBeenCalledTimes(2);
+    });
+
+    const select = screen.getByLabelText(/select workspace for byok llm configuration/i);
+    expect(within(select).getByRole("option", { name: "Core Platform" })).toBeTruthy();
+  });
 });

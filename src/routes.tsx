@@ -1,39 +1,109 @@
+import React, { Suspense } from "react";
 import { createBrowserRouter, Navigate } from "react-router-dom";
 import { AuthLayout } from "@/layouts/AuthLayout";
 import { AppLayout } from "@/layouts/AppLayout";
 import { AdminLayout } from "@/components/layout/AdminLayout";
-import { LandingPage } from "@/pages/LandingPage";
-import { HomePage } from "@/pages/HomePage";
-import { LoginPage } from "@/pages/auth/LoginPage";
-import { RegisterPage } from "@/pages/auth/RegisterPage";
-import { ForgotPasswordPage } from "@/pages/auth/ForgotPasswordPage";
-import { ResetPasswordPage } from "@/pages/auth/ResetPasswordPage";
-import { VerifyEmailPage } from "@/pages/auth/VerifyEmailPage";
-import { OAuthCallbackPage } from "@/pages/auth/OAuthCallbackPage";
-import { SettingsPage } from "@/pages/settings/SettingsPage";
-import { BoardsPage, BoardDetailPage } from "@/pages/boards";
-import { UnderDevelopmentPage } from "@/pages/UnderDevelopmentPage";
-import { KnowledgeBasePage } from "@/pages/knowledge/KnowledgeBasePage";
-import { HelpPage } from "@/pages/help/HelpPage";
-import { NotFoundPage } from "@/pages/NotFoundPage";
-import { WorkspaceInvitationPage } from "@/pages/workspaces/WorkspaceInvitationPage";
-import { MyTasksPage } from "@/pages/tasks/MyTasksPage";
-import { WorkspaceCalendarPage } from "@/pages/calendar/WorkspaceCalendarPage";
-import { QuickNotesPage } from "@/pages/quick-notes/QuickNotesPage";
-import { AiAssistantPage } from "@/pages/ai";
-import { SystemAdminPage } from "@/pages/admin";
 import {
   ProtectedRoute,
   PublicOnlyRoute,
   SystemAdminRoute,
 } from "@/components/auth";
+import { RouteFallback } from "@/components/common/RouteFallback";
 import { ROUTES } from "@/constants/routes";
+
+const LandingPage = React.lazy(() =>
+  import("@/pages/LandingPage").then((m) => ({ default: m.LandingPage })),
+);
+const HomePage = React.lazy(() =>
+  import("@/pages/HomePage").then((m) => ({ default: m.HomePage })),
+);
+const LoginPage = React.lazy(() =>
+  import("@/pages/auth/LoginPage").then((m) => ({ default: m.LoginPage })),
+);
+const RegisterPage = React.lazy(() =>
+  import("@/pages/auth/RegisterPage").then((m) => ({ default: m.RegisterPage })),
+);
+const ForgotPasswordPage = React.lazy(() =>
+  import("@/pages/auth/ForgotPasswordPage").then((m) => ({
+    default: m.ForgotPasswordPage,
+  })),
+);
+const ResetPasswordPage = React.lazy(() =>
+  import("@/pages/auth/ResetPasswordPage").then((m) => ({
+    default: m.ResetPasswordPage,
+  })),
+);
+const VerifyEmailPage = React.lazy(() =>
+  import("@/pages/auth/VerifyEmailPage").then((m) => ({
+    default: m.VerifyEmailPage,
+  })),
+);
+const OAuthCallbackPage = React.lazy(() =>
+  import("@/pages/auth/OAuthCallbackPage").then((m) => ({
+    default: m.OAuthCallbackPage,
+  })),
+);
+const SettingsPage = React.lazy(() =>
+  import("@/pages/settings/SettingsPage").then((m) => ({
+    default: m.SettingsPage,
+  })),
+);
+const BoardsPage = React.lazy(() =>
+  import("@/pages/boards").then((m) => ({ default: m.BoardsPage })),
+);
+const BoardDetailPage = React.lazy(() =>
+  import("@/pages/boards").then((m) => ({ default: m.BoardDetailPage })),
+);
+const UnderDevelopmentPage = React.lazy(() =>
+  import("@/pages/UnderDevelopmentPage").then((m) => ({
+    default: m.UnderDevelopmentPage,
+  })),
+);
+const KnowledgeBasePage = React.lazy(() =>
+  import("@/pages/knowledge/KnowledgeBasePage").then((m) => ({
+    default: m.KnowledgeBasePage,
+  })),
+);
+const HelpPage = React.lazy(() =>
+  import("@/pages/help/HelpPage").then((m) => ({ default: m.HelpPage })),
+);
+const NotFoundPage = React.lazy(() =>
+  import("@/pages/NotFoundPage").then((m) => ({ default: m.NotFoundPage })),
+);
+const WorkspaceInvitationPage = React.lazy(() =>
+  import("@/pages/workspaces/WorkspaceInvitationPage").then((m) => ({
+    default: m.WorkspaceInvitationPage,
+  })),
+);
+const MyTasksPage = React.lazy(() =>
+  import("@/pages/tasks/MyTasksPage").then((m) => ({ default: m.MyTasksPage })),
+);
+const WorkspaceCalendarPage = React.lazy(() =>
+  import("@/pages/calendar/WorkspaceCalendarPage").then((m) => ({
+    default: m.WorkspaceCalendarPage,
+  })),
+);
+const QuickNotesPage = React.lazy(() =>
+  import("@/pages/quick-notes/QuickNotesPage").then((m) => ({
+    default: m.QuickNotesPage,
+  })),
+);
+const AiAssistantPage = React.lazy(() =>
+  import("@/pages/ai").then((m) => ({ default: m.AiAssistantPage })),
+);
+const SystemAdminPage = React.lazy(() =>
+  import("@/pages/admin").then((m) => ({ default: m.SystemAdminPage })),
+);
+
+function withSuspense(node: React.ReactNode) {
+  return <Suspense fallback={<RouteFallback />}>{node}</Suspense>;
+}
 
 export const router = createBrowserRouter([
   // Public Marketing Landing Page
   {
     path: ROUTES.LANDING,
-    element: <LandingPage />,
+    element: withSuspense(<LandingPage />),
   },
 
   // Authenticated App Workspace Layout
@@ -46,39 +116,39 @@ export const router = createBrowserRouter([
     children: [
       {
         path: ROUTES.HOME,
-        element: <HomePage />,
+        element: withSuspense(<HomePage />),
       },
       {
         path: ROUTES.BOARDS,
-        element: <BoardsPage />,
+        element: withSuspense(<BoardsPage />),
       },
       {
         path: ROUTES.BOARD_DETAIL,
-        element: <BoardDetailPage />,
+        element: withSuspense(<BoardDetailPage />),
       },
       {
         path: ROUTES.WORKSPACE_INVITATION,
-        element: <WorkspaceInvitationPage />,
+        element: withSuspense(<WorkspaceInvitationPage />),
       },
       {
         path: ROUTES.MY_TASKS,
-        element: <MyTasksPage />,
+        element: withSuspense(<MyTasksPage />),
       },
       {
         path: ROUTES.CALENDAR,
-        element: <WorkspaceCalendarPage />,
+        element: withSuspense(<WorkspaceCalendarPage />),
       },
       {
         path: ROUTES.QUICK_NOTES,
-        element: <QuickNotesPage />,
+        element: withSuspense(<QuickNotesPage />),
       },
       {
         path: ROUTES.KNOWLEDGE_BASE,
-        element: <KnowledgeBasePage />,
+        element: withSuspense(<KnowledgeBasePage />),
       },
       {
         path: ROUTES.AI_ASSISTANT,
-        element: <AiAssistantPage />,
+        element: withSuspense(<AiAssistantPage />),
       },
       {
         path: "/ai-assistant",
@@ -86,15 +156,15 @@ export const router = createBrowserRouter([
       },
       {
         path: ROUTES.SETTINGS,
-        element: <SettingsPage />,
+        element: withSuspense(<SettingsPage />),
       },
       {
         path: ROUTES.PROFILE,
-        element: <SettingsPage />,
+        element: withSuspense(<SettingsPage />),
       },
       {
         path: ROUTES.HELP,
-        element: <HelpPage />,
+        element: withSuspense(<HelpPage />),
       },
     ],
   },
@@ -112,27 +182,27 @@ export const router = createBrowserRouter([
     children: [
       {
         index: true,
-        element: <SystemAdminPage section="overview" />,
+        element: withSuspense(<SystemAdminPage section="overview" />),
       },
       {
         path: "users",
-        element: <SystemAdminPage section="users" />,
+        element: withSuspense(<SystemAdminPage section="users" />),
       },
       {
         path: "workspaces",
-        element: <SystemAdminPage section="workspaces" />,
+        element: withSuspense(<SystemAdminPage section="workspaces" />),
       },
       {
         path: "security",
-        element: <SystemAdminPage section="security" />,
+        element: withSuspense(<SystemAdminPage section="security" />),
       },
       {
         path: "ai-usage",
-        element: <SystemAdminPage section="ai-usage" />,
+        element: withSuspense(<SystemAdminPage section="ai-usage" />),
       },
       {
         path: "audit-logs",
-        element: <SystemAdminPage section="audit-logs" />,
+        element: withSuspense(<SystemAdminPage section="audit-logs" />),
       },
     ],
   },
@@ -145,7 +215,7 @@ export const router = createBrowserRouter([
         path: ROUTES.LOGIN,
         element: (
           <PublicOnlyRoute>
-            <LoginPage />
+            {withSuspense(<LoginPage />)}
           </PublicOnlyRoute>
         ),
       },
@@ -153,7 +223,7 @@ export const router = createBrowserRouter([
         path: ROUTES.REGISTER,
         element: (
           <PublicOnlyRoute>
-            <RegisterPage />
+            {withSuspense(<RegisterPage />)}
           </PublicOnlyRoute>
         ),
       },
@@ -161,7 +231,7 @@ export const router = createBrowserRouter([
         path: ROUTES.FORGOT_PASSWORD,
         element: (
           <PublicOnlyRoute>
-            <ForgotPasswordPage />
+            {withSuspense(<ForgotPasswordPage />)}
           </PublicOnlyRoute>
         ),
       },
@@ -169,26 +239,26 @@ export const router = createBrowserRouter([
         path: ROUTES.RESET_PASSWORD,
         element: (
           <PublicOnlyRoute>
-            <ResetPasswordPage />
+            {withSuspense(<ResetPasswordPage />)}
           </PublicOnlyRoute>
         ),
       },
       {
         path: ROUTES.VERIFY_EMAIL,
-        element: <VerifyEmailPage />,
+        element: withSuspense(<VerifyEmailPage />),
       },
       {
         path: ROUTES.OAUTH_CALLBACK,
-        element: <OAuthCallbackPage />,
+        element: withSuspense(<OAuthCallbackPage />),
       },
       {
         path: ROUTES.UNDER_DEVELOPMENT,
-        element: <UnderDevelopmentPage />,
+        element: withSuspense(<UnderDevelopmentPage />),
       },
     ],
   },
   {
     path: "*",
-    element: <NotFoundPage />,
+    element: withSuspense(<NotFoundPage />),
   },
 ]);

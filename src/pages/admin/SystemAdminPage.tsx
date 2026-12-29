@@ -134,6 +134,7 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({ section = "all
   const [byokWorkspaces, setByokWorkspaces] = React.useState<AdminWorkspaceItem[]>([]);
   const [byokWorkspaceSearch, setByokWorkspaceSearch] = React.useState("");
   const [isLoadingByokWorkspaces, setIsLoadingByokWorkspaces] = React.useState(false);
+  const [byokWorkspacesError, setByokWorkspacesError] = React.useState<string | null>(null);
   const debouncedWorkspaceSearch = useDebouncedValue(workspaceSearch, SEARCH_DEBOUNCE_MS);
   const debouncedByokWorkspaceSearch = useDebouncedValue(byokWorkspaceSearch, SEARCH_DEBOUNCE_MS);
   const workspacesRequestIdRef = React.useRef(0);
@@ -234,30 +235,24 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({ section = "all
   const loadByokWorkspaces = React.useCallback(async () => {
     const requestId = ++byokWorkspacesRequestIdRef.current;
     setIsLoadingByokWorkspaces(true);
+    setByokWorkspacesError(null);
     try {
-      const collected: AdminWorkspaceItem[] = [];
-      let nextPage = 1;
-      let total = Infinity;
-      const maxPages = 20;
-
-      while (collected.length < total && nextPage <= maxPages) {
-        const response = await systemAdminApi.listWorkspaces({
-          q: debouncedByokWorkspaceSearch,
-          page: nextPage,
-          limit: 100,
-        });
-        if (requestId !== byokWorkspacesRequestIdRef.current) return;
-        collected.push(...response.items);
-        total = response.total;
-        if (response.items.length === 0) break;
-        nextPage += 1;
-      }
-
+      const response = await systemAdminApi.listWorkspaces({
+        q: debouncedByokWorkspaceSearch,
+        page: 1,
+        limit: PAGE_LIMIT,
+      });
       if (requestId !== byokWorkspacesRequestIdRef.current) return;
-      setByokWorkspaces(collected);
-    } catch {
+      setByokWorkspaces(response.items);
+    } catch (error) {
       if (requestId !== byokWorkspacesRequestIdRef.current) return;
+      const message = getUserFacingApiError(
+        error,
+        "Failed to load workspaces for BYOK configuration.",
+      );
       setByokWorkspaces([]);
+      setByokWorkspacesError(message);
+      toast.error(message);
     } finally {
       if (requestId === byokWorkspacesRequestIdRef.current) {
         setIsLoadingByokWorkspaces(false);
@@ -547,7 +542,22 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({ section = "all
               </select>
             </div>
           </div>
-          {selectedByokWorkspaceId ? (
+          {byokWorkspacesError ? (
+            <div
+              role="alert"
+              className="flex flex-col gap-3 rounded-lg border border-red-200/80 bg-red-50/70 p-4 text-xs text-red-700 sm:flex-row sm:items-center sm:justify-between dark:border-red-900/60 dark:bg-red-950/50 dark:text-red-300"
+            >
+              <span>{byokWorkspacesError}</span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => void loadByokWorkspaces()}
+              >
+                Retry
+              </Button>
+            </div>
+          ) : selectedByokWorkspaceId ? (
             <WorkspaceLlmVaultSection workspaceId={selectedByokWorkspaceId} />
           ) : null}
         </section>
