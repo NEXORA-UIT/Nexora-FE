@@ -3,6 +3,7 @@ import { RouterProvider } from "react-router-dom";
 import { Toaster } from "sonner";
 import { router } from "./routes";
 import { RealtimeProvider } from "@/providers/RealtimeProvider";
+import { ErrorBoundary } from "@/components/common/ErrorBoundary";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -15,11 +16,13 @@ const queryClient = new QueryClient({
 
 export default function App() {
   return (
-    <QueryClientProvider client={queryClient}>
-      <RealtimeProvider>
-        <RouterProvider router={router} />
-      </RealtimeProvider>
-      <Toaster position="top-right" richColors closeButton />
-    </QueryClientProvider>
+    <ErrorBoundary>
+      <QueryClientProvider client={queryClient}>
+        <RealtimeProvider>
+          <RouterProvider router={router} />
+        </RealtimeProvider>
+        <Toaster position="bottom-right" richColors closeButton />
+      </QueryClientProvider>
+    </ErrorBoundary>
   );
 }
