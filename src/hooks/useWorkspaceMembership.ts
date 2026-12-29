@@ -4,7 +4,7 @@ import { ApiError } from "@/apis/client";
 import { useAuthStore } from "@/stores/auth.store";
 import { getUserFacingApiError } from "@/utils/api-error-message";
 import type { WorkspaceInvitationDto, WorkspaceMemberDto } from "@/types";
-import { useWorkspaceRealtime } from "@/providers/RealtimeProvider";
+import { useWorkspaceRealtime } from "@/providers/realtime-hooks";
 
 export function useWorkspaceMembership(workspaceId: string) {
   const currentUserId = useAuthStore((state) => state.user?.id);

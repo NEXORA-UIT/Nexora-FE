@@ -4,7 +4,7 @@ import { ApiError } from "@/apis/client";
 import { workspaceApi } from "@/apis/workspace.api";
 import { getUserFacingApiError } from "@/utils/api-error-message";
 import type { BoardMember, UpdateBoardMemberRequest, WorkspaceMemberDto } from "@/types";
-import { useBoardRealtime } from "@/providers/RealtimeProvider";
+import { useBoardRealtime } from "@/providers/realtime-hooks";
 
 export function useBoardMembership(boardId: string, workspaceId: string) {
   const [members, setMembers] = React.useState<BoardMember[]>([]);

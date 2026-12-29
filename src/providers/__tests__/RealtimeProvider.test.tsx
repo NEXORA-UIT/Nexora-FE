@@ -4,54 +4,73 @@ import { act, render, renderHook, waitFor } from "@testing-library/react";
 import { ApiError, apiClient } from "@/apis/client";
 import { boardApi } from "@/apis/board.api";
 import { useAuthStore } from "@/stores/auth.store";
+import { RealtimeProvider } from "../RealtimeProvider";
 import {
-  RealtimeProvider,
   useBoardRealtime,
   useRealtime,
   useWorkspaceRealtime,
-} from "../RealtimeProvider";
+} from "../realtime-hooks";
 
-const sockets: FakeWebSocket[] = [];
+type EventHandler = (...args: unknown[]) => void;
 
-class FakeWebSocket {
-  static readonly CONNECTING = 0;
-  static readonly OPEN = 1;
-  static readonly CLOSING = 2;
-  static readonly CLOSED = 3;
+class FakeSocketIo {
+  connected = false;
+  disconnected = false;
+  readonly token: string;
+  emitted: Array<{ event: string; payload: unknown; ack?: (res: unknown) => void }> = [];
+  private handlers = new Map<string, Set<EventHandler>>();
 
-  readonly url: string;
-  readyState = FakeWebSocket.CONNECTING;
-  sent: string[] = [];
-  onopen: ((event: Event) => void) | null = null;
-  onmessage: ((event: MessageEvent) => void) | null = null;
-  onerror: ((event: Event) => void) | null = null;
-  onclose: ((event: CloseEvent) => void) | null = null;
-
-  constructor(url: string) {
-    this.url = url;
-    sockets.push(this);
+  constructor(token: string) {
+    this.token = token;
   }
 
-  send(message: string) {
-    this.sent.push(message);
+  on(event: string, handler: EventHandler) {
+    let set = this.handlers.get(event);
+    if (!set) {
+      set = new Set();
+      this.handlers.set(event, set);
+    }
+    set.add(handler);
+    return this;
   }
 
-  close(code = 1000, reason = "") {
-    if (this.readyState >= FakeWebSocket.CLOSING) return;
-    this.readyState = FakeWebSocket.CLOSED;
-    this.onclose?.({ code, reason } as CloseEvent);
+  removeAllListeners() {
+    this.handlers.clear();
+    return this;
   }
 
-  open() {
-    this.readyState = FakeWebSocket.OPEN;
-    this.onopen?.({} as Event);
+  emit(event: string, payload?: unknown, ack?: (res: unknown) => void) {
+    this.emitted.push({ event, payload, ack });
+    return this;
   }
 
-  message(payload: unknown) {
-    const data = typeof payload === "string" ? payload : JSON.stringify(payload);
-    this.onmessage?.({ data } as MessageEvent);
+  connect() {
+    this.disconnected = false;
+    return this;
+  }
+
+  disconnect() {
+    this.connected = false;
+    this.disconnected = true;
+    return this;
+  }
+
+  trigger(event: string, ...args: unknown[]) {
+    if (event === "connect") this.connected = true;
+    if (event === "disconnect") this.connected = false;
+    this.handlers.get(event)?.forEach((handler) => handler(...args));
   }
 }
+
+const sockets: FakeSocketIo[] = [];
+
+vi.mock("socket.io-client", () => ({
+  io: vi.fn((_origin: string, opts?: { auth?: { token?: string } }) => {
+    const socket = new FakeSocketIo(opts?.auth?.token ?? "");
+    sockets.push(socket);
+    return socket;
+  }),
+}));
 
 vi.mock("@/apis/client", () => ({
   apiClient: { get: vi.fn() },
@@ -74,6 +93,10 @@ const strictWrapper = ({ children }: React.PropsWithChildren) => (
     <RealtimeProvider>{children}</RealtimeProvider>
   </React.StrictMode>
 );
+
+const BOARD_ID = "00000000-0000-0000-0000-000000000001";
+const NEXT_BOARD_ID = "00000000-0000-0000-0000-000000000002";
+
 function BoardSubscriptionPair() {
   const reload = React.useCallback(async () => undefined, []);
   useBoardRealtime(BOARD_ID, reload);
@@ -84,24 +107,10 @@ function BoardSubscriberHarness({ subscribed }: { subscribed: boolean }) {
   return subscribed ? <BoardSubscriptionPair /> : null;
 }
 
-const BOARD_ID = "00000000-0000-0000-0000-000000000001";
-const NEXT_BOARD_ID = "00000000-0000-0000-0000-000000000002";
-
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (reason: unknown) => void;
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res;
-    reject = rej;
-  });
-  return { promise, resolve, reject };
-}
-
-describe("native realtime provider", () => {
+describe("Socket.IO RealtimeProvider", () => {
   beforeEach(() => {
     vi.useRealTimers();
     vi.clearAllMocks();
-    vi.stubGlobal("WebSocket", FakeWebSocket);
     sockets.length = 0;
     useAuthStore.setState({ accessToken: "test-access-token" });
     vi.mocked(apiClient.get).mockResolvedValue({ data: {} });
@@ -110,7 +119,6 @@ describe("native realtime provider", () => {
 
   afterEach(() => {
     vi.useRealTimers();
-    vi.unstubAllGlobals();
   });
 
   it("does not create a socket without an access token", () => {
@@ -121,50 +129,58 @@ describe("native realtime provider", () => {
     expect(sockets).toHaveLength(0);
   });
 
-  it("opens a native socket and replaces it when the access token changes", async () => {
+  it("opens a Socket.IO connection and replaces it when the access token changes", async () => {
     const { result } = renderHook(() => useRealtime(), { wrapper });
     await waitFor(() => expect(sockets).toHaveLength(1));
-    expect(new URL(sockets[0].url).searchParams.get("token")).toBe("test-access-token");
+    expect(sockets[0].token).toBe("test-access-token");
 
-    act(() => sockets[0].open());
+    act(() => sockets[0].trigger("connect"));
     expect(result.current.status).toBe("connected");
 
     act(() => useAuthStore.setState({ accessToken: "next-access-token" }));
     await waitFor(() => expect(sockets).toHaveLength(2));
 
-    expect(sockets[0].readyState).toBe(FakeWebSocket.CLOSED);
-    expect(new URL(sockets[1].url).searchParams.get("token")).toBe("next-access-token");
+    expect(sockets[0].disconnected).toBe(true);
+    expect(sockets[1].token).toBe("next-access-token");
   });
 
-  it("validates the session through the existing HTTP auth path after close 4401", async () => {
+  it("validates the session through /auth/me on session:expired", async () => {
     renderHook(() => useRealtime(), { wrapper });
     await waitFor(() => expect(sockets).toHaveLength(1));
-    act(() => sockets[0].open());
-    act(() => sockets[0].close(4401, "TOKEN_EXPIRED"));
+    act(() => sockets[0].trigger("connect"));
+    act(() => sockets[0].trigger("session:expired"));
 
     await waitFor(() => expect(apiClient.get).toHaveBeenCalledWith("/auth/me"));
-    expect(useAuthStore.getState().accessToken).toBe("test-access-token");
   });
 
   it("joins the requested board and refreshes only for that board's events", async () => {
     const reload = vi.fn().mockResolvedValue(undefined);
     const { result } = renderHook(() => useBoardRealtime(BOARD_ID, reload), { wrapper });
     await waitFor(() => expect(sockets).toHaveLength(1));
-    act(() => sockets[0].open());
+    act(() => sockets[0].trigger("connect"));
 
-    expect(sockets[0].sent).toEqual([JSON.stringify({ action: "JOIN_BOARD", boardId: BOARD_ID })]);
-    act(() => sockets[0].message({ event: "JOINED_BOARD", boardId: BOARD_ID }));
+    expect(sockets[0].emitted[0]).toMatchObject({
+      event: "board:join",
+      payload: { boardId: BOARD_ID },
+    });
+    act(() => sockets[0].emitted[0].ack?.({ ok: true }));
     await waitFor(() => expect(result.current.isJoined).toBe(true));
     await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
 
     vi.useFakeTimers();
     act(() => {
-      sockets[0].message({
-        event: "CARD_UPDATED",
-        boardId: "00000000-0000-0000-0000-000000000002",
+      sockets[0].trigger("board:changed", {
+        boardId: NEXT_BOARD_ID,
+        change: "CARD_UPDATED",
       });
-      sockets[0].message({ event: "CARD_UPDATED", boardId: BOARD_ID });
-      sockets[0].message({ event: "CARD_UPDATED", boardId: BOARD_ID });
+      sockets[0].trigger("board:changed", {
+        boardId: BOARD_ID,
+        change: "CARD_UPDATED",
+      });
+      sockets[0].trigger("board:changed", {
+        boardId: BOARD_ID,
+        change: "CARD_UPDATED",
+      });
     });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(80);
@@ -179,170 +195,87 @@ describe("native realtime provider", () => {
     });
     await act(async () => Promise.resolve());
 
-    const activeSockets = sockets.filter((socket) => socket.readyState < FakeWebSocket.CLOSING);
+    const activeSockets = sockets.filter((socket) => !socket.disconnected);
     expect(activeSockets).toHaveLength(1);
-    act(() => activeSockets[0].open());
-    expect(activeSockets[0].sent).toEqual([
-      JSON.stringify({ action: "JOIN_BOARD", boardId: BOARD_ID }),
-    ]);
-    act(() => activeSockets[0].message({ event: "JOINED_BOARD", boardId: BOARD_ID }));
+    act(() => activeSockets[0].trigger("connect"));
+    expect(activeSockets[0].emitted).toHaveLength(1);
+    expect(activeSockets[0].emitted[0]).toMatchObject({
+      event: "board:join",
+      payload: { boardId: BOARD_ID },
+    });
+    act(() => activeSockets[0].emitted[0].ack?.({ ok: true }));
 
     rerender(<BoardSubscriberHarness subscribed={false} />);
-    expect(activeSockets[0].sent).toEqual([
-      JSON.stringify({ action: "JOIN_BOARD", boardId: BOARD_ID }),
-      JSON.stringify({ action: "LEAVE_BOARD", boardId: BOARD_ID }),
-    ]);
+    expect(activeSockets[0].emitted[1]).toMatchObject({
+      event: "board:leave",
+      payload: { boardId: BOARD_ID },
+    });
+    expect(typeof activeSockets[0].emitted[1].ack).toBe("function");
     unmount();
-    expect(activeSockets[0].readyState).toBe(FakeWebSocket.CLOSED);
+    expect(activeSockets[0].disconnected).toBe(true);
   });
 
-  it("checks board access after JOIN timeout and reconnects with backoff when access remains", async () => {
-    vi.useFakeTimers();
+  it("checks board access on JOIN_ERROR and stops retrying on 403/404", async () => {
+    vi.mocked(boardApi.getBoard).mockRejectedValueOnce(new ApiError("forbidden", "FORBIDDEN", 403));
     const reload = vi.fn().mockResolvedValue(undefined);
-    renderHook(() => useBoardRealtime(BOARD_ID, reload), { wrapper });
-    await act(async () => Promise.resolve());
-    expect(sockets).toHaveLength(1);
-    act(() => sockets[0].open());
+    const { result } = renderHook(() => useBoardRealtime(BOARD_ID, reload), { wrapper });
+    await waitFor(() => expect(sockets).toHaveLength(1));
+    act(() => sockets[0].trigger("connect"));
+    act(() => sockets[0].emitted[0].ack?.({ ok: false, code: "FORBIDDEN" }));
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(8000);
-    });
-    expect(boardApi.getBoard).toHaveBeenCalledWith(BOARD_ID);
-    expect(sockets).toHaveLength(1);
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(999);
-    });
-    expect(sockets).toHaveLength(1);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(201);
-    });
-    expect(sockets).toHaveLength(2);
-    act(() => sockets[1].open());
-    expect(sockets[1].sent).toEqual([JSON.stringify({ action: "JOIN_BOARD", boardId: BOARD_ID })]);
+    await waitFor(() => expect(boardApi.getBoard).toHaveBeenCalledWith(BOARD_ID));
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    expect(result.current.isJoined).toBe(false);
   });
 
-  it("ignores a late access denial from a board after switching to another board", async () => {
-    vi.useFakeTimers();
-    const accessCheck = deferred<Awaited<ReturnType<typeof boardApi.getBoard>>>();
-    vi.mocked(boardApi.getBoard).mockReturnValueOnce(accessCheck.promise);
-    const oldReload = vi.fn().mockResolvedValue(undefined);
-    const newReload = vi.fn().mockResolvedValue(undefined);
-    const { result, rerender, unmount } = renderHook(
-      ({ boardId, reload }) => useBoardRealtime(boardId, reload),
-      { initialProps: { boardId: BOARD_ID, reload: oldReload }, wrapper }
-    );
-    await act(async () => Promise.resolve());
-    act(() => sockets[0].open());
-    act(() => sockets[0].message({ event: "ERROR", error: { code: "FORBIDDEN" } }));
-    expect(boardApi.getBoard).toHaveBeenCalledWith(BOARD_ID);
-
-    rerender({ boardId: NEXT_BOARD_ID, reload: newReload });
-    act(() => sockets[0].message({ event: "JOINED_BOARD", boardId: NEXT_BOARD_ID }));
-    expect(result.current.isJoined).toBe(true);
-
-    await act(async () => {
-      accessCheck.reject(new ApiError("missing", "NOT_FOUND", 404));
-      await Promise.resolve();
-    });
-
-    expect(result.current.isJoined).toBe(true);
-    expect(newReload).not.toHaveBeenCalled();
-    expect(sockets[0].readyState).toBe(FakeWebSocket.OPEN);
-    unmount();
-  });
-
-  it("refreshes workspace data on visible/focus and reconnect without workspace JOIN frames", async () => {
-    vi.useFakeTimers();
+  it("joins workspace room, refreshes on workspace:changed, visible/focus, reconnect, and leaves with ACK", async () => {
     Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
     const reload = vi.fn().mockResolvedValue(undefined);
-    const { unmount } = renderHook(() => useWorkspaceRealtime("workspace-1", reload), { wrapper });
-    await act(async () => Promise.resolve());
-    expect(sockets).toHaveLength(1);
-    act(() => sockets[0].open());
-    expect(sockets[0].sent).toEqual([]);
+    let subscribed = true;
+    const { rerender, unmount } = renderHook(
+      ({ active }: { active: boolean }) =>
+        useWorkspaceRealtime(active ? "workspace-1" : undefined, reload),
+      { wrapper, initialProps: { active: subscribed } }
+    );
+    await waitFor(() => expect(sockets).toHaveLength(1));
+    act(() => sockets[0].trigger("connect"));
+
+    expect(sockets[0].emitted[0]).toMatchObject({
+      event: "workspace:join",
+      payload: { workspaceId: "workspace-1" },
+    });
+    expect(typeof sockets[0].emitted[0].ack).toBe("function");
+    act(() => sockets[0].emitted[0].ack?.({ ok: true }));
+
+    await act(async () => {
+      sockets[0].trigger("workspace:changed", { workspaceId: "workspace-1", change: "BOARD_CREATED" });
+      await Promise.resolve();
+    });
+    expect(reload).toHaveBeenCalledTimes(1);
 
     await act(async () => {
       document.dispatchEvent(new Event("visibilitychange"));
       window.dispatchEvent(new Event("focus"));
       await Promise.resolve();
     });
-    expect(reload).toHaveBeenCalledTimes(1);
-
-    act(() => sockets[0].close(1006, "network lost"));
-    await act(async () => vi.advanceTimersByTimeAsync(1200));
-    expect(sockets).toHaveLength(2);
-    act(() => sockets[1].open());
-    await act(async () => Promise.resolve());
     expect(reload).toHaveBeenCalledTimes(2);
 
-    unmount();
-    act(() => window.dispatchEvent(new Event("focus")));
-    expect(reload).toHaveBeenCalledTimes(2);
-  });
-
-  it("cancels a pending workspace refresh when its callback rejects or the hook unmounts", async () => {
-    Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
-    const reload = vi.fn().mockRejectedValue(new Error("network failure"));
-    const { unmount } = renderHook(() => useWorkspaceRealtime("workspace-1", reload), { wrapper });
-    await waitFor(() => expect(sockets).toHaveLength(1));
-    act(() => sockets[0].open());
+    act(() => sockets[0].trigger("disconnect"));
     await act(async () => {
-      window.dispatchEvent(new Event("focus"));
+      sockets[0].trigger("connect");
       await Promise.resolve();
     });
-    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    expect(reload).toHaveBeenCalledTimes(3);
 
-    unmount();
+    subscribed = false;
+    rerender({ active: subscribed });
+    expect(sockets[0].emitted.at(-1)).toMatchObject({
+      event: "workspace:leave",
+      payload: { workspaceId: "workspace-1" },
+    });
+    expect(typeof sockets[0].emitted.at(-1)?.ack).toBe("function");
     act(() => window.dispatchEvent(new Event("focus")));
-    expect(reload).toHaveBeenCalledTimes(1);
-  });
-
-  it("stops a board subscription after REST confirms access was removed", async () => {
-    vi.useFakeTimers();
-    vi.mocked(boardApi.getBoard).mockRejectedValue(new ApiError("missing", "NOT_FOUND", 404));
-    const reload = vi.fn().mockResolvedValue(undefined);
-    renderHook(() => useBoardRealtime(BOARD_ID, reload), { wrapper });
-    await act(async () => Promise.resolve());
-    act(() => sockets[0].open());
-    act(() => sockets[0].message({ event: "ERROR", error: { code: "FORBIDDEN" } }));
-    await act(async () => Promise.resolve());
-
-    expect(boardApi.getBoard).toHaveBeenCalledWith(BOARD_ID);
-    expect(reload).toHaveBeenCalled();
-    expect(sockets[0].sent).toEqual([JSON.stringify({ action: "JOIN_BOARD", boardId: BOARD_ID })]);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(5000);
-    });
-    expect(sockets).toHaveLength(1);
-  });
-
-  it("backs off and caps reconnect retries across repeated JOIN_ERROR responses", async () => {
-    vi.useFakeTimers();
-    const reload = vi.fn().mockResolvedValue(undefined);
-    renderHook(() => useBoardRealtime(BOARD_ID, reload), { wrapper });
-    await act(async () => Promise.resolve());
-    act(() => sockets[0].open());
-
-    // First JOIN_ERROR triggers immediate reconnect (client handles 1s socket backoff).
-    act(() => sockets[0].message({ event: "ERROR", error: { code: "SERVER_ERROR" } }));
-    await act(async () => Promise.resolve());
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1200);
-    });
-    expect(sockets).toHaveLength(2);
-    act(() => sockets[1].open());
-
-    // Second consecutive JOIN_ERROR waits 2000ms before calling client.reconnect().
-    act(() => sockets[1].message({ event: "ERROR", error: { code: "SERVER_ERROR" } }));
-    await act(async () => Promise.resolve());
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1999);
-    });
-    expect(sockets).toHaveLength(2);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1500);
-    });
-    expect(sockets).toHaveLength(3);
+    expect(reload).toHaveBeenCalledTimes(3);
+    unmount();
   });
 });

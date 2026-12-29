@@ -28,6 +28,7 @@ export const apiClient: AxiosInstance = axios.create({
   headers: {
     "Content-Type": "application/json",
   },
+  withCredentials: true,
   timeout: 15000,
 });
 
@@ -40,7 +41,12 @@ const sessionChangedError = () =>
   new ApiError("Your session changed. Please try again.", "AUTH_SESSION_CHANGED", 409);
 
 let sessionGeneration = 0;
-let expectedRotation: { previous: string; next: string } | null = null;
+let expectedRotation: {
+  previousRefreshToken: string | null;
+  nextRefreshToken: string | null;
+  nextAccessToken: string | null;
+  userId: string | null;
+} | null = null;
 let refreshFlight: { session: number; promise: Promise<void> } | null = null;
 
 export function getAuthSessionGeneration(): number {
@@ -48,33 +54,206 @@ export function getAuthSessionGeneration(): number {
 }
 
 // A successful refresh rotates credentials inside the same login session.
-// Login/logout outside this refresh path starts a new request generation.
+// Login/logout or account switch outside this refresh path starts a new request generation,
+// including in HttpOnly cookie-only mode where refreshToken remains null.
 useAuthStore.subscribe((state, previous) => {
-  if (state.refreshToken === previous.refreshToken) return;
+  const sameAuthSession =
+    state.isAuthenticated === previous.isAuthenticated &&
+    (state.user?.id ?? null) === (previous.user?.id ?? null) &&
+    (state.refreshToken ?? null) === (previous.refreshToken ?? null) &&
+    (state.accessToken ?? null) === (previous.accessToken ?? null);
+  if (sameAuthSession) return;
   if (
-    expectedRotation?.previous === previous.refreshToken &&
-    expectedRotation.next === state.refreshToken
-  )
+    expectedRotation &&
+    state.isAuthenticated &&
+    expectedRotation.previousRefreshToken === (previous.refreshToken ?? null) &&
+    expectedRotation.nextRefreshToken === (state.refreshToken ?? null) &&
+    expectedRotation.nextAccessToken === (state.accessToken ?? null) &&
+    expectedRotation.userId === (state.user?.id ?? null)
+  ) {
     return;
+  }
   sessionGeneration++;
   refreshFlight = null;
 });
 
-function refreshSession(session: number, refreshToken: string): Promise<void> {
+const AUTH_ROTATION_STORAGE_KEY = "nexora_auth_rotation";
+
+type AccessTokenSession = {
+  userId: string;
+  refreshTokenId: string;
+  exp: number;
+};
+
+function readAccessTokenSession(token: string | null): AccessTokenSession | null {
+  try {
+    const payload = token?.split(".")[1];
+    if (!payload) return null;
+    // These claims correlate browser state only. The server verifies the bearer token.
+    const claims = JSON.parse(
+      atob(payload.replace(/-/g, "+").replace(/_/g, "/"))
+    ) as Partial<AccessTokenSession> | null;
+    if (
+      typeof claims?.userId !== "string" ||
+      typeof claims.refreshTokenId !== "string" ||
+      typeof claims.exp !== "number" ||
+      !Number.isFinite(claims.exp)
+    ) {
+      return null;
+    }
+    return { userId: claims.userId, refreshTokenId: claims.refreshTokenId, exp: claims.exp };
+  } catch {
+    return null;
+  }
+}
+
+function recordAuthRotation(tokenBefore: string | null, tokens: AuthTokens): void {
+  const previous = readAccessTokenSession(tokenBefore);
+  const next = readAccessTokenSession(tokens.accessToken);
+  if (
+    !previous ||
+    !next ||
+    previous.userId !== next.userId ||
+    next.userId !== tokens.user?.id ||
+    previous.refreshTokenId === next.refreshTokenId
+  ) {
+    return;
+  }
+  try {
+    window.localStorage.setItem(
+      AUTH_ROTATION_STORAGE_KEY,
+      JSON.stringify({
+        userId: next.userId,
+        from: previous.refreshTokenId,
+        to: next.refreshTokenId,
+      })
+    );
+  } catch {
+    // If storage is unavailable, each tab can still refresh through the cookie.
+  }
+}
+
+function readPersistedRotatedAuth(
+  tokenBefore: string | null,
+  userIdBefore: string | null
+): { accessToken: string; user: AuthTokens["user"] } | null {
+  try {
+    if (typeof window === "undefined" || !window.localStorage) return null;
+    const previous = readAccessTokenSession(tokenBefore);
+    if (!previous || previous.userId !== userIdBefore) return null;
+    const rotation = JSON.parse(
+      window.localStorage.getItem(AUTH_ROTATION_STORAGE_KEY) ?? "null"
+    ) as { userId?: unknown; from?: unknown; to?: unknown } | null;
+    if (
+      rotation?.userId !== userIdBefore ||
+      rotation.from !== previous.refreshTokenId ||
+      typeof rotation.to !== "string" ||
+      rotation.to === rotation.from
+    ) {
+      return null;
+    }
+
+    const raw = window.localStorage.getItem("nexora_auth");
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as {
+      state?: {
+        isAuthenticated?: boolean;
+        accessToken?: string | null;
+        user?: AuthTokens["user"] | null;
+      };
+    };
+    const state = parsed?.state;
+    if (
+      !state?.isAuthenticated ||
+      !state.accessToken ||
+      state.accessToken === tokenBefore ||
+      !state.user ||
+      (state.user.id ?? null) !== userIdBefore
+    ) {
+      return null;
+    }
+    const candidate = readAccessTokenSession(state.accessToken);
+    if (
+      candidate?.userId !== userIdBefore ||
+      candidate.refreshTokenId !== rotation.to ||
+      candidate.exp * 1000 <= Date.now()
+    ) {
+      return null;
+    }
+    return { accessToken: state.accessToken, user: state.user };
+  } catch {
+    return null;
+  }
+}
+
+function adoptRotatedAuth(
+  previousRefreshToken: string | null,
+  rotated: { accessToken: string; user: AuthTokens["user"] },
+): void {
+  expectedRotation = {
+    previousRefreshToken,
+    nextRefreshToken: null,
+    nextAccessToken: rotated.accessToken,
+    userId: rotated.user?.id ?? null,
+  };
+  try {
+    useAuthStore.setState({
+      accessToken: rotated.accessToken,
+      refreshToken: null,
+      user: rotated.user,
+      isAuthenticated: true,
+    });
+  } finally {
+    expectedRotation = null;
+  }
+}
+
+async function runWithCrossTabRefreshLock(task: () => Promise<void>): Promise<void> {
+  if (
+    typeof navigator !== "undefined" &&
+    navigator.locks &&
+    typeof navigator.locks.request === "function"
+  ) {
+    await navigator.locks.request("nexora_auth_refresh", () => task());
+    return;
+  }
+  await task();
+}
+
+function refreshSession(session: number, refreshToken: string | null): Promise<void> {
   if (refreshFlight?.session === session) return refreshFlight.promise;
   const flight = { session, promise: Promise.resolve() };
-  flight.promise = (async () => {
+  const tokenBefore = useAuthStore.getState().accessToken;
+  const userIdBefore = useAuthStore.getState().user?.id ?? null;
+
+  flight.promise = runWithCrossTabRefreshLock(async () => {
+    if (session !== sessionGeneration) throw sessionChangedError();
+
+    // If a sibling tab rotated the HttpOnly cookie while we waited for the lock,
+    // adopt the new accessToken instead of sending a stale single-use refresh.
+    const alreadyRotated = readPersistedRotatedAuth(tokenBefore, userIdBefore);
+    if (alreadyRotated) {
+      adoptRotatedAuth(refreshToken ?? null, alreadyRotated);
+      return;
+    }
+
     try {
       const response = await axios.post<{ success: boolean; data: AuthTokens }>(
         `${API_BASE_URL}/auth/refresh`,
-        { refreshToken },
-        { timeout: 15000 }
+        refreshToken ? { refreshToken } : {},
+        { timeout: 15000, withCredentials: true }
       );
       if (session !== sessionGeneration) throw sessionChangedError();
       const tokens = response.data.data;
-      expectedRotation = { previous: refreshToken, next: tokens.refreshToken };
+      expectedRotation = {
+        previousRefreshToken: refreshToken ?? null,
+        nextRefreshToken: tokens.refreshToken ?? null,
+        nextAccessToken: tokens.accessToken ?? null,
+        userId: tokens.user?.id ?? null,
+      };
       try {
         useAuthStore.getState().setAuth(tokens);
+        recordAuthRotation(tokenBefore, tokens);
       } finally {
         expectedRotation = null;
       }
@@ -91,11 +270,18 @@ function refreshSession(session: number, refreshToken: string): Promise<void> {
             );
       // Network/timeout/rate-limit/server failures do not prove the session invalid.
       if (axios.isAxiosError(cause) && cause.response?.status === 401) {
-        useAuthStore.getState().clearAuth();
+        // Without Web Locks, a sibling tab may still have won the single-use cookie race.
+        const rotatedBySibling = readPersistedRotatedAuth(tokenBefore, userIdBefore);
+        if (rotatedBySibling) {
+          adoptRotatedAuth(refreshToken ?? null, rotatedBySibling);
+          return;
+        }
+        // Clear locally only — never broadcast logout to sibling tabs on automatic 401.
+        useAuthStore.getState().clearAuth({ broadcast: false });
       }
       throw error;
     }
-  })().finally(() => {
+  }).finally(() => {
     // An old account's completion must not release the new account's flight.
     if (refreshFlight === flight) refreshFlight = null;
   });
@@ -142,7 +328,7 @@ apiClient.interceptors.response.use(
         error.response?.data?.error?.code === "INVALID_CREDENTIALS");
 
     if (status === 401 && !originalRequest?._retry && !isAuthRoute) {
-      const refreshToken = useAuthStore.getState().refreshToken;
+      const { refreshToken, isAuthenticated } = useAuthStore.getState();
 
       if (
         originalRequest?._authSession !== undefined &&
@@ -151,7 +337,7 @@ apiClient.interceptors.response.use(
         return Promise.reject(sessionChangedError());
       }
 
-      if (!refreshToken) {
+      if (!refreshToken && !isAuthenticated) {
         useAuthStore.getState().clearAuth();
         return Promise.reject(transformAxiosError(error));
       }

@@ -73,18 +73,6 @@ export const boardPlaybookApi = {
     return res.data.data;
   },
 
-  updateMemberProfile: async (
-    boardId: string,
-    userId: string,
-    payload: { functionalRole?: FunctionalRole | null; skills?: string[] }
-  ) => {
-    const res = await apiClient.patch<{ success: true; data: unknown }>(
-      `/boards/${boardId}/members/${userId}`,
-      payload
-    );
-    return res.data.data;
-  },
-
   generateSrsPlan: async (
     boardId: string,
     payload: { documentId?: string; srsText?: string; goal?: string; targetListId?: string }

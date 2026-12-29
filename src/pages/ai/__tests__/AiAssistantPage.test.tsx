@@ -23,7 +23,7 @@ const mockClient = {
   }),
 };
 
-vi.mock("@/providers/RealtimeProvider", () => ({
+vi.mock("@/providers/realtime-hooks", () => ({
   useRealtime: () => ({ client: mockClient, status: "connected" }),
 }));
 

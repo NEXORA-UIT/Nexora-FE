@@ -5,7 +5,7 @@ import { associateCardsWithLists } from "@/mappers/card.mapper";
 import { filterCards, filterCardsByQuery, getUserFacingApiError } from "@/utils";
 import type { BoardCardFilters, BoardDetail, KanbanCard, KanbanList } from "@/types";
 import { useBoardCardMutations, useCardSubEntities } from "./board";
-import { useBoardRealtime } from "@/providers/RealtimeProvider";
+import { useBoardRealtime } from "@/providers/realtime-hooks";
 import { getAuthSessionGeneration } from "@/apis/client";
 import { useAuthStore } from "@/stores/auth.store";
 
