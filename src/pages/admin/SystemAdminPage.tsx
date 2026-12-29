@@ -274,22 +274,25 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({ section = "all
     }
   }, [loadByokWorkspaces, section]);
 
+  const isByokWorkspaceSearchPending =
+    isLoadingByokWorkspaces || byokWorkspaceSearch !== debouncedByokWorkspaceSearch;
+
+  const effectiveByokWorkspaceId = React.useMemo(() => {
+    if (byokWorkspacesError || byokWorkspaces.length === 0) return "";
+    return byokWorkspaces.some((ws) => ws.id === selectedByokWorkspaceId)
+      ? selectedByokWorkspaceId
+      : byokWorkspaces[0].id;
+  }, [byokWorkspaces, byokWorkspacesError, selectedByokWorkspaceId]);
+
   React.useEffect(() => {
-    if (byokWorkspacesError) return;
-    if (byokWorkspaces.length === 0) {
-      if (!debouncedByokWorkspaceSearch.trim() && byokWorkspacesTotal === 0) {
-        setSelectedByokWorkspaceId("");
-      }
-      return;
-    }
-    if (!selectedByokWorkspaceId) {
-      setSelectedByokWorkspaceId(byokWorkspaces[0].id);
+    if (isLoadingByokWorkspaces || byokWorkspacesError) return;
+    if (selectedByokWorkspaceId !== effectiveByokWorkspaceId) {
+      setSelectedByokWorkspaceId(effectiveByokWorkspaceId);
     }
   }, [
-    byokWorkspaces,
     byokWorkspacesError,
-    byokWorkspacesTotal,
-    debouncedByokWorkspaceSearch,
+    effectiveByokWorkspaceId,
+    isLoadingByokWorkspaces,
     selectedByokWorkspaceId,
   ]);
 
@@ -534,9 +537,9 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({ section = "all
               />
               <select
                 aria-label="Select workspace for BYOK LLM configuration"
-                value={selectedByokWorkspaceId}
+                value={effectiveByokWorkspaceId}
                 onChange={(event) => setSelectedByokWorkspaceId(event.target.value)}
-                disabled={isLoadingByokWorkspaces || byokWorkspaces.length === 0}
+                disabled={isByokWorkspaceSearchPending || byokWorkspaces.length === 0}
                 className="h-9 rounded-md border border-neutral-200/80 bg-white px-3 text-sm text-neutral-900 focus:outline-none focus:ring-2 focus:ring-neutral-400 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-100"
               >
                 {byokWorkspaces.length === 0 ? (
@@ -577,8 +580,19 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({ section = "all
                 Retry
               </Button>
             </div>
-          ) : selectedByokWorkspaceId ? (
-            <WorkspaceLlmVaultSection workspaceId={selectedByokWorkspaceId} />
+          ) : isByokWorkspaceSearchPending ? (
+            <p
+              role="status"
+              aria-live="polite"
+              className="rounded-lg border border-neutral-200/80 bg-neutral-50/70 p-4 text-xs text-neutral-500 dark:border-neutral-800 dark:bg-neutral-900/50 dark:text-neutral-400"
+            >
+              Updating workspace selection…
+            </p>
+          ) : effectiveByokWorkspaceId ? (
+            <WorkspaceLlmVaultSection
+              key={effectiveByokWorkspaceId}
+              workspaceId={effectiveByokWorkspaceId}
+            />
           ) : null}
         </section>
       )}

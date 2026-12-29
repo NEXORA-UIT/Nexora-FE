@@ -4,6 +4,7 @@ import { fireEvent, render as rtlRender, screen, waitFor, within } from "@testin
 import type { ReactElement } from "react";
 import { SystemAdminPage } from "../SystemAdminPage";
 import { systemAdminApi } from "@/apis/system-admin.api";
+import { workspaceLlmApi } from "@/apis/workspace-llm.api";
 import { useAuthStore } from "@/stores/auth.store";
 
 function render(ui: ReactElement) {
@@ -589,5 +590,89 @@ describe("SystemAdminPage", () => {
     expect(
       await screen.findByText(/showing 2 of 42 workspaces — refine search to narrow results/i),
     ).toBeTruthy();
+  });
+
+  it("keeps BYOK select and vault workspaceId synchronized across A -> B -> empty -> A+B searches", async () => {
+    const getConfigSpy = vi
+      .spyOn(workspaceLlmApi, "getConfig")
+      .mockResolvedValue(null);
+    const testKeySpy = vi.spyOn(workspaceLlmApi, "testKey").mockResolvedValue({
+      provider: "gemini",
+      endpoint: "https://generativelanguage.googleapis.com/v1beta/models",
+      ok: true,
+      statusCode: 200,
+      latencyMs: 50,
+      message: "OK",
+      testedAt: "2026-12-29T00:00:00.000Z",
+    });
+
+    vi.mocked(systemAdminApi.listWorkspaces).mockImplementation(async (params) => {
+      const q = params?.q;
+      if (q === "only-b") {
+        return { items: [frozenWorkspace], total: 1, page: 1, limit: 20 };
+      }
+      if (q === "empty") {
+        return { items: [], total: 0, page: 1, limit: 20 };
+      }
+      if (q === "both") {
+        return { items: [activeWorkspace, frozenWorkspace], total: 2, page: 1, limit: 20 };
+      }
+      return { items: [activeWorkspace], total: 1, page: 1, limit: 20 };
+    });
+
+    try {
+      render(<SystemAdminPage section="ai-usage" />);
+
+      const select = (await screen.findByLabelText(
+        /select workspace for byok llm configuration/i,
+      )) as HTMLSelectElement;
+      await waitFor(() => {
+        expect(select.value).toBe("ws-1");
+        expect(getConfigSpy).toHaveBeenCalledWith("ws-1");
+      });
+
+      const filterInput = screen.getByLabelText(/filter byok workspaces/i);
+
+      // Transition A -> only B: select and vault must both switch to ws-2
+      fireEvent.change(filterInput, { target: { value: "only-b" } });
+      await waitFor(() => {
+        expect(select.value).toBe("ws-2");
+        expect(getConfigSpy).toHaveBeenCalledWith("ws-2");
+      });
+
+      const apiKeyInput = await screen.findByLabelText(/api key/i);
+      fireEvent.change(apiKeyInput, { target: { value: "AIzaTestKey12345678" } });
+      fireEvent.click(screen.getByRole("button", { name: /test key/i }));
+      await waitFor(() => {
+        expect(testKeySpy).toHaveBeenCalledWith("ws-2", {
+          provider: "deepseek",
+          apiKey: "AIzaTestKey12345678",
+        });
+      });
+
+      // Transition B -> empty: vault must be hidden (no stale writes possible)
+      fireEvent.change(filterInput, { target: { value: "empty" } });
+      await waitFor(() => {
+        expect(select.value).toBe("");
+        expect(screen.queryByRole("button", { name: /save key/i })).toBeNull();
+      });
+
+      // Transition empty -> both (ws-1, ws-2), select ws-2, keep ws-2 when still present
+      fireEvent.change(filterInput, { target: { value: "both" } });
+      await waitFor(() => {
+        expect(select.value).toBe("ws-1");
+      });
+      fireEvent.change(select, { target: { value: "ws-2" } });
+      await waitFor(() => {
+        expect(select.value).toBe("ws-2");
+      });
+      fireEvent.click(screen.getByRole("button", { name: /^refresh$/i }));
+      await waitFor(() => {
+        expect(select.value).toBe("ws-2");
+      });
+    } finally {
+      getConfigSpy.mockRestore();
+      testKeySpy.mockRestore();
+    }
   });
 });
