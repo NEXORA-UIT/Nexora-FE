@@ -34,6 +34,11 @@ class FakeSocketIo {
     return this;
   }
 
+  removeAllListeners() {
+    this.handlers.clear();
+    return this;
+  }
+
   emit(event: string, payload?: unknown, ack?: (res: unknown) => void) {
     this.emitted.push({ event, payload, ack });
     return this;
@@ -205,6 +210,7 @@ describe("Socket.IO RealtimeProvider", () => {
       event: "board:leave",
       payload: { boardId: BOARD_ID },
     });
+    expect(typeof activeSockets[0].emitted[1].ack).toBe("function");
     unmount();
     expect(activeSockets[0].disconnected).toBe(true);
   });
@@ -222,12 +228,24 @@ describe("Socket.IO RealtimeProvider", () => {
     expect(result.current.isJoined).toBe(false);
   });
 
-  it("refreshes workspace data on workspace:changed, visible/focus, and reconnect", async () => {
+  it("joins workspace room, refreshes on workspace:changed, visible/focus, reconnect, and leaves with ACK", async () => {
     Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
     const reload = vi.fn().mockResolvedValue(undefined);
-    const { unmount } = renderHook(() => useWorkspaceRealtime("workspace-1", reload), { wrapper });
+    let subscribed = true;
+    const { rerender, unmount } = renderHook(
+      ({ active }: { active: boolean }) =>
+        useWorkspaceRealtime(active ? "workspace-1" : undefined, reload),
+      { wrapper, initialProps: { active: subscribed } }
+    );
     await waitFor(() => expect(sockets).toHaveLength(1));
     act(() => sockets[0].trigger("connect"));
+
+    expect(sockets[0].emitted[0]).toMatchObject({
+      event: "workspace:join",
+      payload: { workspaceId: "workspace-1" },
+    });
+    expect(typeof sockets[0].emitted[0].ack).toBe("function");
+    act(() => sockets[0].emitted[0].ack?.({ ok: true }));
 
     await act(async () => {
       sockets[0].trigger("workspace:changed", { workspaceId: "workspace-1", change: "BOARD_CREATED" });
@@ -249,8 +267,15 @@ describe("Socket.IO RealtimeProvider", () => {
     });
     expect(reload).toHaveBeenCalledTimes(3);
 
-    unmount();
+    subscribed = false;
+    rerender({ active: subscribed });
+    expect(sockets[0].emitted.at(-1)).toMatchObject({
+      event: "workspace:leave",
+      payload: { workspaceId: "workspace-1" },
+    });
+    expect(typeof sockets[0].emitted.at(-1)?.ack).toBe("function");
     act(() => window.dispatchEvent(new Event("focus")));
     expect(reload).toHaveBeenCalledTimes(3);
+    unmount();
   });
 });

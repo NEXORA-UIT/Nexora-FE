@@ -106,7 +106,7 @@ describe("apiClient Interceptors & Refresh Queue Suite", () => {
   });
 
   describe("Response Interceptor & Token Refresh", () => {
-    it("immediately clears auth and rejects if 401 encountered without refreshToken", async () => {
+    it("attempts cookie refresh on 401 when refreshToken is null and clears auth if refresh returns 401", async () => {
       useAuthStore.getState().setAuth({
         accessToken: "expired-token",
         refreshToken: null as unknown as string,
@@ -122,6 +122,43 @@ describe("apiClient Interceptors & Refresh Queue Suite", () => {
       await expect(apiClient.get("/test-resource")).rejects.toThrow(ApiError);
       expect(useAuthStore.getState().isAuthenticated).toBe(false);
       expect(useAuthStore.getState().accessToken).toBeNull();
+    });
+
+    it("rotates cleanly in cookie-only mode when refresh response omits refreshToken", async () => {
+      useAuthStore.getState().setAuth({
+        accessToken: "expired-token",
+        refreshToken: null as unknown as string,
+        expiresIn: 900,
+        user: { id: "u-cookie", email: "a@b.c", fullName: "A" } as import("@/types").UserProfile,
+      });
+
+      let calls = 0;
+      apiClient.defaults.adapter = async (config) => {
+        calls += 1;
+        if (calls === 1) throw createAxiosError(401, "Token expired");
+        return {
+          data: { ok: true },
+          status: 200,
+          statusText: "OK",
+          headers: {},
+          config,
+        };
+      };
+      vi.spyOn(axios, "post").mockResolvedValueOnce({
+        data: {
+          success: true,
+          data: {
+            accessToken: "fresh-token",
+            expiresIn: 900,
+            user: { id: "u-cookie", email: "a@b.c", fullName: "A" },
+          },
+        },
+      });
+
+      const res = await apiClient.get("/test-resource");
+      expect(res.data).toEqual({ ok: true });
+      expect(useAuthStore.getState().accessToken).toBe("fresh-token");
+      expect(useAuthStore.getState().refreshToken).toBeNull();
     });
 
     it("transparently refreshes token on 401, updates auth store, and retries request", async () => {

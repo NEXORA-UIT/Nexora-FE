@@ -60,15 +60,15 @@ useAuthStore.subscribe((state, previous) => {
   const sameAuthSession =
     state.isAuthenticated === previous.isAuthenticated &&
     (state.user?.id ?? null) === (previous.user?.id ?? null) &&
-    state.refreshToken === previous.refreshToken &&
-    state.accessToken === previous.accessToken;
+    (state.refreshToken ?? null) === (previous.refreshToken ?? null) &&
+    (state.accessToken ?? null) === (previous.accessToken ?? null);
   if (sameAuthSession) return;
   if (
     expectedRotation &&
     state.isAuthenticated &&
-    expectedRotation.previousRefreshToken === previous.refreshToken &&
-    expectedRotation.nextRefreshToken === state.refreshToken &&
-    expectedRotation.nextAccessToken === state.accessToken &&
+    expectedRotation.previousRefreshToken === (previous.refreshToken ?? null) &&
+    expectedRotation.nextRefreshToken === (state.refreshToken ?? null) &&
+    expectedRotation.nextAccessToken === (state.accessToken ?? null) &&
     expectedRotation.userId === (state.user?.id ?? null)
   ) {
     return;
@@ -90,7 +90,7 @@ function refreshSession(session: number, refreshToken: string | null): Promise<v
       if (session !== sessionGeneration) throw sessionChangedError();
       const tokens = response.data.data;
       expectedRotation = {
-        previousRefreshToken: refreshToken,
+        previousRefreshToken: refreshToken ?? null,
         nextRefreshToken: tokens.refreshToken ?? null,
         nextAccessToken: tokens.accessToken ?? null,
         userId: tokens.user?.id ?? null,

@@ -15,6 +15,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { authApi } from "@/apis/auth.api";
 import { useAuthStore } from "@/stores/auth.store";
 import { ROUTES } from "@/constants/routes";
 
@@ -47,9 +48,15 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
   const clearAuth = useAuthStore((state) => state.clearAuth);
   const navigate = useNavigate();
 
-  const handleSignOut = () => {
-    clearAuth();
-    navigate(ROUTES.LOGIN);
+  const handleSignOut = async () => {
+    try {
+      await authApi.logout();
+    } catch {
+      // Clear local session even if server logout fails or access token expired.
+    } finally {
+      clearAuth();
+      navigate(ROUTES.LOGIN);
+    }
   };
 
   const sidebarContent = (

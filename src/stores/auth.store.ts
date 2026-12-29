@@ -22,7 +22,7 @@ export const useAuthStore = create<AuthState>()(
       setAuth: (tokens: AuthTokens) =>
         set({
           accessToken: tokens.accessToken,
-          refreshToken: tokens.refreshToken,
+          refreshToken: tokens.refreshToken ?? null,
           user: tokens.user,
           isAuthenticated: true,
         }),
@@ -52,6 +52,7 @@ export const useAuthStore = create<AuthState>()(
     }),
     {
       name: "nexora_auth",
+      version: 1,
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({
         // Refresh token is managed via HttpOnly cookie and never persisted to localStorage.
@@ -59,6 +60,26 @@ export const useAuthStore = create<AuthState>()(
         user: state.user,
         isAuthenticated: state.isAuthenticated,
       }),
-    }
-  )
+      migrate: (persistedState) => {
+        if (!persistedState || typeof persistedState !== "object") {
+          return persistedState as AuthState;
+        }
+        const cleaned = { ...(persistedState as Record<string, unknown>) };
+        delete cleaned.refreshToken;
+        return cleaned as unknown as AuthState;
+      },
+      merge: (persistedState, currentState) => {
+        if (!persistedState || typeof persistedState !== "object") {
+          return currentState;
+        }
+        const cleaned = { ...(persistedState as Record<string, unknown>) };
+        delete cleaned.refreshToken;
+        return {
+          ...currentState,
+          ...cleaned,
+          refreshToken: null,
+        };
+      },
+    },
+  ),
 );

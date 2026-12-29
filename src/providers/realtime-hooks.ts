@@ -216,6 +216,8 @@ export function useWorkspaceRealtime(
       });
     };
 
+    const unsubscribeWorkspace = client.subscribeWorkspace(workspaceId);
+
     const unsubscribeStatus = client.onStatus((status) => {
       if (status === "reconnecting") {
         wasConnected = false;
@@ -248,6 +250,7 @@ export function useWorkspaceRealtime(
 
     return () => {
       disposed = true;
+      unsubscribeWorkspace();
       unsubscribeStatus();
       unsubscribeEvents();
       document.removeEventListener("visibilitychange", handleVisibilityChange);
