@@ -592,3 +592,59 @@ export function mapProposalError(err: unknown): ProposalActionError {
     preserveIdempotencyKey: true,
   };
 }
+
+export interface PartitionedConversationProposals {
+  byMessageId: Map<string, AiProposalSummary[]>;
+  unassignedPending: AiProposalSummary[];
+  unassignedResolved: AiProposalSummary[];
+}
+
+export function partitionConversationProposals(
+  messages: ReadonlyArray<{ id: string; proposalIds?: string[] }>,
+  conversationProposals: ReadonlyArray<AiProposalSummary>,
+  proposalsLookup?: ReadonlyMap<string, AiProposalSummary>
+): PartitionedConversationProposals {
+  const byId = new Map<string, AiProposalSummary>();
+  if (proposalsLookup) {
+    proposalsLookup.forEach((value, key) => byId.set(key, value));
+  }
+  for (const prop of conversationProposals) {
+    if (!byId.has(prop.id)) byId.set(prop.id, prop);
+  }
+
+  const byMessageId = new Map<string, AiProposalSummary[]>();
+  const assignedIds = new Set<string>();
+
+  for (const msg of messages) {
+    const items: AiProposalSummary[] = [];
+    const candidateIds: string[] = [...(msg.proposalIds ?? [])];
+    for (const prop of conversationProposals) {
+      if (prop.messageId === msg.id && !candidateIds.includes(prop.id)) {
+        candidateIds.push(prop.id);
+      }
+    }
+    for (const id of candidateIds) {
+      if (assignedIds.has(id)) continue;
+      const resolved = byId.get(id);
+      if (!resolved) continue;
+      assignedIds.add(id);
+      items.push(resolved);
+    }
+    if (items.length > 0) byMessageId.set(msg.id, items);
+  }
+
+  const unassignedPending: AiProposalSummary[] = [];
+  const unassignedResolved: AiProposalSummary[] = [];
+  for (const prop of conversationProposals) {
+    if (assignedIds.has(prop.id)) continue;
+    assignedIds.add(prop.id);
+    const meta = extractProposalMeta(prop);
+    if (prop.status === "PENDING" && !meta.isExpired) {
+      unassignedPending.push(prop);
+    } else {
+      unassignedResolved.push(prop);
+    }
+  }
+
+  return { byMessageId, unassignedPending, unassignedResolved };
+}

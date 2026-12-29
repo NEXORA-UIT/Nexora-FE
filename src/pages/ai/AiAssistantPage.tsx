@@ -26,6 +26,8 @@ import {
   PromptSuggestionsGrid,
   ProposalReviewCard,
 } from "@/components/ai-copilot";
+import { ProposalResolvedChip } from "@/components/ai-copilot/ProposalResolvedChip";
+import { partitionConversationProposals } from "@/components/ai-copilot/proposal-utils";
 import { useAiProposalRealtime } from "@/components/ai-copilot/useAiProposalRealtime";
 import { Button } from "@/components/ui/button";
 import {
@@ -669,32 +671,52 @@ export const AiAssistantPage: React.FC = () => {
                 {!isLocked && <PromptSuggestionsGrid onSelectPrompt={handleSend} className="mt-6" />}
               </div>
             ) : (
-              <>
-                {messages.map((msg) => {
-                  const msgProposals = (msg.proposalIds ?? [])
-                    .map((id) => proposalsById.get(id))
-                    .filter((p): p is AiProposalSummary => Boolean(p));
-                  return (
-                    <ChatMessageItem
-                      key={msg.id}
-                      message={msg}
-                      proposals={msgProposals}
-                      renderProposals={renderProposalCards}
-                      onSelectCard={handleSelectCard}
-                      onSelectDoc={handleSelectDoc}
-                    />
-                  );
-                })}
+              (() => {
+                const partitioned = partitionConversationProposals(
+                  messages,
+                  conversationProposals,
+                  proposalsById
+                );
+                const handleOpenProposalPanelFromChip = () => {
+                  setProposalFilter("ALL");
+                  setIsProposalsPanelOpen(true);
+                  if (currentBoardId) {
+                    void loadBoardProposals(currentBoardId, "ALL");
+                  }
+                };
+                return (
+                  <>
+                    {messages.map((msg) => (
+                      <ChatMessageItem
+                        key={msg.id}
+                        message={msg}
+                        proposals={partitioned.byMessageId.get(msg.id) ?? []}
+                        renderProposals={renderProposalCards}
+                        onOpenProposalPanel={handleOpenProposalPanelFromChip}
+                        onSelectCard={handleSelectCard}
+                        onSelectDoc={handleSelectDoc}
+                      />
+                    ))}
 
-                {/* Conversation-level proposals loaded from GET /conversations/:id (since BE does not link messageId) */}
-                {conversationProposals.length > 0 &&
-                  !messages.some((m) => (m.proposalIds?.length ?? 0) > 0) && (
-                    <div className="rounded-2xl border border-neutral-200/80 bg-white px-4 pb-3 pt-1 shadow-xs">
-                      {renderProposalCards(conversationProposals)}
-                    </div>
-                  )}
+                    {partitioned.unassignedPending.length > 0 && (
+                      <div className="rounded-xl border border-neutral-200/80 bg-white px-4 pb-3 pt-1 shadow-xs">
+                        {renderProposalCards(partitioned.unassignedPending)}
+                      </div>
+                    )}
 
-                {isThinking && (thinkingStep || activeStreamingMsg) && (
+                    {partitioned.unassignedResolved.length > 0 && (
+                      <div className="space-y-1.5">
+                        {partitioned.unassignedResolved.map((proposal) => (
+                          <ProposalResolvedChip
+                            key={proposal.id}
+                            proposal={proposal}
+                            onOpenProposalPanel={handleOpenProposalPanelFromChip}
+                          />
+                        ))}
+                      </div>
+                    )}
+
+                    {isThinking && (thinkingStep || activeStreamingMsg) && (
                   <div
                     role="status"
                     aria-live="polite"
@@ -715,8 +737,10 @@ export const AiAssistantPage: React.FC = () => {
                   </div>
                 )}
 
-                <div ref={messagesEndRef} />
-              </>
+                    <div ref={messagesEndRef} />
+                  </>
+                );
+              })()
             )}
           </div>
 

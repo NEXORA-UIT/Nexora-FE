@@ -539,4 +539,101 @@ describe("AiAssistantPage", () => {
     );
     expect(await screen.findByText("Recovered live response")).toBeDefined();
   });
+
+  it("renders inline and legacy proposals exactly once and opens Proposals panel on chip View", async () => {
+    render(
+      <MemoryRouter initialEntries={["/assistant?boardId=board-1"]}>
+        <Routes>
+          <Route path="/assistant" element={<AiAssistantPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText("Sprint Goals")).toBeDefined();
+
+    act(() => {
+      useAiCopilotStore.setState({
+        activeBoardId: "board-1",
+        activeConversationId: "conv-1",
+        messages: [
+          {
+            id: "msg-1",
+            sender: "assistant",
+            text: "First reply",
+            timestamp: "10:00",
+            proposalIds: ["prop-ok-1"],
+          },
+          {
+            id: "msg-2",
+            sender: "assistant",
+            text: "Second reply",
+            timestamp: "10:05",
+            proposalIds: ["prop-pend-1"],
+          },
+        ],
+        proposalsByConversation: {
+          "conv-1": [
+            {
+              id: "prop-ok-1",
+              boardId: "board-1",
+              conversationId: "conv-1",
+              messageId: "msg-1",
+              requestedBy: "u-1",
+              actionType: "CREATE_CARD",
+              status: "APPROVED",
+              summary: "Approved inline summary",
+              createdAt: "2026-12-20T00:00:00.000Z",
+            },
+            {
+              id: "prop-pend-1",
+              boardId: "board-1",
+              conversationId: "conv-1",
+              messageId: "msg-2",
+              requestedBy: "u-1",
+              actionType: "CREATE_CARD",
+              status: "PENDING",
+              summary: "Pending inline summary",
+              payloadJson: { title: "Task", priority: "LOW" },
+              expiresAt: "2099-01-01T00:00:00.000Z",
+              createdAt: "2026-12-20T00:05:00.000Z",
+            },
+            {
+              id: "prop-leg-1",
+              boardId: "board-1",
+              conversationId: "conv-1",
+              messageId: null,
+              requestedBy: "u-1",
+              actionType: "MOVE_CARD",
+              status: "APPROVED",
+              summary: "Legacy approved summary",
+              createdAt: "2026-12-20T00:06:00.000Z",
+            },
+          ],
+        },
+        allProposalsByBoard: {
+          "board-1": [
+            {
+              id: "prop-ok-1",
+              boardId: "board-1",
+              conversationId: "conv-1",
+              messageId: "msg-1",
+              requestedBy: "u-1",
+              actionType: "CREATE_CARD",
+              status: "APPROVED",
+              summary: "Approved inline summary",
+              createdAt: "2026-12-20T00:00:00.000Z",
+            },
+          ],
+        },
+      });
+    });
+
+    expect(screen.getAllByText(/Approved inline summary/i)).toHaveLength(1);
+    expect(screen.getAllByText(/Pending inline summary/i)).toHaveLength(1);
+    expect(screen.getAllByText(/Legacy approved summary/i)).toHaveLength(1);
+    expect(screen.getAllByTestId("proposal-resolved-chip")).toHaveLength(2);
+
+    fireEvent.click(screen.getAllByRole("button", { name: /^View$/i })[0]);
+    expect(await screen.findByText(/Board Proposals/i)).toBeDefined();
+  });
 });

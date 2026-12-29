@@ -172,4 +172,83 @@ describe("AiCopilotDrawer", () => {
     });
     expect(listPropSpy).toHaveBeenCalled();
   });
+
+  it("uses z-50 without transition-all and deduplicates inline vs legacy proposals", async () => {
+    vi.spyOn(aiApi, "listProposals").mockResolvedValue([]);
+    useAiCopilotStore.setState({
+      activeConversationId: "conv-dedup",
+      messages: [
+        {
+          id: "msg-1",
+          sender: "assistant",
+          text: "First reply",
+          timestamp: "10:00",
+          proposalIds: ["prop-approved-inline"],
+        },
+        {
+          id: "msg-2",
+          sender: "assistant",
+          text: "Second reply",
+          timestamp: "10:05",
+          proposalIds: ["prop-pending-inline"],
+        },
+      ],
+      proposalsByConversation: {
+        "conv-dedup": [
+          {
+            id: "prop-approved-inline",
+            boardId: "b-1",
+            conversationId: "conv-dedup",
+            messageId: "msg-1",
+            requestedBy: "u-1",
+            actionType: "CREATE_CARD",
+            status: "APPROVED",
+            summary: "Approved inline item",
+            createdAt: "2026-12-20T00:00:00.000Z",
+          },
+          {
+            id: "prop-pending-inline",
+            boardId: "b-1",
+            conversationId: "conv-dedup",
+            messageId: "msg-2",
+            requestedBy: "u-1",
+            actionType: "CREATE_CARD",
+            status: "PENDING",
+            summary: "Pending inline item",
+            payloadJson: { title: "New Task", priority: "LOW" },
+            expiresAt: "2099-01-01T00:00:00.000Z",
+            createdAt: "2026-12-20T00:05:00.000Z",
+          },
+          {
+            id: "prop-legacy-null",
+            boardId: "b-1",
+            conversationId: "conv-dedup",
+            messageId: null,
+            requestedBy: "u-1",
+            actionType: "MOVE_CARD",
+            status: "APPROVED",
+            summary: "Legacy approved item",
+            createdAt: "2026-12-20T00:06:00.000Z",
+          },
+        ],
+      },
+    });
+
+    render(
+      <MemoryRouter>
+        <AiCopilotDrawer boardId="b-1" onSelectCard={vi.fn()} />
+      </MemoryRouter>
+    );
+
+    const aside = screen.getByLabelText("AI Copilot Drawer");
+    expect(aside.className).toContain("z-50");
+    expect(aside.className).not.toContain("transition-all");
+
+    // Each proposal appears exactly once (inline or legacy bottom fallback).
+    expect(screen.getAllByText(/Approved inline item/i)).toHaveLength(1);
+    expect(screen.getAllByText(/Pending inline item/i)).toHaveLength(1);
+    expect(screen.getAllByText(/Legacy approved item/i)).toHaveLength(1);
+    expect(screen.getAllByTestId("proposal-card-prop-pending-inline")).toHaveLength(1);
+    expect(screen.getAllByTestId("proposal-resolved-chip")).toHaveLength(2);
+  });
 });
