@@ -2,24 +2,29 @@ import React from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { AlertTriangle, CheckCircle2, Info, Loader2, Sparkles, User } from "lucide-react";
-import type { AiCitation, AiProposalSummary, ChatMessage } from "@/types/ai";
+import type { AiCitation, AiProposalSummary, ChatMessage, GitHubReference } from "@/types/ai";
 import { cn } from "@/lib/utils";
 import { CitationsBlock } from "./CitationsBlock";
+import { GitHubReferencesBlock } from "./GitHubReferencesBlock";
 import { InlineCardBadge } from "./InlineCardBadge";
 import { InlineDocBadge } from "./InlineDocBadge";
+import { InlineGitHubBadge } from "./InlineGitHubBadge";
+import { ProposalResolvedChip } from "./ProposalResolvedChip";
 import { ProposalSummarySlot } from "./ProposalSummarySlot";
 import { ReferencedCardsBlock } from "./ReferencedCardsBlock";
+import { extractProposalMeta } from "./proposal-utils";
 
 export interface ChatMessageItemProps {
   message: ChatMessage;
   proposals?: AiProposalSummary[];
   onSelectCard?: (cardId: string) => void;
   onSelectDoc?: (citation: AiCitation) => void;
+  onOpenProposalPanel?: (proposal: AiProposalSummary) => void;
   renderProposals?: (proposals: AiProposalSummary[]) => React.ReactNode;
   className?: string;
 }
 
-const TOKEN_REGEX = /(\[(?:C|S)\d+\])/g;
+const TOKEN_REGEX = /(\[(?:C|S|G)\d+\])/g;
 
 function isSafeHref(href: string | undefined): boolean {
   if (!href) return false;
@@ -40,6 +45,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
   proposals = [],
   onSelectCard,
   onSelectDoc,
+  onOpenProposalPanel,
   renderProposals,
   className,
 }) => {
@@ -60,6 +66,28 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
     });
     return map;
   }, [message.citations]);
+
+  const githubMap = React.useMemo(() => {
+    const map = new Map<string, GitHubReference>();
+    (message.githubReferences ?? []).forEach((ref, idx) => {
+      map.set(ref.label || `[G${idx + 1}]`, ref);
+    });
+    return map;
+  }, [message.githubReferences]);
+
+  const { pendingProposals, resolvedProposals } = React.useMemo(() => {
+    const pending: AiProposalSummary[] = [];
+    const resolved: AiProposalSummary[] = [];
+    for (const prop of proposals) {
+      const meta = extractProposalMeta(prop);
+      if (prop.status === "PENDING" && !meta.isExpired) {
+        pending.push(prop);
+      } else {
+        resolved.push(prop);
+      }
+    }
+    return { pendingProposals: pending, resolvedProposals: resolved };
+  }, [proposals]);
 
   const renderInlineTokens = React.useCallback(
     (children: React.ReactNode): React.ReactNode =>
@@ -117,10 +145,21 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
             );
           }
 
+          if (/^\[G\d+\]$/.test(part)) {
+            const ref = githubMap.get(part);
+            return (
+              <InlineGitHubBadge
+                key={`g-${idx}-${ref?.repo ?? "miss"}`}
+                label={part}
+                reference={ref}
+              />
+            );
+          }
+
           return <React.Fragment key={`t-${idx}`}>{part}</React.Fragment>;
         });
       }),
-    [cardMap, docMap, onSelectCard, onSelectDoc]
+    [cardMap, docMap, githubMap, onSelectCard, onSelectDoc]
   );
 
   if (isUser) {
@@ -270,13 +309,29 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
             <CitationsBlock citations={message.citations} onSelectDoc={onSelectDoc} />
           )}
 
-          {/* Proposal Slot for FE#16 */}
-          {proposals.length > 0 &&
+          {/* GitHub References Block */}
+          {message.githubReferences && message.githubReferences.length > 0 && (
+            <GitHubReferencesBlock references={message.githubReferences} />
+          )}
+
+          {/* Pending proposals render full card; resolved proposals collapse to 1-line chip */}
+          {pendingProposals.length > 0 &&
             (renderProposals ? (
-              renderProposals(proposals)
+              renderProposals(pendingProposals)
             ) : (
-              <ProposalSummarySlot proposals={proposals} />
+              <ProposalSummarySlot proposals={pendingProposals} />
             ))}
+          {resolvedProposals.length > 0 && (
+            <div className="mt-2.5 space-y-1.5 border-t border-neutral-100 pt-2">
+              {resolvedProposals.map((proposal) => (
+                <ProposalResolvedChip
+                  key={proposal.id}
+                  proposal={proposal}
+                  onOpenProposalPanel={onOpenProposalPanel}
+                />
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="mt-1 flex flex-wrap items-center gap-2 px-1 text-[10px] text-neutral-400">
