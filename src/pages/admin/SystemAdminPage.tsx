@@ -132,6 +132,7 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({ section = "all
   const [workspacesError, setWorkspacesError] = React.useState<string | null>(null);
   const [selectedByokWorkspaceId, setSelectedByokWorkspaceId] = React.useState<string>("");
   const [byokWorkspaces, setByokWorkspaces] = React.useState<AdminWorkspaceItem[]>([]);
+  const [byokWorkspacesTotal, setByokWorkspacesTotal] = React.useState(0);
   const [byokWorkspaceSearch, setByokWorkspaceSearch] = React.useState("");
   const [isLoadingByokWorkspaces, setIsLoadingByokWorkspaces] = React.useState(false);
   const [byokWorkspacesError, setByokWorkspacesError] = React.useState<string | null>(null);
@@ -244,6 +245,7 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({ section = "all
       });
       if (requestId !== byokWorkspacesRequestIdRef.current) return;
       setByokWorkspaces(response.items);
+      setByokWorkspacesTotal(response.total);
     } catch (error) {
       if (requestId !== byokWorkspacesRequestIdRef.current) return;
       const message = getUserFacingApiError(
@@ -251,8 +253,8 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({ section = "all
         "Failed to load workspaces for BYOK configuration.",
       );
       setByokWorkspaces([]);
+      setByokWorkspacesTotal(0);
       setByokWorkspacesError(message);
-      toast.error(message);
     } finally {
       if (requestId === byokWorkspacesRequestIdRef.current) {
         setIsLoadingByokWorkspaces(false);
@@ -273,14 +275,23 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({ section = "all
   }, [loadByokWorkspaces, section]);
 
   React.useEffect(() => {
+    if (byokWorkspacesError) return;
     if (byokWorkspaces.length === 0) {
-      setSelectedByokWorkspaceId("");
+      if (!debouncedByokWorkspaceSearch.trim() && byokWorkspacesTotal === 0) {
+        setSelectedByokWorkspaceId("");
+      }
       return;
     }
-    if (!byokWorkspaces.some((ws) => ws.id === selectedByokWorkspaceId)) {
+    if (!selectedByokWorkspaceId) {
       setSelectedByokWorkspaceId(byokWorkspaces[0].id);
     }
-  }, [byokWorkspaces, selectedByokWorkspaceId]);
+  }, [
+    byokWorkspaces,
+    byokWorkspacesError,
+    byokWorkspacesTotal,
+    debouncedByokWorkspaceSearch,
+    selectedByokWorkspaceId,
+  ]);
 
   const handleRefreshAll = () => {
     const tasks: Array<Promise<void>> = [];
@@ -530,7 +541,11 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({ section = "all
               >
                 {byokWorkspaces.length === 0 ? (
                   <option value="">
-                    {isLoadingByokWorkspaces ? "Loading workspaces…" : "No workspaces available"}
+                    {isLoadingByokWorkspaces
+                      ? "Loading workspaces…"
+                      : byokWorkspacesError
+                        ? "Unable to load workspaces"
+                        : "No workspaces available"}
                   </option>
                 ) : (
                   byokWorkspaces.map((ws) => (
@@ -542,6 +557,11 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({ section = "all
               </select>
             </div>
           </div>
+          {!byokWorkspacesError && byokWorkspacesTotal > byokWorkspaces.length ? (
+            <p className="text-xs text-neutral-500 dark:text-neutral-400">
+              Showing {byokWorkspaces.length} of {byokWorkspacesTotal} workspaces — refine search to narrow results.
+            </p>
+          ) : null}
           {byokWorkspacesError ? (
             <div
               role="alert"

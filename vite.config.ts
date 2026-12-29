@@ -30,7 +30,6 @@ export default defineConfig({
           "vendor-dnd": ["@dnd-kit/core", "@dnd-kit/sortable", "@dnd-kit/utilities"],
           "vendor-markdown": ["react-markdown", "remark-gfm"],
           "vendor-motion": ["gsap", "@gsap/react"],
-          "vendor-realtime": ["socket.io-client"],
         },
       },
     },

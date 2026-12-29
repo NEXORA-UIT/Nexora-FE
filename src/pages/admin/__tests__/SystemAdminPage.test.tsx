@@ -562,6 +562,9 @@ describe("SystemAdminPage", () => {
 
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toMatch(/failed to load workspaces for byok configuration/i);
+    expect(
+      screen.getByRole("option", { name: /unable to load workspaces/i }),
+    ).toBeTruthy();
 
     fireEvent.click(within(alert).getByRole("button", { name: /^retry$/i }));
 
@@ -571,5 +574,20 @@ describe("SystemAdminPage", () => {
 
     const select = screen.getByLabelText(/select workspace for byok llm configuration/i);
     expect(within(select).getByRole("option", { name: "Core Platform" })).toBeTruthy();
+  });
+
+  it("shows truncation notice when total BYOK workspaces exceed page limit", async () => {
+    vi.mocked(systemAdminApi.listWorkspaces).mockResolvedValueOnce({
+      items: [activeWorkspace, frozenWorkspace],
+      total: 42,
+      page: 1,
+      limit: 20,
+    });
+
+    render(<SystemAdminPage section="ai-usage" />);
+
+    expect(
+      await screen.findByText(/showing 2 of 42 workspaces — refine search to narrow results/i),
+    ).toBeTruthy();
   });
 });

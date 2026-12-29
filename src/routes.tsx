@@ -9,6 +9,7 @@ import {
   SystemAdminRoute,
 } from "@/components/auth";
 import { RouteFallback } from "@/components/common/RouteFallback";
+import { RouteErrorFallback } from "@/components/common/ErrorBoundary";
 import { ROUTES } from "@/constants/routes";
 
 const LandingPage = React.lazy(() =>
@@ -49,10 +50,12 @@ const SettingsPage = React.lazy(() =>
   })),
 );
 const BoardsPage = React.lazy(() =>
-  import("@/pages/boards").then((m) => ({ default: m.BoardsPage })),
+  import("@/pages/boards/BoardsPage").then((m) => ({ default: m.BoardsPage })),
 );
 const BoardDetailPage = React.lazy(() =>
-  import("@/pages/boards").then((m) => ({ default: m.BoardDetailPage })),
+  import("@/pages/boards/BoardDetailPage").then((m) => ({
+    default: m.BoardDetailPage,
+  })),
 );
 const UnderDevelopmentPage = React.lazy(() =>
   import("@/pages/UnderDevelopmentPage").then((m) => ({
@@ -104,6 +107,7 @@ export const router = createBrowserRouter([
   {
     path: ROUTES.LANDING,
     element: withSuspense(<LandingPage />),
+    errorElement: <RouteErrorFallback />,
   },
 
   // Authenticated App Workspace Layout
@@ -113,6 +117,7 @@ export const router = createBrowserRouter([
         <AppLayout />
       </ProtectedRoute>
     ),
+    errorElement: <RouteErrorFallback />,
     children: [
       {
         path: ROUTES.HOME,
@@ -179,6 +184,7 @@ export const router = createBrowserRouter([
         </SystemAdminRoute>
       </ProtectedRoute>
     ),
+    errorElement: <RouteErrorFallback />,
     children: [
       {
         index: true,
@@ -210,6 +216,7 @@ export const router = createBrowserRouter([
   // Authentication Flow Layout
   {
     element: <AuthLayout />,
+    errorElement: <RouteErrorFallback />,
     children: [
       {
         path: ROUTES.LOGIN,
@@ -260,5 +267,6 @@ export const router = createBrowserRouter([
   {
     path: "*",
     element: withSuspense(<NotFoundPage />),
+    errorElement: <RouteErrorFallback />,
   },
 ]);
