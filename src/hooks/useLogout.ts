@@ -26,7 +26,7 @@ export function useLogout() {
       } finally {
         setIsLoggingOut(false);
         options?.onBeforeRedirect?.();
-        clearAuth();
+        clearAuth({ broadcast: true });
         navigate(ROUTES.LOGIN);
       }
     },

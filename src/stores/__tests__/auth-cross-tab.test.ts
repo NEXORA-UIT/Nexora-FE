@@ -75,7 +75,7 @@ describe("cross-tab logout synchronization", () => {
     }
   });
 
-  it("broadcasts token-free logout marker on local clearAuth", () => {
+  it("broadcasts token-free logout marker only on explicit local logout", () => {
     useAuthStore.getState().setAuth({
       accessToken: "at-never-broadcast",
       refreshToken: "rt-never-broadcast",
@@ -83,7 +83,7 @@ describe("cross-tab logout synchronization", () => {
       user: mockUser,
     });
 
-    useAuthStore.getState().clearAuth();
+    useAuthStore.getState().clearAuth({ broadcast: true });
 
     const raw = localStorage.getItem("nexora_auth_logout");
     expect(raw).not.toBeNull();
@@ -92,6 +92,20 @@ describe("cross-tab logout synchronization", () => {
     const parsed = JSON.parse(raw!) as Record<string, unknown>;
     expect(parsed.type).toBe("LOGOUT");
     expect(parsed.sourceTabId).toBe(_authSyncTesting.getTabId());
+  });
+
+  it("does not broadcast cross-tab logout on automatic local clearAuth()", () => {
+    useAuthStore.getState().setAuth({
+      accessToken: "at-local-clear",
+      refreshToken: "rt-local-clear",
+      expiresIn: 900,
+      user: mockUser,
+    });
+
+    useAuthStore.getState().clearAuth();
+
+    expect(useAuthStore.getState().isAuthenticated).toBe(false);
+    expect(localStorage.getItem("nexora_auth_logout")).toBeNull();
   });
 
   it("ignores stale logout broadcast from before a newer login session", () => {
@@ -221,6 +235,127 @@ describe("cross-tab logout synchronization", () => {
     } finally {
       siblingChannel.close();
       unsub();
+    }
+  });
+
+  it("does not broadcast logout when automatic /auth/refresh returns 401 (losing tab)", async () => {
+    useAuthStore.getState().setAuth({
+      accessToken: "expired-at",
+      refreshToken: "",
+      expiresIn: 900,
+      user: mockUser,
+    });
+    localStorage.removeItem("nexora_auth_logout");
+
+    vi.spyOn(axios, "post").mockRejectedValueOnce(
+      Object.assign(new Error("Refresh unauthorized"), {
+        isAxiosError: true,
+        response: {
+          status: 401,
+          statusText: "Unauthorized",
+          headers: {},
+          data: { error: { code: "UNAUTHORIZED", message: "Token reused" } },
+        },
+      }),
+    );
+
+    const originalAdapter = apiClient.defaults.adapter;
+    apiClient.defaults.adapter = async (config) => {
+      throw Object.assign(new Error("Unauthorized"), {
+        isAxiosError: true,
+        config,
+        response: {
+          status: 401,
+          statusText: "Unauthorized",
+          headers: {},
+          config,
+          data: { error: { code: "UNAUTHORIZED", message: "Expired" } },
+        },
+      });
+    };
+
+    try {
+      await expect(apiClient.get("/auth/me")).rejects.toMatchObject({ status: 401 });
+      expect(useAuthStore.getState().isAuthenticated).toBe(false);
+      expect(localStorage.getItem("nexora_auth_logout")).toBeNull();
+    } finally {
+      apiClient.defaults.adapter = originalAdapter;
+    }
+  });
+
+  it("adopts sibling tab rotated accessToken under Web Locks without duplicating /auth/refresh or logging out", async () => {
+    useAuthStore.getState().setAuth({
+      accessToken: "stale-at",
+      refreshToken: "",
+      expiresIn: 900,
+      user: mockUser,
+    });
+
+    const originalLocks = navigator.locks;
+    Object.defineProperty(navigator, "locks", {
+      configurable: true,
+      value: {
+        request: async (_name: string, cb: () => Promise<unknown>) => {
+          // Simulate winning sibling tab having rotated nexora_auth while we waited for the lock.
+          localStorage.setItem(
+            "nexora_auth",
+            JSON.stringify({
+              state: {
+                isAuthenticated: true,
+                accessToken: "sibling-rotated-at",
+                user: mockUser,
+              },
+              version: 1,
+            }),
+          );
+          return cb();
+        },
+      },
+    });
+
+    const postSpy = vi.spyOn(axios, "post");
+    let retriedAuthHeader: string | undefined;
+    let attempt = 0;
+    const originalAdapter = apiClient.defaults.adapter;
+    apiClient.defaults.adapter = async (config) => {
+      attempt += 1;
+      if (attempt === 1) {
+        throw Object.assign(new Error("Unauthorized"), {
+          isAxiosError: true,
+          config,
+          response: {
+            status: 401,
+            statusText: "Unauthorized",
+            headers: {},
+            config,
+            data: { error: { code: "UNAUTHORIZED", message: "Expired" } },
+          },
+        });
+      }
+      retriedAuthHeader = config.headers?.Authorization as string | undefined;
+      return {
+        data: { success: true, data: mockUser },
+        status: 200,
+        statusText: "OK",
+        headers: {},
+        config,
+      };
+    };
+
+    try {
+      const res = await apiClient.get("/auth/me");
+      expect(res.status).toBe(200);
+      expect(postSpy).not.toHaveBeenCalled();
+      expect(retriedAuthHeader).toBe("Bearer sibling-rotated-at");
+      expect(useAuthStore.getState().isAuthenticated).toBe(true);
+      expect(useAuthStore.getState().accessToken).toBe("sibling-rotated-at");
+      expect(localStorage.getItem("nexora_auth_logout")).toBeNull();
+    } finally {
+      Object.defineProperty(navigator, "locks", {
+        configurable: true,
+        value: originalLocks,
+      });
+      apiClient.defaults.adapter = originalAdapter;
     }
   });
 });

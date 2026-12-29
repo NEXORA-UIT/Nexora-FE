@@ -77,10 +77,88 @@ useAuthStore.subscribe((state, previous) => {
   refreshFlight = null;
 });
 
+function readPersistedRotatedAuth(
+  tokenBefore: string | null,
+  userIdBefore: string | null,
+): { accessToken: string; user: AuthTokens["user"] } | null {
+  try {
+    if (typeof window === "undefined" || !window.localStorage) return null;
+    const raw = window.localStorage.getItem("nexora_auth");
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as {
+      state?: {
+        isAuthenticated?: boolean;
+        accessToken?: string | null;
+        user?: AuthTokens["user"] | null;
+      };
+    };
+    const state = parsed?.state;
+    if (
+      !state?.isAuthenticated ||
+      !state.accessToken ||
+      state.accessToken === tokenBefore ||
+      !state.user ||
+      (state.user.id ?? null) !== userIdBefore
+    ) {
+      return null;
+    }
+    return { accessToken: state.accessToken, user: state.user };
+  } catch {
+    return null;
+  }
+}
+
+function adoptRotatedAuth(
+  previousRefreshToken: string | null,
+  rotated: { accessToken: string; user: AuthTokens["user"] },
+): void {
+  expectedRotation = {
+    previousRefreshToken,
+    nextRefreshToken: null,
+    nextAccessToken: rotated.accessToken,
+    userId: rotated.user?.id ?? null,
+  };
+  try {
+    useAuthStore.setState({
+      accessToken: rotated.accessToken,
+      refreshToken: null,
+      user: rotated.user,
+      isAuthenticated: true,
+    });
+  } finally {
+    expectedRotation = null;
+  }
+}
+
+async function runWithCrossTabRefreshLock(task: () => Promise<void>): Promise<void> {
+  if (
+    typeof navigator !== "undefined" &&
+    navigator.locks &&
+    typeof navigator.locks.request === "function"
+  ) {
+    await navigator.locks.request("nexora_auth_refresh", () => task());
+    return;
+  }
+  await task();
+}
+
 function refreshSession(session: number, refreshToken: string | null): Promise<void> {
   if (refreshFlight?.session === session) return refreshFlight.promise;
   const flight = { session, promise: Promise.resolve() };
-  flight.promise = (async () => {
+  const tokenBefore = useAuthStore.getState().accessToken;
+  const userIdBefore = useAuthStore.getState().user?.id ?? null;
+
+  flight.promise = runWithCrossTabRefreshLock(async () => {
+    if (session !== sessionGeneration) throw sessionChangedError();
+
+    // If a sibling tab rotated the HttpOnly cookie while we waited for the lock,
+    // adopt the new accessToken instead of sending a stale single-use refresh.
+    const alreadyRotated = readPersistedRotatedAuth(tokenBefore, userIdBefore);
+    if (alreadyRotated) {
+      adoptRotatedAuth(refreshToken ?? null, alreadyRotated);
+      return;
+    }
+
     try {
       const response = await axios.post<{ success: boolean; data: AuthTokens }>(
         `${API_BASE_URL}/auth/refresh`,
@@ -113,11 +191,18 @@ function refreshSession(session: number, refreshToken: string | null): Promise<v
             );
       // Network/timeout/rate-limit/server failures do not prove the session invalid.
       if (axios.isAxiosError(cause) && cause.response?.status === 401) {
-        useAuthStore.getState().clearAuth();
+        // Without Web Locks, a sibling tab may still have won the single-use cookie race.
+        const rotatedBySibling = readPersistedRotatedAuth(tokenBefore, userIdBefore);
+        if (rotatedBySibling) {
+          adoptRotatedAuth(refreshToken ?? null, rotatedBySibling);
+          return;
+        }
+        // Clear locally only — never broadcast logout to sibling tabs on automatic 401.
+        useAuthStore.getState().clearAuth({ broadcast: false });
       }
       throw error;
     }
-  })().finally(() => {
+  }).finally(() => {
     // An old account's completion must not release the new account's flight.
     if (refreshFlight === flight) refreshFlight = null;
   });

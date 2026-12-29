@@ -129,9 +129,10 @@ export const useAuthStore = create<AuthState>()(
         set({
           accessToken,
         }),
-      clearAuth: () => {
+      clearAuth: (options) => {
         const prevState = get();
-        const shouldBroadcast = !suppressBroadcast && prevState.isAuthenticated;
+        const shouldBroadcast =
+          Boolean(options?.broadcast) && !suppressBroadcast && prevState.isAuthenticated;
         runLocalClearCallbacks();
         sessionStartedAt = 0;
         set({

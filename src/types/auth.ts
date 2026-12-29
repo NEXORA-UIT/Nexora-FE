@@ -182,6 +182,11 @@ export interface OAuthCallbackRequest {
 // Auth Store State Interface
 // ==========================================
 
+export interface ClearAuthOptions {
+  /** Broadcast logout to sibling browser tabs. Only set true for explicit user logout. */
+  broadcast?: boolean;
+}
+
 export interface AuthState {
   accessToken: string | null;
   refreshToken: string | null;
@@ -190,6 +195,6 @@ export interface AuthState {
   setAuth: (tokens: AuthTokens) => void;
   setUser: (user: UserProfile) => void;
   setAccessToken: (accessToken: string) => void;
-  clearAuth: () => void;
+  clearAuth: (options?: ClearAuthOptions) => void;
 }
 
