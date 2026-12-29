@@ -1,6 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import axios, { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from "axios";
-import { apiClient, ApiError, _resetClientStateForTesting } from "../client";
+import {
+  apiClient,
+  ApiError,
+  getAuthSessionGeneration,
+  _resetClientStateForTesting,
+} from "../client";
 import { useAuthStore } from "@/stores/auth.store";
 
 function createAxiosError(
@@ -112,6 +117,7 @@ describe("apiClient Interceptors & Refresh Queue Suite", () => {
       apiClient.defaults.adapter = async () => {
         throw createAxiosError(401, "Token expired");
       };
+      vi.spyOn(axios, "post").mockRejectedValueOnce(createAxiosError(401, "No refresh cookie"));
 
       await expect(apiClient.get("/test-resource")).rejects.toThrow(ApiError);
       expect(useAuthStore.getState().isAuthenticated).toBe(false);
@@ -167,7 +173,7 @@ describe("apiClient Interceptors & Refresh Queue Suite", () => {
       expect(spyRefreshPost).toHaveBeenCalledWith(
         "/api/v1/auth/refresh",
         { refreshToken: "valid-refresh-token" },
-        { timeout: 15000 }
+        { timeout: 15000, withCredentials: true }
       );
       expect(attempts).toBe(2);
       expect(response.data.message).toBe("Retried successfully");
@@ -619,5 +625,143 @@ describe("apiClient Interceptors & Refresh Queue Suite", () => {
         });
       }
     );
+
+    it("never persists refreshToken in localStorage['nexora_auth']", () => {
+      useAuthStore.getState().setAuth({
+        accessToken: "access-persisted",
+        refreshToken: "secret-refresh-token",
+        expiresIn: 900,
+        user: {
+          id: "u-cookie-1",
+          email: "cookie@nexora.io",
+          fullName: "Cookie User",
+          avatarUrl: null,
+          status: "ACTIVE",
+          createdAt: "2026-10-09T00:00:00.000Z",
+          updatedAt: "2026-10-09T00:00:00.000Z",
+        },
+      });
+
+      const raw = localStorage.getItem("nexora_auth");
+      expect(raw).not.toBeNull();
+      const parsed = JSON.parse(raw!) as { state: Record<string, unknown> };
+      expect(parsed.state.accessToken).toBe("access-persisted");
+      expect(parsed.state.isAuthenticated).toBe(true);
+      expect(parsed.state).not.toHaveProperty("refreshToken");
+    });
+
+    it("refreshes in HttpOnly cookie-only mode when refreshToken is null", async () => {
+      const user = {
+        id: "u-cookie-2",
+        email: "cookie2@nexora.io",
+        fullName: "Cookie Two",
+        avatarUrl: null,
+        status: "ACTIVE" as const,
+        createdAt: "2026-10-09T00:00:00.000Z",
+        updatedAt: "2026-10-09T00:00:00.000Z",
+      };
+      useAuthStore.setState({
+        accessToken: "expired-cookie-access",
+        refreshToken: null,
+        isAuthenticated: true,
+        user,
+      });
+      const initialGeneration = getAuthSessionGeneration();
+
+      let attempts = 0;
+      apiClient.defaults.adapter = async (config) => {
+        attempts += 1;
+        if (attempts === 1) {
+          throw createAxiosError(401, "Token expired", undefined, config);
+        }
+        return {
+          data: { success: true },
+          status: 200,
+          statusText: "OK",
+          headers: {},
+          config,
+        };
+      };
+
+      const spyRefresh = vi.spyOn(axios, "post").mockResolvedValueOnce({
+        data: {
+          success: true,
+          data: {
+            accessToken: "rotated-cookie-access",
+            refreshToken: null,
+            expiresIn: 900,
+            user,
+          },
+        },
+      });
+
+      const response = await apiClient.get("/cookie-protected");
+      expect(response.status).toBe(200);
+      expect(spyRefresh).toHaveBeenCalledWith(
+        "/api/v1/auth/refresh",
+        {},
+        { timeout: 15000, withCredentials: true }
+      );
+      expect(useAuthStore.getState().accessToken).toBe("rotated-cookie-access");
+      expect(getAuthSessionGeneration()).toBe(initialGeneration);
+    });
+
+    it("increments sessionGeneration and cancels stale refresh on cookie-only logout/account switch", async () => {
+      const userA = {
+        id: "u-a",
+        email: "a@nexora.io",
+        fullName: "User A",
+        avatarUrl: null,
+        status: "ACTIVE" as const,
+        createdAt: "2026-10-09T00:00:00.000Z",
+        updatedAt: "2026-10-09T00:00:00.000Z",
+      };
+      useAuthStore.setState({
+        accessToken: "cookie-access-a",
+        refreshToken: null,
+        isAuthenticated: true,
+        user: userA,
+      });
+
+      let resolveRefresh!: (value: unknown) => void;
+      vi.spyOn(axios, "post").mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            resolveRefresh = resolve;
+          })
+      );
+      apiClient.defaults.adapter = async (config) => {
+        throw createAxiosError(401, "Expired", undefined, config);
+      };
+
+      const genBeforeLogout = getAuthSessionGeneration();
+      const pending = Promise.allSettled([apiClient.get("/cookie-stale-resource")]);
+      await vi.waitFor(() => expect(resolveRefresh).toBeDefined());
+
+      // Simulate logout (e.g. another tab or user clicks sign out) while refreshToken is null
+      useAuthStore.getState().clearAuth();
+      expect(getAuthSessionGeneration()).toBeGreaterThan(genBeforeLogout);
+
+      resolveRefresh({
+        data: {
+          success: true,
+          data: {
+            accessToken: "late-token-a",
+            refreshToken: null,
+            expiresIn: 900,
+            user: userA,
+          },
+        },
+      });
+
+      const settled = await pending;
+      expect(settled[0].status).toBe("rejected");
+      expect((settled[0] as PromiseRejectedResult).reason).toMatchObject({
+        code: "AUTH_SESSION_CHANGED",
+        status: 409,
+      });
+      expect(useAuthStore.getState().isAuthenticated).toBe(false);
+      expect(useAuthStore.getState().accessToken).toBeNull();
+    });
   });
 });

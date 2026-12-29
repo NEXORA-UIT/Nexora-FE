@@ -24,7 +24,7 @@ const fake = vi.hoisted(() => {
 });
 vi.mock("react-router-dom", () => ({ useNavigate: () => fake.navigate }));
 vi.mock("sonner", () => ({ toast: { error: fake.error } }));
-vi.mock("@/providers/RealtimeProvider", () => ({
+vi.mock("@/providers/realtime-hooks", () => ({
   useRealtime: () => ({ client: fake.client, status: fake.status }),
 }));
 vi.mock("@/apis/notifications.api", () => ({

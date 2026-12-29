@@ -1,3 +1,4 @@
+import { io, type Socket } from "socket.io-client";
 import type {
   RealtimeClient,
   RealtimeClientOptions,
@@ -19,42 +20,21 @@ interface BoardListener {
 interface BoardSubscription {
   joined: boolean;
   joinPending: boolean;
-  leavePending: boolean;
   joinBlocked: boolean;
   listeners: Set<BoardListener>;
 }
 
-const RECONNECT_DELAYS_MS = [1000, 2000, 4000, 8000, 16000, 30000] as const;
 const MAX_RECONNECT_DELAY_MS = 30000;
-const JOIN_TIMEOUT_MS = 8000;
-const USER_SCOPED_EVENTS = new Set(["NOTIFICATION_CREATED", "AI_PROPOSAL_UPDATED"]);
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-function createWebSocketUrl(origin: string, token: string): string {
-  const url = new URL(origin);
-  url.protocol = url.protocol === "https:" || url.protocol === "wss:" ? "wss:" : "ws:";
-  url.pathname = "/realtime";
-  url.search = "";
-  url.hash = "";
-  url.searchParams.set("token", token);
-  return url.toString();
-}
 
 export function createRealtimeClient(options: RealtimeClientOptions): RealtimeClient {
   const statusListeners = new Set<(status: RealtimeStatus) => void>();
   const eventListeners = new Set<(event: RealtimeEvent) => void>();
   const boardSubscriptions = new Map<string, BoardSubscription>();
-  const createSocket = options.createWebSocket ?? ((url: string) => new WebSocket(url));
-  const random = options.random ?? Math.random;
-  const socketUrl = createWebSocketUrl(options.origin, options.token);
 
   let status: RealtimeStatus = options.token ? "connecting" : "idle";
-  let socket: WebSocket | null = null;
   let disposed = false;
-  let reconnectAttempt = 0;
-  let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
-  let joinTimeoutTimer: ReturnType<typeof setTimeout> | null = null;
-  let pendingJoinBoardId: string | null = null;
+  let socket: Socket | null = null;
 
   const publishStatus = (nextStatus: RealtimeStatus) => {
     if (status === nextStatus) return;
@@ -72,193 +52,43 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
     eventListeners.forEach((listener) => listener(event));
   };
 
-  const clearJoinTimeout = () => {
-    if (joinTimeoutTimer !== null) clearTimeout(joinTimeoutTimer);
-    joinTimeoutTimer = null;
-  };
-
-  const send = (payload: unknown) => {
-    if (!socket || socket.readyState !== WebSocket.OPEN) return false;
-    try {
-      socket.send(JSON.stringify(payload));
-      return true;
-    } catch {
-      // The close event owns reconnect scheduling; a failed send is not an auth signal.
-      return false;
-    }
-  };
-
-  const sendJoin = (boardId: string, subscription: BoardSubscription) => {
-    if (pendingJoinBoardId !== null) return;
-    if (send({ action: "JOIN_BOARD", boardId })) {
-      subscription.joinPending = true;
-      pendingJoinBoardId = boardId;
-      clearJoinTimeout();
-      joinTimeoutTimer = setTimeout(() => {
-        joinTimeoutTimer = null;
-        if (disposed || pendingJoinBoardId !== boardId) return;
-        const currentSubscription = boardSubscriptions.get(boardId);
-        if (!currentSubscription?.joinPending) return;
-
-        currentSubscription.joinPending = false;
-        currentSubscription.joinBlocked = true;
-        pendingJoinBoardId = null;
-        if (currentSubscription.listeners.size === 0) {
-          sendLeave(boardId, currentSubscription);
-          if (!currentSubscription.leavePending) boardSubscriptions.delete(boardId);
-          requestReconnect();
-          return;
-        }
-
-        publishEvent({ event: "JOIN_TIMEOUT", boardId });
-        ensurePendingJoin();
-      }, JOIN_TIMEOUT_MS);
-    }
-  };
-
-  const sendLeave = (boardId: string, subscription: BoardSubscription) => {
-    if (send({ action: "LEAVE_BOARD", boardId })) subscription.leavePending = true;
-  };
-
-  const ensurePendingJoin = () => {
-    if (disposed || pendingJoinBoardId !== null || !socket || socket.readyState !== WebSocket.OPEN)
-      return;
-    for (const [boardId, subscription] of boardSubscriptions) {
-      if (
-        subscription.listeners.size === 0 ||
-        subscription.joined ||
-        subscription.joinPending ||
-        subscription.leavePending ||
-        subscription.joinBlocked
-      ) {
-        continue;
-      }
-      sendJoin(boardId, subscription);
-      if (pendingJoinBoardId !== null) return;
-    }
-  };
-
-  const nextReconnectDelay = () => {
-    const baseDelay =
-      RECONNECT_DELAYS_MS[Math.min(reconnectAttempt, RECONNECT_DELAYS_MS.length - 1)];
-    reconnectAttempt++;
-    const jitter = Math.max(0, Math.min(1, random())) * 0.2;
-    return Math.min(MAX_RECONNECT_DELAY_MS, Math.round(baseDelay * (1 + jitter)));
-  };
-
-  const scheduleReconnect = () => {
-    if (disposed || reconnectTimer !== null || !options.token) return;
-    publishStatus("reconnecting");
-    reconnectTimer = setTimeout(() => {
-      reconnectTimer = null;
-      connect();
-    }, nextReconnectDelay());
-  };
-
-  const requestReconnect = () => {
-    if (disposed || !options.token) return;
-    if (socket && socket.readyState < WebSocket.CLOSING) {
-      socket.close(4000, "CLIENT_RECONNECT");
+  const joinBoardOnSocket = (boardId: string, subscription: BoardSubscription) => {
+    if (
+      disposed ||
+      !socket ||
+      !socket.connected ||
+      subscription.joined ||
+      subscription.joinPending
+    ) {
       return;
     }
-    scheduleReconnect();
-  };
-
-  const scheduleAuthValidationRetry = () => {
-    if (disposed || reconnectTimer !== null || !options.token) return;
-    publishStatus("reconnecting");
-    reconnectTimer = setTimeout(() => {
-      reconnectTimer = null;
-      validateExpiredSession(true);
-    }, nextReconnectDelay());
-  };
-
-  const validateExpiredSession = (retrying: boolean) => {
-    if (disposed) return;
-    let validation: Promise<void>;
-    try {
-      validation = Promise.resolve(options.onAuthExpired());
-    } catch {
-      scheduleAuthValidationRetry();
-      return;
-    }
-
-    void validation
-      .then(() => {
+    subscription.joinPending = true;
+    socket.emit(
+      "board:join",
+      { boardId },
+      (ack?: { ok: boolean; code?: string }) => {
         if (disposed) return;
-        if (retrying) connect();
-        else scheduleReconnect();
-      })
-      .catch(scheduleAuthValidationRetry);
-  };
-
-  const handleMessage = (event: MessageEvent) => {
-    if (disposed || typeof event.data !== "string") return;
-
-    let message: unknown;
-    try {
-      message = JSON.parse(event.data);
-    } catch {
-      return;
-    }
-
-    if (!message || typeof message !== "object" || !("event" in message)) return;
-    const frame = message as Record<string, unknown>;
-    if (typeof frame.event !== "string") return;
-
-    if (frame.event === "JOINED_BOARD" && typeof frame.boardId === "string") {
-      const subscription = boardSubscriptions.get(frame.boardId);
-      if (!subscription?.joinPending || pendingJoinBoardId !== frame.boardId) return;
-      clearJoinTimeout();
-      subscription.joinPending = false;
-      pendingJoinBoardId = null;
-      if (subscription.leavePending || subscription.listeners.size === 0) {
-        subscription.joined = false;
-        if (!subscription.leavePending) {
-          sendLeave(frame.boardId, subscription);
-          if (!subscription.leavePending) boardSubscriptions.delete(frame.boardId);
+        const current = boardSubscriptions.get(boardId);
+        if (!current) return;
+        current.joinPending = false;
+        if (ack?.ok) {
+          if (current.listeners.size === 0) {
+            socket?.emit("board:leave", { boardId });
+            boardSubscriptions.delete(boardId);
+            return;
+          }
+          publishJoined(current, true);
+        } else {
+          current.joinBlocked = true;
+          publishJoined(current, false);
+          publishEvent({
+            event: "JOIN_ERROR",
+            boardId,
+            error: ack?.code ?? "BOARD_FORBIDDEN",
+          });
         }
-        ensurePendingJoin();
-        return;
-      }
-      publishJoined(subscription, true);
-      ensurePendingJoin();
-      return;
-    }
-
-    if (frame.event === "LEFT_BOARD" && typeof frame.boardId === "string") {
-      const subscription = boardSubscriptions.get(frame.boardId);
-      if (!subscription?.leavePending) return;
-      subscription.leavePending = false;
-      publishJoined(subscription, false);
-      if (subscription.listeners.size === 0) {
-        if (!subscription.joinPending) boardSubscriptions.delete(frame.boardId);
-      }
-      ensurePendingJoin();
-      return;
-    }
-
-    if (frame.event === "ERROR") {
-      if (pendingJoinBoardId === null) return;
-      const deniedBoardId = pendingJoinBoardId;
-      clearJoinTimeout();
-      pendingJoinBoardId = null;
-      const subscription = boardSubscriptions.get(deniedBoardId);
-      if (subscription) {
-        subscription.joinPending = false;
-        subscription.joinBlocked = true;
-        subscription.joined = false;
-        if (subscription.listeners.size === 0 && !subscription.leavePending) {
-          boardSubscriptions.delete(deniedBoardId);
-        }
-      }
-      publishEvent({ event: "JOIN_ERROR", boardId: deniedBoardId, error: frame.error });
-      ensurePendingJoin();
-      return;
-    }
-
-    if (typeof frame.boardId !== "string" && !USER_SCOPED_EVENTS.has(frame.event)) return;
-    publishEvent(frame as RealtimeEvent);
+      },
+    );
   };
 
   const connect = () => {
@@ -266,139 +96,167 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
       publishStatus("idle");
       return;
     }
+    publishStatus("connecting");
+    const s = io(options.origin, {
+      path: "/realtime/socket.io",
+      transports: ["websocket"],
+      auth: { token: options.token },
+      reconnection: true,
+      reconnectionDelay: 1000,
+      reconnectionDelayMax: MAX_RECONNECT_DELAY_MS,
+      withCredentials: true,
+    });
+    socket = s;
 
-    publishStatus(reconnectAttempt === 0 && socket === null ? "connecting" : "reconnecting");
-    try {
-      const currentSocket = createSocket(socketUrl);
-      socket = currentSocket;
-
-      currentSocket.onopen = () => {
-        if (disposed || socket !== currentSocket) return;
-        reconnectAttempt = 0;
-        pendingJoinBoardId = null;
-        boardSubscriptions.forEach((subscription, boardId) => {
-          subscription.joinPending = false;
-          subscription.leavePending = false;
-          subscription.joinBlocked = false;
-          publishJoined(subscription, false);
-          if (subscription.listeners.size === 0) {
-            boardSubscriptions.delete(boardId);
-          }
-        });
-        ensurePendingJoin();
-        publishStatus("connected");
-      };
-
-      currentSocket.onmessage = (event) => {
-        if (disposed || socket !== currentSocket) return;
-        handleMessage(event);
-      };
-      currentSocket.onerror = () => {
-        // Browsers do not expose upgrade status through WebSocket.onerror.
-        // Wait for close before retrying; a transport error is never proof of invalid auth.
-      };
-
-      currentSocket.onclose = (event) => {
-        if (disposed || socket !== currentSocket) return;
-        socket = null;
-        clearJoinTimeout();
-        pendingJoinBoardId = null;
-        boardSubscriptions.forEach((subscription, boardId) => {
-          subscription.joinPending = false;
-          subscription.leavePending = false;
-          publishJoined(subscription, false);
-          if (subscription.listeners.size === 0) boardSubscriptions.delete(boardId);
-        });
-        publishStatus("reconnecting");
-
-        if (event.code === 4401) {
-          validateExpiredSession(false);
+    s.on("connect", () => {
+      if (disposed || socket !== s) return;
+      publishStatus("connected");
+      boardSubscriptions.forEach((subscription, boardId) => {
+        subscription.joinPending = false;
+        subscription.joinBlocked = false;
+        if (subscription.listeners.size === 0) {
+          boardSubscriptions.delete(boardId);
           return;
         }
+        joinBoardOnSocket(boardId, subscription);
+      });
+    });
 
-        scheduleReconnect();
-      };
-    } catch {
-      socket = null;
-      scheduleReconnect();
-    }
+    s.on("disconnect", () => {
+      if (disposed || socket !== s) return;
+      boardSubscriptions.forEach((subscription) => {
+        subscription.joinPending = false;
+        publishJoined(subscription, false);
+      });
+      publishStatus("reconnecting");
+    });
+
+    s.on("connect_error", (err: Error & { data?: { code?: string } }) => {
+      if (disposed || socket !== s) return;
+      const code = err?.data?.code ?? err?.message;
+      if (code === "AUTH_INVALID" || code === "AUTH_REQUIRED") {
+        void options.onAuthExpired?.();
+        return;
+      }
+      publishStatus("reconnecting");
+    });
+
+    s.on("session:expired", () => {
+      if (disposed || socket !== s) return;
+      void options.onAuthExpired?.();
+    });
+
+    s.on(
+      "board:changed",
+      (payload: { boardId?: string; change?: string; occurredAt?: string }) => {
+        if (disposed || socket !== s || typeof payload?.boardId !== "string") return;
+        publishEvent({
+          event: payload.change || "BOARD_CHANGED",
+          boardId: payload.boardId,
+          data: payload,
+          occurredAt: payload.occurredAt,
+        });
+      },
+    );
+
+    s.on(
+      "workspace:changed",
+      (payload: { workspaceId?: string; change?: string; occurredAt?: string }) => {
+        if (disposed || socket !== s) return;
+        publishEvent({
+          event: "WORKSPACE_CHANGED",
+          workspaceId:
+            typeof payload?.workspaceId === "string" ? payload.workspaceId : undefined,
+          data: payload,
+          occurredAt: payload?.occurredAt,
+        });
+      },
+    );
+
+    s.on("notifications:changed", (payload: { change?: string }) => {
+      if (disposed || socket !== s) return;
+      publishEvent({
+        event: "NOTIFICATION_CREATED",
+        data: payload,
+      });
+    });
+
+    s.on(
+      "ai:proposal:updated",
+      (payload: { boardId?: string; proposalId?: string; status?: string }) => {
+        if (disposed || socket !== s) return;
+        publishEvent({
+          event: "AI_PROPOSAL_UPDATED",
+          boardId: typeof payload?.boardId === "string" ? payload.boardId : undefined,
+          data: payload,
+        });
+      },
+    );
   };
 
   const client: RealtimeClient = {
     getStatus: () => status,
-
     onStatus(listener) {
       statusListeners.add(listener);
       listener(status);
       return () => statusListeners.delete(listener);
     },
-
     onEvent(listener) {
       eventListeners.add(listener);
       return () => eventListeners.delete(listener);
     },
-
     subscribeBoard(boardId, onJoined) {
       if (!UUID_REGEX.test(boardId)) {
         onJoined(false);
         return () => undefined;
       }
-
       let subscription = boardSubscriptions.get(boardId);
       if (!subscription) {
         subscription = {
           joined: false,
           joinPending: false,
-          leavePending: false,
           joinBlocked: false,
           listeners: new Set(),
         };
         boardSubscriptions.set(boardId, subscription);
       }
-
       const registration = { onJoined };
       const wasEmpty = subscription.listeners.size === 0;
       subscription.listeners.add(registration);
       onJoined(subscription.joined);
-      if (wasEmpty) ensurePendingJoin();
+      if (wasEmpty) joinBoardOnSocket(boardId, subscription);
 
       return () => {
-        const currentSubscription = boardSubscriptions.get(boardId);
-        if (!currentSubscription || !currentSubscription.listeners.delete(registration)) return;
-        if (currentSubscription.listeners.size > 0) return;
-
-        const needsLeave = currentSubscription.joinPending || currentSubscription.joined;
-        if (currentSubscription.joined) publishJoined(currentSubscription, false);
-        if (needsLeave) {
-          sendLeave(boardId, currentSubscription);
-          if (!currentSubscription.leavePending && !currentSubscription.joinPending) {
-            boardSubscriptions.delete(boardId);
-          }
-        } else {
-          boardSubscriptions.delete(boardId);
+        const current = boardSubscriptions.get(boardId);
+        if (!current || !current.listeners.delete(registration)) return;
+        if (current.listeners.size > 0) return;
+        if (current.joined || current.joinPending) {
+          publishJoined(current, false);
+          socket?.emit("board:leave", { boardId });
         }
+        boardSubscriptions.delete(boardId);
       };
     },
-
     reconnect() {
-      requestReconnect();
+      if (disposed || !options.token) return;
+      if (socket) {
+        socket.disconnect();
+        socket.connect();
+      } else {
+        connect();
+      }
     },
-
     dispose() {
       if (disposed) return;
       disposed = true;
-      if (reconnectTimer !== null) clearTimeout(reconnectTimer);
-      reconnectTimer = null;
-      clearJoinTimeout();
       boardSubscriptions.forEach((subscription) => publishJoined(subscription, false));
       boardSubscriptions.clear();
       eventListeners.clear();
       publishStatus("idle");
       statusListeners.clear();
-
-      const currentSocket = socket;
+      const s = socket;
       socket = null;
-      if (currentSocket && currentSocket.readyState < WebSocket.CLOSING) currentSocket.close();
+      s?.disconnect();
     },
   };
 

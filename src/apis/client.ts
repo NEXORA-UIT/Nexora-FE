@@ -28,6 +28,7 @@ export const apiClient: AxiosInstance = axios.create({
   headers: {
     "Content-Type": "application/json",
   },
+  withCredentials: true,
   timeout: 15000,
 });
 
@@ -40,7 +41,12 @@ const sessionChangedError = () =>
   new ApiError("Your session changed. Please try again.", "AUTH_SESSION_CHANGED", 409);
 
 let sessionGeneration = 0;
-let expectedRotation: { previous: string; next: string } | null = null;
+let expectedRotation: {
+  previousRefreshToken: string | null;
+  nextRefreshToken: string | null;
+  nextAccessToken: string | null;
+  userId: string | null;
+} | null = null;
 let refreshFlight: { session: number; promise: Promise<void> } | null = null;
 
 export function getAuthSessionGeneration(): number {
@@ -48,31 +54,47 @@ export function getAuthSessionGeneration(): number {
 }
 
 // A successful refresh rotates credentials inside the same login session.
-// Login/logout outside this refresh path starts a new request generation.
+// Login/logout or account switch outside this refresh path starts a new request generation,
+// including in HttpOnly cookie-only mode where refreshToken remains null.
 useAuthStore.subscribe((state, previous) => {
-  if (state.refreshToken === previous.refreshToken) return;
+  const sameAuthSession =
+    state.isAuthenticated === previous.isAuthenticated &&
+    (state.user?.id ?? null) === (previous.user?.id ?? null) &&
+    state.refreshToken === previous.refreshToken &&
+    state.accessToken === previous.accessToken;
+  if (sameAuthSession) return;
   if (
-    expectedRotation?.previous === previous.refreshToken &&
-    expectedRotation.next === state.refreshToken
-  )
+    expectedRotation &&
+    state.isAuthenticated &&
+    expectedRotation.previousRefreshToken === previous.refreshToken &&
+    expectedRotation.nextRefreshToken === state.refreshToken &&
+    expectedRotation.nextAccessToken === state.accessToken &&
+    expectedRotation.userId === (state.user?.id ?? null)
+  ) {
     return;
+  }
   sessionGeneration++;
   refreshFlight = null;
 });
 
-function refreshSession(session: number, refreshToken: string): Promise<void> {
+function refreshSession(session: number, refreshToken: string | null): Promise<void> {
   if (refreshFlight?.session === session) return refreshFlight.promise;
   const flight = { session, promise: Promise.resolve() };
   flight.promise = (async () => {
     try {
       const response = await axios.post<{ success: boolean; data: AuthTokens }>(
         `${API_BASE_URL}/auth/refresh`,
-        { refreshToken },
-        { timeout: 15000 }
+        refreshToken ? { refreshToken } : {},
+        { timeout: 15000, withCredentials: true }
       );
       if (session !== sessionGeneration) throw sessionChangedError();
       const tokens = response.data.data;
-      expectedRotation = { previous: refreshToken, next: tokens.refreshToken };
+      expectedRotation = {
+        previousRefreshToken: refreshToken,
+        nextRefreshToken: tokens.refreshToken ?? null,
+        nextAccessToken: tokens.accessToken ?? null,
+        userId: tokens.user?.id ?? null,
+      };
       try {
         useAuthStore.getState().setAuth(tokens);
       } finally {
@@ -142,7 +164,7 @@ apiClient.interceptors.response.use(
         error.response?.data?.error?.code === "INVALID_CREDENTIALS");
 
     if (status === 401 && !originalRequest?._retry && !isAuthRoute) {
-      const refreshToken = useAuthStore.getState().refreshToken;
+      const { refreshToken, isAuthenticated } = useAuthStore.getState();
 
       if (
         originalRequest?._authSession !== undefined &&
@@ -151,7 +173,7 @@ apiClient.interceptors.response.use(
         return Promise.reject(sessionChangedError());
       }
 
-      if (!refreshToken) {
+      if (!refreshToken && !isAuthenticated) {
         useAuthStore.getState().clearAuth();
         return Promise.reject(transformAxiosError(error));
       }

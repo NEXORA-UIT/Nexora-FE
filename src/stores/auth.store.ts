@@ -54,8 +54,8 @@ export const useAuthStore = create<AuthState>()(
       name: "nexora_auth",
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({
+        // Refresh token is managed via HttpOnly cookie and never persisted to localStorage.
         accessToken: state.accessToken,
-        refreshToken: state.refreshToken,
         user: state.user,
         isAuthenticated: state.isAuthenticated,
       }),

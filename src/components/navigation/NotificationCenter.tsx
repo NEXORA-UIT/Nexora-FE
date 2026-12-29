@@ -10,7 +10,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useRealtime } from "@/providers/RealtimeProvider";
+import { useRealtime } from "@/providers/realtime-hooks";
 import type { RealtimeStatus } from "@/types/realtime";
 import {
   captureAuthSession,

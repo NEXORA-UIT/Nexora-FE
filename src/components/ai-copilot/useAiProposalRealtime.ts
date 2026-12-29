@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { toast } from "sonner";
-import { useRealtime } from "@/providers/RealtimeProvider";
+import { useRealtime } from "@/providers/realtime-hooks";
 import { useAiCopilotStore } from "@/stores/ai-copilot.store";
 import type { AiProposalStatus, AiProposalUpdatedEventPayload } from "@/types/ai";
 import type { RealtimeEvent } from "@/types/realtime";

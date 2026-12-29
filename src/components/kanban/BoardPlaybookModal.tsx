@@ -87,7 +87,7 @@ export const BoardPlaybookModal: React.FC<BoardPlaybookModalProps> = ({
     return () => {
       active = false;
     };
-  }, [boardId, isOpen]);
+  }, [boardId, isOpen, setActiveBoardId]);
 
   const handleSelectPreset = (key: Exclude<PlaybookTemplate, "CUSTOM">) => {
     setTemplate(key);

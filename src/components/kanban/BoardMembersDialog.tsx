@@ -3,14 +3,11 @@ import * as Tabs from "@radix-ui/react-tabs";
 import { Copy, Crown, Loader2, Pencil, ShieldCheck, UserPlus, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { SkillTagsInput } from "@/components/common/SkillTagsInput";
 import {
   BOARD_MEMBER_LIMITS,
-  DOMAIN_SPECIALTY_PRESETS,
   normalizeSkills,
   resolveDomainCategory,
 } from "@/constants/domain-specialties";
-import { DOMAIN_CATEGORY_OPTIONS } from "@/constants/workspace";
 import { boardMemberProfileSchema } from "@/schemas";
 import {
   DialogBody,
@@ -22,13 +19,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useBoardMembership } from "@/hooks";
-import {
-  boardPlaybookApi,
-  FUNCTIONAL_ROLE_OPTIONS,
-  type FunctionalRole,
-} from "@/apis/board-playbook.api";
 import { getUserFacingApiError } from "@/utils/api-error-message";
-import type { BoardDetail, BoardMember, WorkspaceDomainCategory } from "@/types";
+import type { BoardDetail, BoardMember } from "@/types";
+import { BoardMemberProfileForm, type MemberEditState } from "./BoardMemberProfileForm";
 
 interface BoardMembersDialogProps {
   board: BoardDetail;
@@ -38,15 +31,6 @@ interface BoardMembersDialogProps {
   workspaceTeamType?: string;
   onClose: () => void;
   onMembersChange?: () => void;
-}
-
-interface MemberEditState {
-  domain: WorkspaceDomainCategory;
-  specialty: string;
-  skills: string[];
-  maxActiveCards: string;
-  githubUsername: string;
-  errors: Record<string, string>;
 }
 
 export const BoardMembersDialog: React.FC<BoardMembersDialogProps> = ({
@@ -70,7 +54,6 @@ export const BoardMembersDialog: React.FC<BoardMembersDialogProps> = ({
   } = useBoardMembership(board.id, board.workspaceId);
   const [selectedUserId, setSelectedUserId] = React.useState("");
   const [isSaving, setIsSaving] = React.useState(false);
-  const [roleOverrides, setRoleOverrides] = React.useState<Record<string, FunctionalRole | "">>({});
   const [editingMemberId, setEditingMemberId] = React.useState<string | null>(null);
   const [editState, setEditState] = React.useState<MemberEditState | null>(null);
   const defaultDomain = React.useMemo(
@@ -81,6 +64,7 @@ export const BoardMembersDialog: React.FC<BoardMembersDialogProps> = ({
   const openMemberEditor = (member: BoardMember) => {
     setEditingMemberId(member.id);
     setEditState({
+      functionalRole: member.functionalRole ?? "",
       domain: defaultDomain,
       specialty: member.specialty ?? "",
       skills: Array.isArray(member.skills) ? [...member.skills] : [],
@@ -121,6 +105,7 @@ export const BoardMembersDialog: React.FC<BoardMembersDialogProps> = ({
     setIsSaving(true);
     try {
       await updateMember(memberId, {
+        functionalRole: editState.functionalRole || null,
         specialty: validation.data.specialty || null,
         skills: validation.data.skills,
         maxActiveCards: validation.data.maxActiveCards,
@@ -135,6 +120,7 @@ export const BoardMembersDialog: React.FC<BoardMembersDialogProps> = ({
       setIsSaving(false);
     }
   };
+
   const boardMemberIds = new Set(members.map((member) => member.id));
   const availableMembers = workspaceMembers.filter(
     (member) => member.user.status === "ACTIVE" && !boardMemberIds.has(member.userId)
@@ -387,7 +373,6 @@ export const BoardMembersDialog: React.FC<BoardMembersDialogProps> = ({
                 <div className="overflow-hidden rounded-xl border border-neutral-200">
                   {members.map((member) => {
                     const isEditingThis = editingMemberId === member.id && editState !== null;
-                    const effectiveFunctionalRole = roleOverrides[member.id] ?? member.functionalRole;
                     const metaParts: string[] = [
                       member.role === "PM" ? "Board PM" : "Board member",
                     ];
@@ -398,9 +383,6 @@ export const BoardMembersDialog: React.FC<BoardMembersDialogProps> = ({
                     if (member.githubUsername) {
                       metaParts.push(`@${member.githubUsername}`);
                     }
-                    const preset = isEditingThis
-                      ? DOMAIN_SPECIALTY_PRESETS[editState.domain]
-                      : null;
 
                     return (
                       <div
@@ -413,9 +395,9 @@ export const BoardMembersDialog: React.FC<BoardMembersDialogProps> = ({
                               <p className="truncate text-sm font-medium text-neutral-900">
                                 {member.name}
                               </p>
-                              {effectiveFunctionalRole && (
+                              {member.functionalRole && (
                                 <span className="rounded-md border border-neutral-200/80 bg-neutral-50 px-1.5 py-0.5 text-[10px] font-medium text-neutral-700">
-                                  {effectiveFunctionalRole}
+                                  {member.functionalRole}
                                 </span>
                               )}
                             </div>
@@ -425,51 +407,6 @@ export const BoardMembersDialog: React.FC<BoardMembersDialogProps> = ({
                           </div>
                           {canManageMembers && (
                             <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
-                              <select
-                                aria-label={`Functional role for ${member.name}`}
-                                value={effectiveFunctionalRole ?? ""}
-                                disabled={isSaving}
-                                onChange={(e) => {
-                                  const nextRole = (e.target.value || null) as FunctionalRole | null;
-                                  const hadPreviousOverride = Object.prototype.hasOwnProperty.call(
-                                    roleOverrides,
-                                    member.id
-                                  );
-                                  const previousOverride = roleOverrides[member.id];
-                                  setRoleOverrides((prev) => ({
-                                    ...prev,
-                                    [member.id]: nextRole ?? "",
-                                  }));
-                                  void runAction(async () => {
-                                    try {
-                                      await boardPlaybookApi.updateMemberProfile(
-                                        board.id,
-                                        member.id,
-                                        { functionalRole: nextRole }
-                                      );
-                                    } catch (err) {
-                                      setRoleOverrides((prev) => {
-                                        const next = { ...prev };
-                                        if (hadPreviousOverride) {
-                                          next[member.id] = previousOverride;
-                                        } else {
-                                          delete next[member.id];
-                                        }
-                                        return next;
-                                      });
-                                      throw err;
-                                    }
-                                  }, `Updated functional role for ${member.name}.`);
-                                }}
-                                className="h-8 rounded-lg border border-neutral-200 bg-white px-2 text-xs text-neutral-700 focus:border-primary-500 focus:outline-none"
-                              >
-                                <option value="">No role</option>
-                                {FUNCTIONAL_ROLE_OPTIONS.map((opt) => (
-                                  <option key={opt.value} value={opt.value}>
-                                    {opt.label}
-                                  </option>
-                                ))}
-                              </select>
                               <Button
                                 type="button"
                                 variant="ghost"
@@ -509,207 +446,15 @@ export const BoardMembersDialog: React.FC<BoardMembersDialogProps> = ({
                           )}
                         </div>
 
-                        {canManageMembers && isEditingThis && editState && preset && (
-                          <div className="mt-3 space-y-3 border-t border-neutral-100 pt-3">
-                            <div className="grid gap-3 sm:grid-cols-2">
-                              <div className="space-y-1">
-                                <label
-                                  htmlFor={`member-domain-${member.id}`}
-                                  className="block text-xs font-medium text-neutral-700"
-                                >
-                                  Suggestion domain
-                                </label>
-                                <select
-                                  id={`member-domain-${member.id}`}
-                                  value={editState.domain}
-                                  disabled={isSaving}
-                                  onChange={(event) => {
-                                    const nextDomain = event.target
-                                      .value as WorkspaceDomainCategory;
-                                    setEditState((prev) =>
-                                      prev ? { ...prev, domain: nextDomain } : prev
-                                    );
-                                  }}
-                                  className="h-9 w-full rounded-md border border-neutral-200 bg-white px-2.5 text-xs text-neutral-900 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
-                                >
-                                  {DOMAIN_CATEGORY_OPTIONS.map((option) => (
-                                    <option key={option.value} value={option.value}>
-                                      {option.label}
-                                    </option>
-                                  ))}
-                                </select>
-                              </div>
-
-                              <div className="space-y-1">
-                                <label
-                                  htmlFor={`member-cap-${member.id}`}
-                                  className="block text-xs font-medium text-neutral-700"
-                                >
-                                  Max active cards
-                                </label>
-                                <input
-                                  id={`member-cap-${member.id}`}
-                                  type="number"
-                                  min={BOARD_MEMBER_LIMITS.minActiveCards}
-                                  max={BOARD_MEMBER_LIMITS.maxActiveCards}
-                                  step={1}
-                                  disabled={isSaving}
-                                  value={editState.maxActiveCards}
-                                  onChange={(event) =>
-                                    setEditState((prev) =>
-                                      prev
-                                        ? {
-                                            ...prev,
-                                            maxActiveCards: event.target.value,
-                                            errors: { ...prev.errors, maxActiveCards: "" },
-                                          }
-                                        : prev
-                                    )
-                                  }
-                                  className="h-9 w-full rounded-md border border-neutral-200 bg-white px-3 text-sm text-neutral-900 tabular-nums focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
-                                />
-                                {editState.errors.maxActiveCards && (
-                                  <p role="alert" className="text-xs text-error-600">
-                                    {editState.errors.maxActiveCards}
-                                  </p>
-                                )}
-                              </div>
-                            </div>
-
-                            <div className="space-y-1.5">
-                              <label
-                                htmlFor={`member-specialty-${member.id}`}
-                                className="block text-xs font-medium text-neutral-700"
-                              >
-                                Specialty
-                              </label>
-                              <input
-                                id={`member-specialty-${member.id}`}
-                                type="text"
-                                maxLength={BOARD_MEMBER_LIMITS.specialtyMaxLength}
-                                placeholder="e.g. Backend Engineering"
-                                disabled={isSaving}
-                                value={editState.specialty}
-                                onChange={(event) =>
-                                  setEditState((prev) =>
-                                    prev
-                                      ? {
-                                          ...prev,
-                                          specialty: event.target.value,
-                                          errors: { ...prev.errors, specialty: "" },
-                                        }
-                                      : prev
-                                  )
-                                }
-                                className="h-9 w-full rounded-md border border-neutral-200 bg-white px-3 text-sm text-neutral-900 placeholder:text-neutral-400 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
-                              />
-                              <div className="flex flex-wrap gap-1.5">
-                                {preset.specialties.map((item) => (
-                                  <button
-                                    key={item}
-                                    type="button"
-                                    disabled={isSaving}
-                                    onClick={() =>
-                                      setEditState((prev) =>
-                                        prev
-                                          ? {
-                                              ...prev,
-                                              specialty: item,
-                                              errors: { ...prev.errors, specialty: "" },
-                                            }
-                                          : prev
-                                      )
-                                    }
-                                    className="rounded-md border border-dashed border-neutral-300 px-2 py-0.5 text-[11px] text-neutral-600 transition-colors hover:border-primary-400 hover:text-primary-700"
-                                  >
-                                    {item}
-                                  </button>
-                                ))}
-                              </div>
-                              {editState.errors.specialty && (
-                                <p role="alert" className="text-xs text-error-600">
-                                  {editState.errors.specialty}
-                                </p>
-                              )}
-                            </div>
-
-                            <SkillTagsInput
-                              id={`member-skills-${member.id}`}
-                              label="Board skills"
-                              value={editState.skills}
-                              onChange={(nextSkills) =>
-                                setEditState((prev) =>
-                                  prev
-                                    ? {
-                                        ...prev,
-                                        skills: nextSkills,
-                                        errors: { ...prev.errors, skills: "" },
-                                      }
-                                    : prev
-                                )
-                              }
-                              suggestions={preset.skills}
-                              helperText="Leave empty to fall back to the member's global profile skills."
-                              disabled={isSaving}
-                              error={editState.errors.skills}
-                            />
-
-                            <div className="space-y-1">
-                              <label
-                                htmlFor={`member-github-${member.id}`}
-                                className="block text-xs font-medium text-neutral-700"
-                              >
-                                GitHub username{" "}
-                                <span className="font-normal text-neutral-400">(optional)</span>
-                              </label>
-                              <input
-                                id={`member-github-${member.id}`}
-                                type="text"
-                                maxLength={BOARD_MEMBER_LIMITS.githubUsernameMaxLength}
-                                placeholder="e.g. octocat"
-                                disabled={isSaving}
-                                value={editState.githubUsername}
-                                onChange={(event) =>
-                                  setEditState((prev) =>
-                                    prev
-                                      ? {
-                                          ...prev,
-                                          githubUsername: event.target.value,
-                                          errors: { ...prev.errors, githubUsername: "" },
-                                        }
-                                      : prev
-                                  )
-                                }
-                                className="h-9 w-full rounded-md border border-neutral-200 bg-white px-3 text-sm text-neutral-900 placeholder:text-neutral-400 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
-                              />
-                              {editState.errors.githubUsername && (
-                                <p role="alert" className="text-xs text-error-600">
-                                  {editState.errors.githubUsername}
-                                </p>
-                              )}
-                            </div>
-
-                            <div className="flex items-center justify-end gap-2 pt-1">
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="sm"
-                                disabled={isSaving}
-                                onClick={closeMemberEditor}
-                              >
-                                Cancel
-                              </Button>
-                              <Button
-                                type="button"
-                                variant="primary"
-                                size="sm"
-                                disabled={isSaving}
-                                onClick={() => void handleSaveMemberProfile(member.id)}
-                              >
-                                {isSaving ? "Saving..." : "Save profile"}
-                              </Button>
-                            </div>
-                          </div>
+                        {canManageMembers && isEditingThis && editState && (
+                          <BoardMemberProfileForm
+                            member={member}
+                            editState={editState}
+                            isSaving={isSaving}
+                            onChange={setEditState}
+                            onCancel={closeMemberEditor}
+                            onSave={() => void handleSaveMemberProfile(member.id)}
+                          />
                         )}
                       </div>
                     );
