@@ -45,4 +45,19 @@ describe("BoardActionMenu", () => {
     expect(await screen.findByRole("menuitem", { name: /Open Board/i })).toBeTruthy();
     expect(screen.queryByRole("menuitem", { name: /Archive Board/i })).toBeNull();
   });
+
+  it("copies board share URL from Copy board link menu item", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+
+    render(<BoardActionMenu board={activeBoard} onOpen={vi.fn()} />);
+    fireEvent.keyDown(screen.getByRole("button", { name: /Actions for Product Roadmap/i }), {
+      key: "Enter",
+    });
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Copy board link/i }));
+    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/boards/board-1`);
+  });
 });

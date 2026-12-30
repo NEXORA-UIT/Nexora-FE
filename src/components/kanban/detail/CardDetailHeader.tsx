@@ -9,6 +9,7 @@ import {
 } from "@/components/ui/dialog";
 import { MoreHorizontal, X, Link2, Trash2, Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { buildCardShareUrl, copyTextToClipboard } from "@/utils/clipboard";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -87,10 +88,13 @@ export const CardDetailHeader: React.FC<CardDetailHeaderProps> = ({
   };
 
   const handleCopyLink = async () => {
-    try {
-      await navigator.clipboard.writeText(window.location.href);
+    const shareUrl = card.boardId
+      ? buildCardShareUrl(card.boardId, card.id)
+      : window.location.href;
+    const copied = await copyTextToClipboard(shareUrl);
+    if (copied) {
       toast.success("Card link copied to clipboard");
-    } catch {
+    } else {
       toast.error("Failed to copy link");
     }
   };
@@ -114,6 +118,16 @@ export const CardDetailHeader: React.FC<CardDetailHeaderProps> = ({
         </span>
 
         <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => void handleCopyLink()}
+            className="flex h-10 w-10 items-center justify-center rounded-lg text-neutral-400 transition-[background-color,color] duration-150 ease-out hover:bg-neutral-100 hover:text-neutral-700 focus:outline-none focus:ring-2 focus:ring-primary-500/20 active:bg-neutral-200"
+            aria-label="Copy card link"
+            title="Copy card link"
+          >
+            <Link2 className="h-4 w-4" />
+          </button>
+
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button

@@ -1,5 +1,6 @@
 import * as React from "react";
 import { formatActivityTimestamp } from "@/utils/date";
+import { SafeMarkdown } from "@/components/ui/SafeMarkdown";
 import { Edit2, Trash2, Loader2 } from "lucide-react";
 import type { CardComment } from "@/types";
 
@@ -162,9 +163,9 @@ export const CardCommentItem: React.FC<CardCommentItemProps> = ({
             </div>
           </div>
         ) : (
-          <p className="rounded-lg bg-neutral-50 p-2.5 text-neutral-800 leading-relaxed whitespace-pre-wrap break-words">
-            {comment.content}
-          </p>
+          <div className="rounded-lg bg-neutral-50 p-2.5">
+            <SafeMarkdown content={comment.content ?? ""} breaks className="text-xs sm:text-xs" />
+          </div>
         )}
       </div>
     </div>

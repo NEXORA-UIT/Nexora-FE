@@ -6,6 +6,7 @@ import {
   Bot,
   ExternalLink,
   Kanban,
+  Link2,
   Loader2,
   Menu,
   Share2,
@@ -42,6 +43,7 @@ import { useWorkspaceOwnership } from "@/hooks/useWorkspaceOwnership";
 import { formatAiErrorMessage, useAiCopilotStore } from "@/stores/ai-copilot.store";
 import { useAuthStore } from "@/stores/auth.store";
 import { useWorkspaceStore } from "@/stores/workspace.store";
+import { buildAssistantShareUrl, copyTextToClipboard } from "@/utils/clipboard";
 import type { Board } from "@/types";
 import type {
   AiAssistantSeedContext,
@@ -82,6 +84,8 @@ export const AiAssistantPage: React.FC = () => {
   const recordedTtftSeqRef = useRef<number | null>(null);
 
   const urlBoardId = searchParams.get("boardId");
+  const urlConversationId = searchParams.get("conversationId");
+  const consumedDeepLinkConvRef = useRef<string | null>(null);
 
   const {
     activeBoardId: storeBoardId,
@@ -214,7 +218,7 @@ export const AiAssistantPage: React.FC = () => {
     return urlBoardId || storeBoardId || "";
   }, [boardsLoadedForWorkspace, urlBoardId, storeBoardId, activeBoards]);
 
-  // Sync resolved boardId to store and URL
+  // Sync resolved boardId to store and URL (preserving conversationId for the same board)
   useEffect(() => {
     if (!currentBoardId) return;
     if (storeBoardId !== currentBoardId) {
@@ -224,6 +228,27 @@ export const AiAssistantPage: React.FC = () => {
       setSearchParams({ boardId: currentBoardId }, { replace: true });
     }
   }, [currentBoardId, storeBoardId, urlBoardId, setActiveBoardId, setSearchParams]);
+
+  // Auto-select conversation referenced by ?conversationId= once conversations load
+  useEffect(() => {
+    if (!currentBoardId || !urlConversationId || isLoadingConversations) return;
+    const key = `${currentBoardId}:${urlConversationId}`;
+    if (consumedDeepLinkConvRef.current === key) return;
+    if (urlBoardId && urlBoardId !== currentBoardId) return;
+    if (!conversations.some((conv) => conv.id === urlConversationId)) return;
+    consumedDeepLinkConvRef.current = key;
+    if (activeConversationId !== urlConversationId) {
+      void selectConversation(urlConversationId, currentBoardId);
+    }
+  }, [
+    activeConversationId,
+    conversations,
+    currentBoardId,
+    isLoadingConversations,
+    selectConversation,
+    urlBoardId,
+    urlConversationId,
+  ]);
 
   const currentBoard = activeBoards.find((b) => b.id === currentBoardId);
   const currentBoardMeta = currentBoardId ? boardMetaByBoard[currentBoardId] : undefined;
@@ -540,6 +565,27 @@ export const AiAssistantPage: React.FC = () => {
               <span>View Board</span>
               <ExternalLink className="h-3.5 w-3.5" />
             </Link>
+          )}
+
+          {currentBoardId && (
+            <button
+              type="button"
+              onClick={async () => {
+                const copied = await copyTextToClipboard(
+                  buildAssistantShareUrl(currentBoardId, activeConversationId)
+                );
+                if (copied) {
+                  toast.success("Link copied to clipboard");
+                } else {
+                  toast.error("Failed to copy link");
+                }
+              }}
+              className="cursor-pointer rounded-xl p-2 text-neutral-600 transition-colors hover:bg-neutral-100 hover:text-neutral-900"
+              title="Copy link"
+              aria-label="Copy link"
+            >
+              <Link2 className="h-4 w-4" />
+            </button>
           )}
 
           {messages.length > 0 && (
