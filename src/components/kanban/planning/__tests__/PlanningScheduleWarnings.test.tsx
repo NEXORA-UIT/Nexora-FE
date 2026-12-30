@@ -82,4 +82,19 @@ describe("PlanningScheduleWarnings Component", () => {
       screen.getByText(/All scheduled cards are on track/i)
     ).toBeDefined();
   });
+
+  it("shows Filtered view badge when hasActiveFilter is true", () => {
+    render(
+      <PlanningScheduleWarnings
+        warnings={[]}
+        onCardClick={vi.fn()}
+        hasActiveFilter={true}
+      />
+    );
+
+    expect(screen.getByText("Filtered view")).toBeDefined();
+    expect(
+      screen.getByText(/No blockers or date conflicts detected among filtered cards/i)
+    ).toBeDefined();
+  });
 });

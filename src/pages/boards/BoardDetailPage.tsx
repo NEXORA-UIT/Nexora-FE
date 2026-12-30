@@ -65,6 +65,7 @@ export const BoardDetailPage: React.FC = () => {
     realtime,
     refreshError,
     boardRefreshVersion,
+    dependenciesSync,
     searchQuery,
     setSearchQuery,
     cardFilters,
@@ -516,7 +517,19 @@ export const BoardDetailPage: React.FC = () => {
                 <BoardPlanningView
                   boardId={board.id}
                   lists={filteredLists}
+                  allLists={board.lists}
+                  refreshKey={boardRefreshVersion}
+                  externalDependencySync={dependenciesSync}
+                  hasActiveFilter={Boolean(
+                    searchQuery.trim() ||
+                      Object.values(cardFilters).some((value) =>
+                        Array.isArray(value) ? value.length > 0 : value !== "ALL"
+                      )
+                  )}
+                  canManageDependencies={canManageDependencies && !isEditDisabled}
                   onCardClick={handleSelectCard}
+                  onAddDependency={handleAddDependency}
+                  onDeleteDependency={handleDeleteDependency}
                 />
               </div>
             ) : (
@@ -579,7 +592,11 @@ export const BoardDetailPage: React.FC = () => {
             }}
             dependencies={{
               boardCards: allBoardCards,
-              canManage: canManageDependencies,
+              canManage:
+                canManageDependencies &&
+                !isBoardArchived &&
+                !isWorkspaceArchivedVal &&
+                !isWorkspaceFrozenVal,
               isLoading: isDependenciesLoading,
               error: dependenciesError,
               onRetry: handleRetryDependencies,

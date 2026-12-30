@@ -5,6 +5,7 @@ import {
   isCardOverdue,
   detectScheduleWarnings,
   getBoardDashboardMetrics,
+  getPrerequisiteStatusInfo,
   canUserManageDependencies,
   canMoveCardToDone,
   isCardBlocked,
@@ -374,7 +375,7 @@ describe("planning.utils - isCardBlocked", () => {
     expect(result.isBlocked).toBe(false);
   });
 
-  it("returns not blocked when all checklist items of prerequisite are completed", () => {
+  it("remains blocked when all checklist items of prerequisite are completed but list is not DONE", () => {
     const prereq = createMockCard({
       id: "prereq-1",
       checklist: [
@@ -400,7 +401,80 @@ describe("planning.utils - isCardBlocked", () => {
     const inProgressList = createMockList("IN_PROGRESS", [prereq]);
     const todoList = createMockList("TODO", [card]);
     const result = isCardBlocked(card, [inProgressList, todoList]);
-    expect(result.isBlocked).toBe(false);
+    expect(result.isBlocked).toBe(true);
+    expect(result.blockReason).toContain("Blocked by incomplete prerequisite NEX-200");
+  });
+});
+
+describe("planning.utils - getPrerequisiteStatusInfo & filtered warnings", () => {
+  it("maps prerequisite status into Done, In Progress, or To Do accurately", () => {
+    expect(getPrerequisiteStatusInfo("DONE", false)).toEqual({ key: "DONE", label: "Done" });
+    expect(getPrerequisiteStatusInfo("TODO", true)).toEqual({ key: "DONE", label: "Done" });
+    expect(getPrerequisiteStatusInfo("IN_PROGRESS", false)).toEqual({
+      key: "IN_PROGRESS",
+      label: "In Progress",
+    });
+    expect(getPrerequisiteStatusInfo("TODO", false)).toEqual({ key: "TODO", label: "To Do" });
+    expect(getPrerequisiteStatusInfo(undefined, false)).toEqual({ key: "TODO", label: "To Do" });
+  });
+
+  it("detects BLOCKER and CONFLICT warnings using statusSourceLists when prereq is filtered out", () => {
+    const prereqB = createMockCard({
+      id: "card-B",
+      code: "NEX-102",
+      title: "Hidden Prereq",
+      dueDate: "2026-10-20T10:00:00.000Z",
+    });
+    const depA = createMockCard({
+      id: "card-A",
+      code: "NEX-101",
+      title: "Visible Dependent",
+      dueDate: "2026-10-10T10:00:00.000Z",
+      dependencies: [
+        {
+          id: "dep-1",
+          cardId: "card-A",
+          prerequisiteCardId: "card-B",
+          prerequisiteCode: "NEX-102",
+          prerequisiteTitle: "Hidden Prereq",
+          prerequisiteStatus: "TODO",
+          isCompleted: false,
+        },
+      ],
+    });
+    const allLists = [
+      createMockList("TODO", [depA, prereqB]),
+      createMockList("IN_PROGRESS", []),
+      createMockList("DONE", []),
+    ];
+    const filteredLists = [createMockList("TODO", [depA])];
+
+    const warnings = detectScheduleWarnings(filteredLists, allLists);
+    expect(warnings.some((w) => w.type === "BLOCKER" && w.cardId === "card-A")).toBe(true);
+    expect(warnings.some((w) => w.type === "CONFLICT" && w.cardId === "card-A")).toBe(true);
+  });
+
+  it("treats missing prerequisite with prerequisiteStatus DONE and isCompleted false consistently", () => {
+    const depA = createMockCard({
+      id: "card-A",
+      code: "NEX-101",
+      title: "Dependent",
+      dependencies: [
+        {
+          id: "dep-1",
+          cardId: "card-A",
+          prerequisiteCardId: "missing-prereq",
+          prerequisiteCode: "NEX-999",
+          prerequisiteTitle: "Archived Prereq",
+          prerequisiteStatus: "DONE",
+          isCompleted: false,
+        },
+      ],
+    });
+    const lists = [createMockList("TODO", [depA])];
+
+    expect(isCardBlocked(depA, lists).isBlocked).toBe(false);
+    expect(detectScheduleWarnings(lists).some((w) => w.type === "BLOCKER")).toBe(false);
   });
 });
 
