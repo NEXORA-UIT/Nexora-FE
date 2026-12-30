@@ -8,17 +8,16 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { apiClient } from "@/apis/client";
 import { CardPriorityBadge } from "./CardPriorityBadge";
 import { cn } from "@/lib/utils";
 import type { KanbanCard, KanbanList, CardPriority } from "@/types";
 
 export interface BoardListViewProps {
-  boardId: string;
+  boardId?: string;
   lists: KanbanList[];
   onCardClick: (card: KanbanCard) => void;
   onBulkUpdatePriority?: (cardIds: string[], priority: CardPriority) => Promise<void>;
-  onBulkArchive?: (cardIds: string[]) => Promise<void>;
+  onBulkDelete?: (cardIds: string[]) => Promise<void>;
 }
 
 type SortKey = "title" | "status" | "priority" | "dueDate";
@@ -45,33 +44,15 @@ function formatShortDate(iso?: string | null): string {
 }
 
 export const BoardListView: React.FC<BoardListViewProps> = ({
-  boardId,
   lists,
   onCardClick,
   onBulkUpdatePriority,
-  onBulkArchive,
+  onBulkDelete,
 }) => {
   const [sortKey, setSortKey] = React.useState<SortKey>("status");
   const [sortDir, setSortDir] = React.useState<SortDirection>("asc");
   const [selectedIds, setSelectedIds] = React.useState<Set<string>>(() => new Set());
   const [isBulkBusy, setIsBulkBusy] = React.useState(false);
-
-  // Consume GET /api/v1/boards/:boardId/list-view gracefully; fall back to loaded board cards.
-  React.useEffect(() => {
-    let active = true;
-    if (!boardId) return;
-    apiClient
-      .get(`/boards/${boardId}/list-view`)
-      .catch(() => {
-        // Fallback silently to locally loaded board lists
-      })
-      .finally(() => {
-        void active;
-      });
-    return () => {
-      active = false;
-    };
-  }, [boardId]);
 
   const rows = React.useMemo<ListViewRow[]>(() => {
     const all: ListViewRow[] = [];
@@ -135,11 +116,11 @@ export const BoardListView: React.FC<BoardListViewProps> = ({
     }
   };
 
-  const handleBulkArchive = async () => {
-    if (!onBulkArchive || selectedIds.size === 0) return;
+  const handleBulkDelete = async () => {
+    if (!onBulkDelete || selectedIds.size === 0) return;
     setIsBulkBusy(true);
     try {
-      await onBulkArchive(Array.from(selectedIds));
+      await onBulkDelete(Array.from(selectedIds));
       setSelectedIds(new Set());
     } finally {
       setIsBulkBusy(false);
@@ -379,15 +360,15 @@ export const BoardListView: React.FC<BoardListViewProps> = ({
               </select>
             </label>
           )}
-          {onBulkArchive && (
+          {onBulkDelete && (
             <button
               type="button"
               disabled={isBulkBusy}
-              onClick={() => void handleBulkArchive()}
+              onClick={() => void handleBulkDelete()}
               className="inline-flex items-center gap-1 rounded-md border border-rose-500/40 bg-rose-600/20 px-2.5 py-1 font-medium text-rose-200 transition-colors hover:bg-rose-600/40 disabled:opacity-50"
             >
               <Trash2 className="h-3.5 w-3.5" />
-              <span>Archive</span>
+              <span>Delete</span>
             </button>
           )}
           <button

@@ -366,7 +366,7 @@ export const AiAssistantPage: React.FC = () => {
     setSearchParams({ boardId: newBoardId });
   };
 
-  const handleSend = (text: string) => {
+  const handleSend = (text: string, options?: { githubEnabled: boolean; kbEnabled: boolean }) => {
     if (!currentBoardId) {
       toast.warning("Please select a board first.");
       return;
@@ -377,7 +377,11 @@ export const AiAssistantPage: React.FC = () => {
     setTtftMs(null);
     setSeedContext(null);
     setPrefillText("");
-    void sendMessage(text, currentBoardId);
+    void sendMessage(
+      text,
+      currentBoardId,
+      options ? { githubEnabled: options.githubEnabled } : undefined
+    );
   };
 
   const handleCreateNew = () => {

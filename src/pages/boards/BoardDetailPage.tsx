@@ -495,7 +495,7 @@ export const BoardDetailPage: React.FC = () => {
                   onCardClick={handleSelectCard}
                   onBulkUpdatePriority={async (cardIds, priority) => {
                     const cardMap = new Map(allBoardCards.map((c) => [c.id, c]));
-                    await Promise.all(
+                    const results = await Promise.allSettled(
                       cardIds.map((id) => {
                         const target = cardMap.get(id);
                         return handleUpdateCard(id, {
@@ -504,11 +504,27 @@ export const BoardDetailPage: React.FC = () => {
                         });
                       })
                     );
-                    toast.success(`Updated priority for ${cardIds.length} card(s).`);
+                    const succeeded = results.filter((r) => r.status === "fulfilled").length;
+                    const failed = results.length - succeeded;
+                    if (succeeded > 0) {
+                      toast.success(`Updated priority for ${succeeded} card(s).`);
+                    }
+                    if (failed > 0) {
+                      toast.error(`Failed to update priority for ${failed} card(s).`);
+                    }
                   }}
-                  onBulkArchive={async (cardIds) => {
-                    await Promise.all(cardIds.map((id) => handleDeleteCard(id)));
-                    toast.success(`Archived ${cardIds.length} card(s).`);
+                  onBulkDelete={async (cardIds) => {
+                    const results = await Promise.allSettled(
+                      cardIds.map((id) => handleDeleteCard(id))
+                    );
+                    const succeeded = results.filter((r) => r.status === "fulfilled").length;
+                    const failed = results.length - succeeded;
+                    if (succeeded > 0) {
+                      toast.success(`Deleted ${succeeded} card(s).`);
+                    }
+                    if (failed > 0) {
+                      toast.error(`Failed to delete ${failed} card(s).`);
+                    }
                   }}
                 />
               </div>

@@ -95,10 +95,22 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({
     }
   }, [messages.length, isThinking, isOpen]);
 
+  // Close drawer on Escape
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        useAiCopilotStore.getState().closeDrawer();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
-  const handleSend = (text: string) => {
-    void sendMessage(text, boardId);
+  const handleSend = (text: string, options?: { githubEnabled: boolean; kbEnabled: boolean }) => {
+    void sendMessage(text, boardId, options ? { githubEnabled: options.githubEnabled } : undefined);
   };
 
   const handleExpandToFullPage = () => {

@@ -127,7 +127,7 @@ export const DocumentDropzone: React.FC<DocumentDropzoneProps> = ({
             </div>
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-neutral-200">
               <div
-                className="h-full rounded-full bg-primary-600 transition-all duration-300"
+                className="h-full rounded-full bg-primary-600 transition-[width] duration-300"
                 style={{ width: `${progress}%` }}
               />
             </div>

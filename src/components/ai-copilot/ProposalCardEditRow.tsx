@@ -261,47 +261,6 @@ export const ProposalCardEditRow: React.FC<ProposalCardEditRowProps> = ({
                 </div>
               )}
 
-              {(actionType === "UPDATE_CARD" ||
-                actionType === "CREATE_QUICK_NOTE") && (
-                <div className="space-y-1.5">
-                  <label className="block space-y-0.5">
-                    <span className="text-[10px] font-medium text-neutral-500">Title</span>
-                    <input
-                      type="text"
-                      value={draftItem.title}
-                      disabled={!canInteract}
-                      onChange={(e) => onChange({ title: e.target.value })}
-                      className="w-full rounded-md border border-neutral-300 px-2 py-1 text-xs focus:border-primary-500 focus:outline-none"
-                    />
-                  </label>
-                  <label className="block space-y-0.5">
-                    <span className="text-[10px] font-medium text-neutral-500">
-                      {actionType === "CREATE_QUICK_NOTE" ? "Content" : "Description"}
-                    </span>
-                    <textarea
-                      rows={2}
-                      value={draftItem.description}
-                      disabled={!canInteract}
-                      onChange={(e) => onChange({ description: e.target.value })}
-                      className="w-full rounded-md border border-neutral-300 px-2 py-1 text-xs focus:border-primary-500 focus:outline-none"
-                    />
-                  </label>
-                </div>
-              )}
-
-              {actionType === "ADD_CARD_COMMENT" && (
-                <label className="block space-y-0.5">
-                  <span className="text-[10px] font-medium text-neutral-500">Comment</span>
-                  <textarea
-                    rows={2}
-                    value={draftItem.description}
-                    disabled={!canInteract}
-                    onChange={(e) => onChange({ description: e.target.value })}
-                    className="w-full rounded-md border border-neutral-300 px-2 py-1 text-xs focus:border-primary-500 focus:outline-none"
-                  />
-                </label>
-              )}
-
               {actionType === "LINK_DEPENDENCIES" && (
                 <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-neutral-800">
                   <span className="font-medium">

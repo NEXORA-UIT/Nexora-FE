@@ -71,10 +71,14 @@ export const DocumentUploadModal: React.FC<DocumentUploadModalProps> = ({
         err instanceof ApiError &&
         (err.status === 409 || err.code === "DOCUMENT_DUPLICATE")
       ) {
-        const rawDetails = err.details as { existingDocumentId?: string } | undefined;
+        const rawDetails = Array.isArray(err.details) ? err.details[0] : err.details;
+        const detailsRecord =
+          rawDetails && typeof rawDetails === "object"
+            ? (rawDetails as { existingDocumentId?: unknown })
+            : null;
         const existingId =
-          typeof rawDetails?.existingDocumentId === "string"
-            ? rawDetails.existingDocumentId
+          typeof detailsRecord?.existingDocumentId === "string"
+            ? detailsRecord.existingDocumentId
             : null;
         setDuplicateDocId(existingId);
         setUploadError(
