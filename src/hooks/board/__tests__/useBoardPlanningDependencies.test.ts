@@ -1,3 +1,4 @@
+import * as React from "react";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { cardApi } from "@/apis";
@@ -339,5 +340,32 @@ describe("useBoardPlanningDependencies", () => {
 
     const hydrated = applyHydratedDependencies(filteredLists, deps, statusSourceLists);
     expect(hydrated[0].cards[0].isBlocked).toBe(false);
+  });
+
+  it("completes hydration cleanly under React.StrictMode double-invocation", async () => {
+    vi.spyOn(cardApi, "getCardDependencies").mockImplementation(async (cardId: string) =>
+      cardId === "c-1"
+        ? [
+            {
+              id: "dep-strict",
+              cardId: "c-1",
+              prerequisiteCardId: "c-2",
+              prerequisiteCode: "NX-2",
+              prerequisiteTitle: "Card 2",
+              prerequisiteStatus: "TODO",
+              isCompleted: false,
+            },
+          ]
+        : []
+    );
+
+    const { result } = renderHook(
+      () => useBoardPlanningDependencies("b-strict", makeLists(), 0),
+      { wrapper: ({ children }) => React.createElement(React.StrictMode, null, children) }
+    );
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.dependenciesByCardId.get("c-1")?.[0].id).toBe("dep-strict");
+    expect(result.current.dependenciesByCardId.get("c-2")).toEqual([]);
   });
 });

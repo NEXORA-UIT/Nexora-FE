@@ -138,6 +138,7 @@ export function useBoardPlanningDependencies(
     }
 
     let failures = 0;
+    let batchCompleted = false;
     void mapWithConcurrency(
       targetCardIds,
       MAX_PARALLEL_DEPENDENCY_REQUESTS,
@@ -154,6 +155,7 @@ export function useBoardPlanningDependencies(
     )
       .then((results) => {
         if (shouldStop()) return;
+        batchCompleted = true;
         setDepsMap((prev) => {
           const next = isIncremental ? new Map(prev) : new Map<string, CardDependency[]>();
 
@@ -186,6 +188,17 @@ export function useBoardPlanningDependencies(
     return () => {
       if (requestIdRef.current === requestId) {
         requestIdRef.current += 1;
+      }
+      if (!batchCompleted) {
+        // Roll back uncommitted fetch markers so StrictMode remounts or follow-up additions retry cleanly.
+        if (isIncremental) {
+          for (const id of targetCardIds) {
+            knownActiveIdsRef.current.delete(id);
+          }
+        } else if (lastFullFetchKeyRef.current === fullFetchKey) {
+          lastFullFetchKeyRef.current = null;
+          knownActiveIdsRef.current = new Set();
+        }
       }
     };
   }, [boardId, activeCardIdsKey, refreshKey, retryCounter]);

@@ -27,7 +27,7 @@ export const PlanningScheduleWarnings: React.FC<PlanningScheduleWarningsProps> =
   return (
     <div className="space-y-4 rounded-xl border border-neutral-200/80 bg-white p-4 shadow-2xs select-none">
       {/* Header and Filter Tabs */}
-      <div className="flex flex-col justify-between gap-3 border-b border-neutral-100 pb-3 sm:flex-row sm:items-center">
+      <div className="flex flex-col justify-between gap-3 border-b border-neutral-100 pb-3 lg:flex-row lg:items-center">
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-sm font-semibold text-neutral-900">
@@ -45,7 +45,7 @@ export const PlanningScheduleWarnings: React.FC<PlanningScheduleWarningsProps> =
         </div>
 
         {/* Category Tabs */}
-        <div className="flex max-w-full items-center gap-1 self-start overflow-x-auto rounded-lg border border-neutral-200/60 bg-neutral-100 p-1 sm:self-auto">
+        <div className="flex max-w-full flex-wrap items-center gap-1 self-start rounded-lg border border-neutral-200/60 bg-neutral-100 p-1 lg:self-auto">
           {(
             [
               { key: "ALL", label: `All (${warnings.length})` },
