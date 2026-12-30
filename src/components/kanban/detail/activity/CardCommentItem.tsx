@@ -1,5 +1,7 @@
 import * as React from "react";
 import { formatActivityTimestamp } from "@/utils/date";
+import { SafeMarkdown } from "@/components/ui/SafeMarkdown";
+import { MarkdownEditor } from "@/components/ui/MarkdownEditor";
 import { Edit2, Trash2, Loader2 } from "lucide-react";
 import type { CardComment } from "@/types";
 
@@ -132,39 +134,51 @@ export const CardCommentItem: React.FC<CardCommentItemProps> = ({
             This comment has been deleted.
           </p>
         ) : isEditing ? (
-          <div className="space-y-1.5 pt-1">
-            <textarea
+          <div className="pt-1">
+            <MarkdownEditor
               value={editText}
-              onChange={(e) => onEditTextChange(e.target.value)}
+              onChange={onEditTextChange}
+              ariaLabel="Edit comment text"
+              placeholder="Write a comment... (Markdown)"
+              rows={3}
+              maxLength={10000}
               disabled={isSavingEdit}
-              rows={2}
-              aria-label="Edit comment text"
-              className="w-full rounded-lg border border-primary-500 bg-white p-2 text-xs text-neutral-800 placeholder:text-neutral-400 focus:outline-none focus:ring-1 focus:ring-primary-500"
+              autoFocus
+              breaks
+              onSubmitShortcut={() => void onSaveEdit(comment.id)}
+              onSaveShortcut={() => void onSaveEdit(comment.id)}
+              footerSlot={
+                <div className="flex items-center justify-between gap-2 border-t border-neutral-100 bg-neutral-50/50 px-2.5 py-1.5">
+                  <span className="text-[11px] text-neutral-400">
+                    Ctrl+Enter to save
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={onCancelEdit}
+                      disabled={isSavingEdit}
+                      className="px-2.5 py-1 text-xs rounded-md border border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50 cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void onSaveEdit(comment.id)}
+                      disabled={!editText.trim() || isSavingEdit}
+                      className="px-2.5 py-1 text-xs rounded-md bg-primary-600 text-white font-medium hover:bg-primary-700 disabled:opacity-40 flex items-center gap-1 cursor-pointer"
+                    >
+                      {isSavingEdit && <Loader2 className="h-3 w-3 animate-spin" />}
+                      Save
+                    </button>
+                  </div>
+                </div>
+              }
             />
-            <div className="flex items-center justify-end gap-1.5">
-              <button
-                type="button"
-                onClick={onCancelEdit}
-                disabled={isSavingEdit}
-                className="px-2.5 py-1 text-xs rounded-md border border-neutral-200 text-neutral-700 hover:bg-neutral-50 cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => void onSaveEdit(comment.id)}
-                disabled={!editText.trim() || isSavingEdit}
-                className="px-2.5 py-1 text-xs rounded-md bg-primary-600 text-white font-medium hover:bg-primary-700 disabled:opacity-40 flex items-center gap-1 cursor-pointer"
-              >
-                {isSavingEdit && <Loader2 className="h-3 w-3 animate-spin" />}
-                Save
-              </button>
-            </div>
           </div>
         ) : (
-          <p className="rounded-lg bg-neutral-50 p-2.5 text-neutral-800 leading-relaxed whitespace-pre-wrap break-words">
-            {comment.content}
-          </p>
+          <div className="rounded-lg bg-neutral-50 p-2.5">
+            <SafeMarkdown content={comment.content ?? ""} breaks className="text-xs sm:text-xs" />
+          </div>
         )}
       </div>
     </div>

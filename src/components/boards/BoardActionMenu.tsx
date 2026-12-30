@@ -1,5 +1,7 @@
 import * as React from "react";
-import { MoreVertical, Archive, RotateCcw, Trash2, ExternalLink } from "lucide-react";
+import { MoreVertical, Archive, RotateCcw, Trash2, ExternalLink, Link2 } from "lucide-react";
+import { toast } from "sonner";
+import { buildBoardShareUrl, copyTextToClipboard } from "@/utils/clipboard";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -17,6 +19,15 @@ export const BoardActionMenu: React.FC<BoardActionMenuProps> = ({
   onDelete,
 }) => {
   const isArchived = board.status === "archived";
+
+  const handleCopyBoardLink = async () => {
+    const copied = await copyTextToClipboard(buildBoardShareUrl(board.id));
+    if (copied) {
+      toast.success("Board link copied to clipboard");
+    } else {
+      toast.error("Failed to copy link");
+    }
+  };
 
   return (
     <DropdownMenu>
@@ -42,6 +53,10 @@ export const BoardActionMenu: React.FC<BoardActionMenuProps> = ({
             <DropdownMenuItem onClick={() => onOpen?.(board)}>
               <ExternalLink className="h-3.5 w-3.5 text-neutral-500" />
               <span>Open Board</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => void handleCopyBoardLink()}>
+              <Link2 className="h-3.5 w-3.5 text-neutral-500" />
+              <span>Copy board link</span>
             </DropdownMenuItem>
             {onArchive && (
               <>

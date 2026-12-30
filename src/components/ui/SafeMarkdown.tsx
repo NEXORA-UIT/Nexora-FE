@@ -1,0 +1,156 @@
+import * as React from "react";
+import ReactMarkdown from "react-markdown";
+import type { Components } from "react-markdown";
+import remarkBreaks from "remark-breaks";
+import remarkGfm from "remark-gfm";
+import { cn } from "@/lib/utils";
+import { ALLOWED_IMAGE_PROTOCOLS, ALLOWED_PROTOCOLS, parseSafeUrl } from "@/utils/markdown";
+
+const InsidePreContext = React.createContext(false);
+
+const CodeBlockAwareCode: NonNullable<Components["code"]> = ({
+  className,
+  children,
+  ...props
+}) => {
+  const isInsidePre = React.useContext(InsidePreContext);
+  if (isInsidePre || className?.includes("language-")) {
+    return (
+      <code className={cn("font-mono text-[12px] text-neutral-100", className)} {...props}>
+        {children}
+      </code>
+    );
+  }
+  return (
+    <code
+      className="rounded bg-neutral-100 px-1 py-0.5 font-mono text-[0.9em] text-neutral-800"
+      {...props}
+    >
+      {children}
+    </code>
+  );
+};
+
+const markdownComponents: Components = {
+  h1: ({ children }) => (
+    <h1 className="mb-2 mt-3 text-base font-bold tracking-tight text-neutral-900 first:mt-0">
+      {children}
+    </h1>
+  ),
+  h2: ({ children }) => (
+    <h2 className="mb-1.5 mt-3 text-sm font-bold tracking-tight text-neutral-900 first:mt-0">
+      {children}
+    </h2>
+  ),
+  h3: ({ children }) => (
+    <h3 className="mb-1 mt-2.5 text-xs font-semibold uppercase tracking-wide text-neutral-700 first:mt-0">
+      {children}
+    </h3>
+  ),
+  p: ({ children }) => <p className="mb-2 leading-relaxed last:mb-0">{children}</p>,
+  ul: ({ children }) => <ul className="mb-2 list-disc space-y-1 pl-5 last:mb-0">{children}</ul>,
+  ol: ({ children }) => <ol className="mb-2 list-decimal space-y-1 pl-5 last:mb-0">{children}</ol>,
+  li: ({ children }) => <li className="leading-relaxed">{children}</li>,
+  blockquote: ({ children }) => (
+    <blockquote className="mb-2 border-l-2 border-primary-300 bg-neutral-50/80 py-1 pl-3 pr-2 italic text-neutral-600 last:mb-0">
+      {children}
+    </blockquote>
+  ),
+  hr: () => <hr className="my-3 border-neutral-200" />,
+  code: CodeBlockAwareCode,
+  pre: ({ children }) => (
+    <InsidePreContext.Provider value={true}>
+      <pre className="mb-2 overflow-x-auto rounded-lg border border-neutral-800/10 bg-neutral-900 p-3 font-mono text-[12px] leading-relaxed text-neutral-100 last:mb-0">
+        {children}
+      </pre>
+    </InsidePreContext.Provider>
+  ),
+  a: ({ href, children }) => {
+    const safeUrl = parseSafeUrl(href, ALLOWED_PROTOCOLS);
+    if (!safeUrl) {
+      return <span className="text-neutral-700">{children}</span>;
+    }
+    return (
+      <a
+        href={safeUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="font-medium text-primary-700 underline decoration-primary-300 underline-offset-2 hover:text-primary-800 hover:decoration-primary-500"
+      >
+        {children}
+      </a>
+    );
+  },
+  img: ({ src, alt }) => {
+    const safeSrc = parseSafeUrl(src, ALLOWED_IMAGE_PROTOCOLS);
+    if (!safeSrc) {
+      return alt ? <span className="text-neutral-500">[{alt}]</span> : null;
+    }
+    return (
+      <img
+        src={safeSrc}
+        alt={alt || ""}
+        loading="lazy"
+        className="my-2 max-h-80 max-w-full rounded-lg border border-neutral-200 object-contain"
+      />
+    );
+  },
+  table: ({ children }) => (
+    <div className="mb-2 overflow-x-auto rounded-lg border border-neutral-200 last:mb-0">
+      <table className="w-full border-collapse text-left text-xs">{children}</table>
+    </div>
+  ),
+  thead: ({ children }) => <thead className="bg-neutral-50 text-neutral-700">{children}</thead>,
+  th: ({ children }) => (
+    <th className="border-b border-neutral-200 px-3 py-1.5 font-semibold">{children}</th>
+  ),
+  td: ({ children }) => <td className="border-b border-neutral-100 px-3 py-1.5">{children}</td>,
+  input: ({ type, checked }) => {
+    if (type === "checkbox") {
+      return (
+        <input
+          type="checkbox"
+          checked={Boolean(checked)}
+          readOnly
+          disabled
+          className="mr-1.5 h-3.5 w-3.5 rounded border-neutral-300 align-middle accent-primary-600"
+        />
+      );
+    }
+    return null;
+  },
+};
+
+export interface SafeMarkdownProps {
+  content: string;
+  breaks?: boolean;
+  className?: string;
+}
+
+/**
+ * Renders untrusted Markdown safely using react-markdown + remark-gfm
+ * (never enables rehype-raw) and strict URL protocol sanitization.
+ */
+export const SafeMarkdown: React.FC<SafeMarkdownProps> = ({
+  content,
+  breaks = false,
+  className,
+}) => {
+  const plugins = React.useMemo(
+    () => (breaks ? [remarkGfm, remarkBreaks] : [remarkGfm]),
+    [breaks]
+  );
+
+  return (
+    <div
+      className={cn(
+        "min-w-0 break-words text-xs text-neutral-800 sm:text-[13px]",
+        className
+      )}
+    >
+      <ReactMarkdown remarkPlugins={plugins} components={markdownComponents}>
+        {content}
+      </ReactMarkdown>
+    </div>
+  );
+};
