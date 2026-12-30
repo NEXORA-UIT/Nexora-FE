@@ -1,7 +1,10 @@
 import { describe, it, expect } from "vitest";
 import {
   getCardTargetDateString,
+  getCardSpanDates,
+  formatSpanLabel,
   getCalendarMonthDays,
+  getCalendarMonthWeeks,
   getAgendaGroups,
   getUnscheduledCards,
   formatPeriodTitle,
@@ -110,6 +113,113 @@ describe("calendar.utils", () => {
     it("formats month and year title correctly", () => {
       expect(formatPeriodTitle(new Date(2026, 8, 15))).toBe("September 2026");
       expect(formatPeriodTitle(new Date(2026, 9, 1))).toBe("October 2026");
+    });
+  });
+
+  describe("getCardSpanDates & formatSpanLabel", () => {
+    it("normalizes single-date, range, reversed legacy dates, and invalid values", () => {
+      expect(getCardSpanDates(createCard({ dueDate: "2026-09-10T00:00:00.000Z" }))).toEqual({
+        start: "2026-09-10",
+        end: "2026-09-10",
+      });
+      expect(getCardSpanDates(createCard({ startDate: "2026-09-08T00:00:00.000Z" }))).toEqual({
+        start: "2026-09-08",
+        end: "2026-09-08",
+      });
+      expect(
+        getCardSpanDates(
+          createCard({
+            startDate: "2026-09-08T00:00:00.000Z",
+            dueDate: "2026-09-12T00:00:00.000Z",
+          })
+        )
+      ).toEqual({ start: "2026-09-08", end: "2026-09-12" });
+      // Reversed legacy data falls back to due date
+      expect(
+        getCardSpanDates(
+          createCard({
+            startDate: "2026-09-20T00:00:00.000Z",
+            dueDate: "2026-09-12T00:00:00.000Z",
+          })
+        )
+      ).toEqual({ start: "2026-09-12", end: "2026-09-12" });
+      expect(getCardSpanDates(createCard({ startDate: null, dueDate: null }))).toBeNull();
+
+      expect(formatSpanLabel({ start: "2026-09-12", end: "2026-09-12" })).toBe("");
+      expect(formatSpanLabel({ start: "2026-09-12", end: "2026-09-16" })).toBe(
+        "Sep 12 → Sep 16"
+      );
+    });
+  });
+
+  describe("getCalendarMonthWeeks", () => {
+    it("splits cross-week and cross-month spans and packs overlapping lanes", () => {
+      const crossMonth = createCard({
+        id: "cm",
+        code: "NX-1",
+        startDate: "2026-08-29T00:00:00.000Z",
+        dueDate: "2026-09-03T00:00:00.000Z",
+      });
+      const crossWeek = createCard({
+        id: "cw",
+        code: "NX-2",
+        startDate: "2026-09-04T00:00:00.000Z",
+        dueDate: "2026-09-09T00:00:00.000Z",
+      });
+      const overlap = [1, 2, 3, 4].map((n) =>
+        createCard({
+          id: `ov-${n}`,
+          code: `OV-${n}`,
+          startDate: "2026-09-15T00:00:00.000Z",
+          dueDate: "2026-09-15T00:00:00.000Z",
+        })
+      );
+
+      const weeks = getCalendarMonthWeeks(new Date(2026, 8, 15), [
+        crossMonth,
+        crossWeek,
+        ...overlap,
+      ]);
+
+      // Week 1 starts Mon 2026-08-31 -> crossMonth starts before week 1 (isStartCap=false)
+      const w1Cm = weeks[0].segments.find((s) => s.card.id === "cm");
+      expect(w1Cm).toMatchObject({ startCol: 0, endCol: 3, isStartCap: false, isEndCap: true });
+
+      // crossWeek spans week 1 Fri..Sun and week 2 Mon..Wed
+      const w1Cw = weeks[0].segments.find((s) => s.card.id === "cw");
+      const w2Cw = weeks[1].segments.find((s) => s.card.id === "cw");
+      expect(w1Cw).toMatchObject({ startCol: 4, endCol: 6, isStartCap: true, isEndCap: false });
+      expect(w2Cw).toMatchObject({ startCol: 0, endCol: 2, isStartCap: false, isEndCap: true });
+
+      // Sep 15 is Tue (col 1) in week 3: 4 overlapping cards -> 1 hidden, all 4 in dayCards
+      const w3 = weeks.find((w) => w.days.some((d) => d.dateString === "2026-09-15"))!;
+      const tueCol = w3.days.findIndex((d) => d.dateString === "2026-09-15");
+      expect(w3.hiddenCounts[tueCol]).toBe(1);
+      expect(w3.dayCards[tueCol]).toHaveLength(4);
+    });
+  });
+
+  describe("getAgendaGroups multi-day spans", () => {
+    it("places multi-day cards once and clamps cross-month cards to day 01 with spanLabels", () => {
+      const crossMonth = createCard({
+        id: "cm",
+        code: "NX-1",
+        startDate: "2026-08-29T00:00:00.000Z",
+        dueDate: "2026-09-03T00:00:00.000Z",
+      });
+      const multiDay = createCard({
+        id: "md",
+        code: "NX-2",
+        startDate: "2026-09-12T00:00:00.000Z",
+        dueDate: "2026-09-16T00:00:00.000Z",
+      });
+
+      const groups = getAgendaGroups(new Date(2026, 8, 15), [crossMonth, multiDay]);
+      expect(groups).toHaveLength(2);
+      expect(groups[0].dateString).toBe("2026-09-01");
+      expect(groups[0].spanLabels.cm).toBe("Aug 29 → Sep 3");
+      expect(groups[1].dateString).toBe("2026-09-12");
+      expect(groups[1].spanLabels.md).toBe("Sep 12 → Sep 16");
     });
   });
 });

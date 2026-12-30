@@ -490,7 +490,26 @@ export const BoardDetailPage: React.FC = () => {
             {/* Canvas Views */}
             {activeView === "calendar" ? (
               <div className="min-h-0 flex-1">
-                <BoardCalendar lists={filteredLists} onCardClick={handleSelectCard} />
+                <BoardCalendar
+                  lists={filteredLists}
+                  onCardClick={handleSelectCard}
+                  onScheduleCard={
+                    !isEditDisabled
+                      ? async (cardId, dates) => {
+                          const target = allBoardCards.find((candidate) => candidate.id === cardId);
+                          if (!target) {
+                            toast.error("Card could not be found. Please refresh and try again.");
+                            return false;
+                          }
+                          await handleUpdateCard(cardId, {
+                            ...dates,
+                            updatedAt: target.updatedAt,
+                          });
+                          return true;
+                        }
+                      : undefined
+                  }
+                />
               </div>
             ) : activeView === "planning" ? (
               <div className="min-h-0 flex-1">

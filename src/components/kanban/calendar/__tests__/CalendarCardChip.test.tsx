@@ -73,4 +73,32 @@ describe("CalendarCardChip status styling with UUID List IDs", () => {
     fireEvent.click(screen.getByRole("button"));
     expect(handleClick).toHaveBeenCalledWith(baseCard);
   });
+
+  it("renders compact 28px height, tabular-nums code, span cap classes, and optional spanLabel", () => {
+    const { rerender } = render(
+      <CalendarCardChip
+        card={baseCard}
+        onClick={vi.fn()}
+        isStartCap={true}
+        isEndCap={false}
+        spanLabel="Sep 12 → Sep 16"
+      />
+    );
+    const btn = screen.getByRole("button");
+    expect(btn.className).toContain("h-7");
+    expect(btn.className).toContain("rounded-l-md");
+    expect(btn.className).toContain("rounded-r-none");
+    expect(screen.getByText("NEX-101").className).toContain("tabular-nums");
+    expect(screen.getByText("Sep 12 → Sep 16")).toBeDefined();
+
+    rerender(
+      <CalendarCardChip
+        card={baseCard}
+        onClick={vi.fn()}
+        isStartCap={false}
+        isEndCap={false}
+      />
+    );
+    expect(screen.getByRole("button").className).toContain("rounded-none");
+  });
 });
