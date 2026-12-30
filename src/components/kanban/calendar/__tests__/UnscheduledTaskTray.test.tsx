@@ -78,10 +78,11 @@ describe("UnscheduledTaskTray", () => {
     fireEvent.click(screen.getByRole("button", { name: "Set date for NX-5" }));
     const startInput = screen.getByLabelText("Start date") as HTMLInputElement;
     const dueInput = screen.getByLabelText("Due date") as HTMLInputElement;
-    expect(dueInput.value).toBe(format(new Date(), "yyyy-MM-dd"));
+    expect(startInput.value).toBe(format(new Date(), "yyyy-MM-dd"));
+    expect(dueInput.value).toBe("");
 
     // Empty validation
-    fireEvent.change(dueInput, { target: { value: "" } });
+    fireEvent.change(startInput, { target: { value: "" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(screen.getByRole("alert").textContent).toMatch(/start date or due date/i);
     expect(onSchedule).not.toHaveBeenCalled();

@@ -91,8 +91,8 @@ export const UnscheduledTaskTray: React.FC<UnscheduledTaskTrayProps> = ({
       return;
     }
     setExpandedCardId(cardId);
-    setStartDateInput("");
-    setDueDateInput(format(new Date(), "yyyy-MM-dd"));
+    setStartDateInput(format(new Date(), "yyyy-MM-dd"));
+    setDueDateInput("");
     setFormError(null);
   };
 
