@@ -91,6 +91,7 @@ export function useCardEditConflict(
   const isSavingRef = React.useRef(false);
   const draftRevisionRef = React.useRef(0);
   const saveRequestIdRef = React.useRef(0);
+  const pendingSaveRef = React.useRef<{ title: string; description: string } | null>(null);
 
   draftRef.current = draft;
   latestSnapshotRef.current = latestSnapshot;
@@ -115,6 +116,7 @@ export function useCardEditConflict(
     if (sessionGeneration === sessionGenerationRef.current) return;
     sessionGenerationRef.current = sessionGeneration;
     saveRequestIdRef.current += 1;
+    pendingSaveRef.current = null;
     const incoming = toSnapshot(cardRef.current);
     latestSnapshotRef.current = incoming;
     replaceDraft(toDraft(incoming));
@@ -128,6 +130,7 @@ export function useCardEditConflict(
     const incoming = toSnapshot(card);
     if (card.id !== cardIdRef.current) {
       saveRequestIdRef.current += 1;
+      pendingSaveRef.current = null;
       cardIdRef.current = card.id;
       latestSnapshotRef.current = incoming;
       replaceDraft(toDraft(incoming));
@@ -148,6 +151,18 @@ export function useCardEditConflict(
       return;
     }
     if (snapshotIsOlder(incoming, previous)) return;
+
+    const pending = pendingSaveRef.current;
+    const matchesPendingSelfSave =
+      isSavingRef.current &&
+      pending !== null &&
+      incoming.title === pending.title &&
+      incoming.description === pending.description;
+    if (matchesPendingSelfSave) {
+      latestSnapshotRef.current = incoming;
+      setLatestSnapshot(incoming);
+      return;
+    }
 
     serverSnapshotRevisionRef.current += 1;
     latestSnapshotRef.current = incoming;
@@ -185,7 +200,12 @@ export function useCardEditConflict(
   );
 
   const sendUpdate = React.useCallback(
-    async (payload: UpdateCardInput, throwOnError = false) => {
+    async (
+      payload: UpdateCardInput,
+      options?: { throwOnError?: boolean; keepConflictOnLocalEdit?: boolean }
+    ) => {
+      const throwOnError = options?.throwOnError ?? false;
+      const keepConflictOnLocalEdit = options?.keepConflictOnLocalEdit ?? false;
       const requestCardId = cardIdRef.current;
       if (isSavingRef.current || getAuthSessionGeneration() !== sessionGenerationRef.current) {
         return;
@@ -196,6 +216,13 @@ export function useCardEditConflict(
       const requestRevision = draftRevisionRef.current;
       const requestDraft = { ...draftRef.current };
       const baseSnapshot = latestSnapshotRef.current;
+      pendingSaveRef.current = {
+        title: payload.title !== undefined ? payload.title : baseSnapshot.title,
+        description:
+          payload.description !== undefined
+            ? (payload.description ?? "")
+            : baseSnapshot.description,
+      };
       setSaving(true);
       setSaveError(null);
       try {
@@ -251,7 +278,10 @@ export function useCardEditConflict(
         const hasDraftAgainstNewerSnapshot =
           nextDraft.title !== savedSnapshot.title ||
           nextDraft.description !== savedSnapshot.description;
-        setConflict(draftChangedDuringSave || (responseIsOlder && hasDraftAgainstNewerSnapshot));
+        setConflict(
+          (keepConflictOnLocalEdit && draftChangedDuringSave) ||
+            (responseIsOlder && hasDraftAgainstNewerSnapshot)
+        );
         setSaveError(null);
       } catch (error) {
         if (
@@ -271,6 +301,7 @@ export function useCardEditConflict(
           saveRequestIdRef.current === requestId &&
           getAuthSessionGeneration() === requestSessionGeneration
         ) {
+          pendingSaveRef.current = null;
           setSaving(false);
         }
       }
@@ -287,7 +318,7 @@ export function useCardEditConflict(
       const payload: UpdateCardInput = { updatedAt: latestSnapshotRef.current.updatedAt };
       if (field === "title") payload.title = normalizedValue;
       else payload.description = normalizedValue;
-      await sendUpdate(payload, true);
+      await sendUpdate(payload, { throwOnError: true, keepConflictOnLocalEdit: false });
     },
     [sendUpdate]
   );
@@ -315,7 +346,7 @@ export function useCardEditConflict(
       setSaveError(null);
       return;
     }
-    await sendUpdate(payload);
+    await sendUpdate(payload, { keepConflictOnLocalEdit: true });
   }, [replaceDraft, sendUpdate, setConflict]);
 
   return {
