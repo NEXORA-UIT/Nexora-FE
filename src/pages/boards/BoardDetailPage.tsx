@@ -493,6 +493,23 @@ export const BoardDetailPage: React.FC = () => {
                   boardId={board.id}
                   lists={filteredLists}
                   onCardClick={handleSelectCard}
+                  onBulkUpdatePriority={async (cardIds, priority) => {
+                    const cardMap = new Map(allBoardCards.map((c) => [c.id, c]));
+                    await Promise.all(
+                      cardIds.map((id) => {
+                        const target = cardMap.get(id);
+                        return handleUpdateCard(id, {
+                          priority,
+                          updatedAt: target?.updatedAt ?? new Date().toISOString(),
+                        });
+                      })
+                    );
+                    toast.success(`Updated priority for ${cardIds.length} card(s).`);
+                  }}
+                  onBulkArchive={async (cardIds) => {
+                    await Promise.all(cardIds.map((id) => handleDeleteCard(id)));
+                    toast.success(`Archived ${cardIds.length} card(s).`);
+                  }}
                 />
               </div>
             ) : activeView === "calendar" ? (

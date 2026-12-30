@@ -88,7 +88,9 @@ export const CardDetailHeader: React.FC<CardDetailHeaderProps> = ({
 
   const handleCopyLink = async () => {
     try {
-      await navigator.clipboard.writeText(window.location.href);
+      const url = new URL(window.location.href);
+      url.searchParams.set("cardId", card.id);
+      await navigator.clipboard.writeText(url.toString());
       toast.success("Card link copied to clipboard");
     } catch {
       toast.error("Failed to copy link");
@@ -114,6 +116,15 @@ export const CardDetailHeader: React.FC<CardDetailHeaderProps> = ({
         </span>
 
         <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => void handleCopyLink()}
+            className="flex h-9 w-9 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-700 focus:outline-none focus:ring-2 focus:ring-primary-500/20 active:bg-neutral-200"
+            aria-label="Copy card link"
+            title="Copy card link"
+          >
+            <Link2 className="h-4 w-4" />
+          </button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button
