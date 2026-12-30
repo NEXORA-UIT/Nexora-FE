@@ -60,7 +60,7 @@ export const Topbar: React.FC = () => {
         {/* Workspace Dropdown Button */}
         <button
           type="button"
-          className="hidden max-w-[200px] items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-semibold text-neutral-700 transition-colors hover:bg-neutral-100 sm:flex"
+          className="hidden min-w-0 max-w-[140px] items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-semibold text-neutral-700 transition-colors hover:bg-neutral-100 sm:flex lg:max-w-[220px]"
           onClick={() => navigate(ROUTES.BOARDS)}
           title={`Active Workspace: ${activeWorkspace?.name || "None"}`}
         >

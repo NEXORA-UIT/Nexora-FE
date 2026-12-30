@@ -184,7 +184,7 @@ export const ProfileInformationCard: React.FC<ProfileInformationCardProps> = ({
             label="Full name"
             isRequired
             type="text"
-            placeholder="e.g. Đạt Phan"
+            placeholder="e.g. Alex Nguyen"
             error={errors.fullName?.message}
             disabled={isSubmitting}
             {...register("fullName")}

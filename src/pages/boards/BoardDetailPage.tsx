@@ -349,9 +349,7 @@ export const BoardDetailPage: React.FC = () => {
                 ? "Archived Boards cannot be left."
                 : undefined;
 
-  const handleFilterClick = () => {
-    toast.info("Filter panel toggled");
-  };
+  const handleFilterClick = () => {};
 
   const handleArchivedListsClick = () => {
     setIsArchivedListsOpen(true);

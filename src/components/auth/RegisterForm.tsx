@@ -164,7 +164,7 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSuccess }) => {
           required
           disabled={isSubmitting}
           autoComplete="new-password"
-          placeholder="Project2025!"
+          placeholder="Create a strong password"
           error={errors.password?.message}
           actionSlot={
             <button
@@ -195,7 +195,7 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSuccess }) => {
         required
         disabled={isSubmitting}
         autoComplete="new-password"
-        placeholder="Project2025!"
+        placeholder="Create a strong password"
         error={errors.confirmPassword?.message}
         actionSlot={
           <button

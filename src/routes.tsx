@@ -1,5 +1,5 @@
 import React, { Suspense } from "react";
-import { createBrowserRouter, Navigate } from "react-router-dom";
+import { createBrowserRouter, Link, Navigate } from "react-router-dom";
 import { AuthLayout } from "@/layouts/AuthLayout";
 import { AppLayout } from "@/layouts/AppLayout";
 import { AdminLayout } from "@/components/layout/AdminLayout";
@@ -167,11 +167,29 @@ export const router = createBrowserRouter([
         path: ROUTES.PROFILE,
         element: withSuspense(<SettingsPage />),
       },
-      {
-        path: ROUTES.HELP,
-        element: withSuspense(<HelpPage />),
-      },
     ],
+  },
+
+  // Public Help & Guides Route (accessible signed out or signed in)
+  {
+    path: ROUTES.HELP,
+    element: (
+      <div className="min-h-screen bg-[#F8FAFC] px-4 py-8 sm:px-6 md:py-10">
+        <div className="mx-auto mb-6 flex max-w-6xl items-center justify-between">
+          <Link to={ROUTES.LANDING} className="text-sm font-semibold text-neutral-900 hover:text-primary-600">
+            ← Back to Nexora
+          </Link>
+          <Link
+            to={ROUTES.LOGIN}
+            className="rounded-lg border border-neutral-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-neutral-700 hover:bg-neutral-50"
+          >
+            Sign in
+          </Link>
+        </div>
+        <main>{withSuspense(<HelpPage />)}</main>
+      </div>
+    ),
+    errorElement: <RouteErrorFallback />,
   },
 
   // Dedicated System Admin Console Layout

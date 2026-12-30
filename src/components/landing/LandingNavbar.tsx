@@ -102,10 +102,10 @@ export const LandingNavbar: React.FC = () => {
         </nav>
 
         {/* Right: Auth Buttons */}
-        <div className="flex items-center gap-3">
+        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
           <Link
             to={ROUTES.LOGIN}
-            className="px-3 py-1.5 text-xs font-semibold text-neutral-700 hover:text-primary-600 transition-colors"
+            className="whitespace-nowrap px-2.5 py-1.5 text-xs font-semibold text-neutral-700 transition-colors hover:text-primary-600 sm:px-3"
           >
             Log in
           </Link>
@@ -113,8 +113,8 @@ export const LandingNavbar: React.FC = () => {
           <Button
             type="button"
             size="sm"
-            className={`bg-primary-600 px-4 text-xs font-medium text-white shadow-xs hover:bg-primary-700 transition-all duration-200 hover:scale-[1.02] active:scale-[0.98] ${
-              isScrolled ? "h-8.5 rounded-full" : "h-9 rounded-lg"
+            className={`shrink-0 whitespace-nowrap bg-primary-600 px-3.5 text-xs font-medium text-white shadow-xs transition-all duration-200 hover:scale-[1.02] hover:bg-primary-700 active:scale-[0.98] sm:px-4 ${
+              isScrolled ? "h-8 rounded-full" : "h-9 rounded-lg"
             }`}
             onClick={() => navigate(ROUTES.REGISTER)}
           >
