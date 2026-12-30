@@ -1,5 +1,7 @@
 import * as React from "react";
-import { Check, Loader2, AlertCircle } from "lucide-react";
+import { Check, Loader2, AlertCircle, Pencil } from "lucide-react";
+import { MarkdownEditor } from "@/components/ui/MarkdownEditor";
+import { SafeMarkdown } from "@/components/ui/SafeMarkdown";
 import type { KanbanCard } from "@/types";
 import type { CardEditConflictModel } from "@/hooks/board/useCardEditConflict";
 
@@ -13,6 +15,7 @@ export const CardDetailDescription: React.FC<CardDetailDescriptionProps> = ({
   editModel,
 }) => {
   const { draft, latestSnapshot, isConflict, isSaving, saveDescription } = editModel;
+  const [isEditing, setIsEditing] = React.useState(false);
   const [saveStatus, setSaveStatus] = React.useState<
     "idle" | "unsaved" | "saving" | "saved" | "error"
   >("idle");
@@ -63,6 +66,7 @@ export const CardDetailDescription: React.FC<CardDetailDescriptionProps> = ({
   ]);
 
   React.useEffect(() => {
+    setIsEditing(false);
     setSaveStatus("idle");
     if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
     if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
@@ -76,8 +80,7 @@ export const CardDetailDescription: React.FC<CardDetailDescriptionProps> = ({
     []
   );
 
-  const handleChange = (event: React.ChangeEvent<HTMLTextAreaElement>) => {
-    const nextValue = event.target.value;
+  const handleChange = (nextValue: string) => {
     editModel.setDescription(nextValue);
     if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
     if (nextValue === editModel.latestSnapshot.description) {
@@ -88,7 +91,7 @@ export const CardDetailDescription: React.FC<CardDetailDescriptionProps> = ({
     }
   };
 
-  const handleBlur = () => {
+  const flushAndSave = () => {
     if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
     if (editModel.isConflict || editModel.isSaving) return;
     if (editModel.draft.description !== editModel.latestSnapshot.description) {
@@ -96,14 +99,19 @@ export const CardDetailDescription: React.FC<CardDetailDescriptionProps> = ({
     }
   };
 
+  const handleDoneEditing = () => {
+    flushAndSave();
+    setIsEditing(false);
+  };
+
   return (
     <div className="space-y-2 border-b border-neutral-200 py-4">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2">
         <h3 className="text-xs font-semibold uppercase tracking-wider text-neutral-500">
           Description
         </h3>
 
-        <div className="flex items-center gap-1.5 text-[11px]" aria-live="polite">
+        <div className="flex items-center gap-2 text-[11px]" aria-live="polite">
           {saveStatus === "unsaved" && <span className="text-neutral-400">Unsaved changes...</span>}
           {saveStatus === "saving" && (
             <span className="text-primary-600 inline-flex items-center gap-1 font-medium">
@@ -118,23 +126,65 @@ export const CardDetailDescription: React.FC<CardDetailDescriptionProps> = ({
             </span>
           )}
           {saveStatus === "error" && (
-            <span className="inline-flex items-center gap-1.5 font-medium text-error-600">
+            <span className="inline-flex items-center gap-1.5 font-medium text-rose-600">
               <AlertCircle className="h-3.5 w-3.5" />
               <span>Unable to save changes. Review the latest version below.</span>
             </span>
           )}
+
+          {isEditing ? (
+            <button
+              type="button"
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={handleDoneEditing}
+              className="rounded-md border border-neutral-200 bg-white px-2 py-0.5 text-[11px] font-medium text-neutral-700 transition-[background-color,color] duration-150 ease-out hover:bg-neutral-100"
+            >
+              Done
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setIsEditing(true)}
+              aria-label="Edit description"
+              className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium text-neutral-500 transition-[background-color,color] duration-150 ease-out hover:bg-neutral-100 hover:text-neutral-800"
+            >
+              <Pencil className="h-3 w-3" />
+              <span>Edit</span>
+            </button>
+          )}
         </div>
       </div>
 
-      <textarea
-        value={editModel.draft.description}
-        onChange={handleChange}
-        onBlur={handleBlur}
-        aria-label="Card description"
-        placeholder="Add a detailed description for this task..."
-        rows={4}
-        className="w-full resize-y rounded-lg border border-neutral-200 bg-neutral-50/50 p-3 text-xs leading-relaxed text-neutral-800 transition-colors placeholder:text-neutral-400 focus:border-primary-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary-500/20"
-      />
+      {isEditing ? (
+        <MarkdownEditor
+          value={editModel.draft.description}
+          onChange={handleChange}
+          ariaLabel="Card description"
+          placeholder="Add a detailed description for this task... (Markdown supported)"
+          rows={5}
+          maxLength={20000}
+          autoFocus
+          onSwitchToPreview={flushAndSave}
+          onSaveShortcut={flushAndSave}
+          onContainerBlur={flushAndSave}
+        />
+      ) : editModel.draft.description.trim() ? (
+        <div
+          onDoubleClick={() => setIsEditing(true)}
+          title="Double-click or click Edit to modify"
+          className="cursor-text rounded-lg border border-transparent bg-neutral-50/60 p-3 transition-[border-color,background-color] duration-150 ease-out hover:border-neutral-200 hover:bg-neutral-50"
+        >
+          <SafeMarkdown content={editModel.draft.description} />
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setIsEditing(true)}
+          className="w-full rounded-lg border border-dashed border-neutral-200 bg-neutral-50/40 p-3 text-left text-xs text-neutral-400 transition-[border-color,background-color,color] duration-150 ease-out hover:border-neutral-300 hover:bg-neutral-50 hover:text-neutral-600"
+        >
+          Add a detailed description for this task… (Markdown supported)
+        </button>
+      )}
     </div>
   );
 };

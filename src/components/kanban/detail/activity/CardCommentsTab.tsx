@@ -1,12 +1,22 @@
 import * as React from "react";
 import { Send, Loader2, AlertCircle, RotateCcw } from "lucide-react";
-import type { CardComment } from "@/types";
+import type { BoardMember, CardComment } from "@/types";
 import { useAuthStore } from "@/stores/auth.store";
+import { MarkdownEditor } from "@/components/ui/MarkdownEditor";
+import {
+  MENTION_MAX_COMMENT_LENGTH,
+  hydrateCommentMentions,
+  serializeCommentMentions,
+  type MentionCandidate,
+} from "@/utils/mentions";
 import { CardCommentItem } from "./CardCommentItem";
+
+const EMPTY_MEMBERS: readonly BoardMember[] = [];
 
 export interface CardCommentsTabProps {
   cardId: string;
   comments: CardComment[];
+  members?: readonly BoardMember[];
   onAddComment: (cardId: string, content: string) => Promise<void>;
   onUpdateComment?: (commentId: string, content: string) => Promise<void>;
   onDeleteComment?: (commentId: string) => Promise<void>;
@@ -19,6 +29,7 @@ export interface CardCommentsTabProps {
 export const CardCommentsTab: React.FC<CardCommentsTabProps> = ({
   cardId,
   comments,
+  members = EMPTY_MEMBERS,
   onAddComment,
   onUpdateComment,
   onDeleteComment,
@@ -28,11 +39,20 @@ export const CardCommentsTab: React.FC<CardCommentsTabProps> = ({
   currentUserId,
 }) => {
   const [commentText, setCommentText] = React.useState("");
+  const [composerTrackedMentions, setComposerTrackedMentions] = React.useState<
+    Map<string, string>
+  >(() => new Map());
+  const [composerError, setComposerError] = React.useState<string | null>(null);
+  const [composerKey, setComposerKey] = React.useState(0);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
 
   // Editing state
   const [editingCommentId, setEditingCommentId] = React.useState<string | null>(null);
   const [editText, setEditText] = React.useState<string>("");
+  const [editTrackedMentions, setEditTrackedMentions] = React.useState<Map<string, string>>(
+    () => new Map()
+  );
+  const [editError, setEditError] = React.useState<string | null>(null);
   const [isSavingEdit, setIsSavingEdit] = React.useState(false);
 
   // Deleting state
@@ -43,22 +63,76 @@ export const CardCommentsTab: React.FC<CardCommentsTabProps> = ({
   const storeUserId = useAuthStore((state) => state.user?.id);
   const effectiveUserId = currentUserId || storeUserId;
 
-  // Reset editing & deleting state when cardId changes
+  const composerSerialized = React.useMemo(
+    () =>
+      serializeCommentMentions(
+        commentText,
+        members,
+        effectiveUserId,
+        composerTrackedMentions
+      ),
+    [commentText, members, effectiveUserId, composerTrackedMentions]
+  );
+
+  // Reset composer, editing, deleting & mention draft state when cardId changes
   React.useEffect(() => {
+    setCommentText("");
+    setComposerTrackedMentions(new Map());
+    setComposerError(null);
+    setComposerKey((prev) => prev + 1);
     setEditingCommentId(null);
     setEditText("");
+    setEditTrackedMentions(new Map());
+    setEditError(null);
     setDeletingCommentId(null);
   }, [cardId]);
 
+  const handleTrackComposerMention = React.useCallback((member: MentionCandidate) => {
+    setComposerTrackedMentions((prev) => {
+      const next = new Map(prev);
+      next.set(member.displayToken, member.id);
+      return next;
+    });
+  }, []);
+
+  const handleTrackEditMention = React.useCallback((member: MentionCandidate) => {
+    setEditTrackedMentions((prev) => {
+      const next = new Map(prev);
+      next.set(member.displayToken, member.id);
+      return next;
+    });
+  }, []);
+
+  const composerMentionsConfig = React.useMemo(
+    () =>
+      members.length > 0
+        ? {
+            members,
+            currentUserId: effectiveUserId,
+            onSelectMember: handleTrackComposerMention,
+          }
+        : undefined,
+    [members, effectiveUserId, handleTrackComposerMention]
+  );
+
   const handleCommentSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    const trimmed = commentText.trim();
+    const trimmed = composerSerialized.content.trim();
     if (!trimmed || isSubmitting) return;
+    if (composerSerialized.exceededMaxLength) {
+      setComposerError(
+        `Comment exceeds ${MENTION_MAX_COMMENT_LENGTH.toLocaleString()} characters after expanding mentions.`
+      );
+      return;
+    }
 
+    setComposerError(null);
     setIsSubmitting(true);
     try {
       await onAddComment(cardId, trimmed);
       setCommentText("");
+      setComposerTrackedMentions(new Map());
+      setComposerKey((prev) => prev + 1);
     } catch {
       // Intentionally preserve commentText on failure so user does not lose input
     } finally {
@@ -67,25 +141,47 @@ export const CardCommentsTab: React.FC<CardCommentsTabProps> = ({
   };
 
   const handleStartEdit = (commentId: string, initialContent: string | null) => {
+    const { draft, trackedMentions } = hydrateCommentMentions(
+      initialContent || "",
+      members
+    );
     setEditingCommentId(commentId);
-    setEditText(initialContent || "");
+    setEditText(draft);
+    setEditTrackedMentions(trackedMentions);
+    setEditError(null);
     setDeletingCommentId(null);
   };
 
   const handleCancelEdit = () => {
     setEditingCommentId(null);
     setEditText("");
+    setEditTrackedMentions(new Map());
+    setEditError(null);
   };
 
   const handleSaveEdit = async (commentId: string) => {
-    const trimmed = editText.trim();
+    const serialized = serializeCommentMentions(
+      editText,
+      members,
+      effectiveUserId,
+      editTrackedMentions
+    );
+    const trimmed = serialized.content.trim();
     if (!trimmed || isSavingEdit || !onUpdateComment) return;
+    if (serialized.exceededMaxLength) {
+      setEditError(
+        `Comment exceeds ${MENTION_MAX_COMMENT_LENGTH.toLocaleString()} characters after expanding mentions.`
+      );
+      return;
+    }
 
+    setEditError(null);
     setIsSavingEdit(true);
     try {
       await onUpdateComment(commentId, trimmed);
       setEditingCommentId(null);
       setEditText("");
+      setEditTrackedMentions(new Map());
     } catch {
       // Intentionally preserve editText on failure
     } finally {
@@ -120,35 +216,59 @@ export const CardCommentsTab: React.FC<CardCommentsTabProps> = ({
     <div className="space-y-4">
       {/* New Comment Input */}
       <form onSubmit={handleCommentSubmit} className="space-y-2">
-        <div className="relative">
-          <textarea
-            value={commentText}
-            onChange={(e) => setCommentText(e.target.value)}
-            onKeyDown={(e) => {
-              if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
-                e.preventDefault();
-                void handleCommentSubmit();
-              }
-            }}
-            disabled={isSubmitting}
-            placeholder="Write a comment... (Ctrl+Enter to post)"
-            aria-label="Write a comment"
-            rows={2}
-            className="w-full rounded-lg border border-neutral-200 bg-white p-2.5 pr-10 text-xs text-neutral-800 placeholder:text-neutral-400 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 disabled:opacity-60"
-          />
-          <button
-            type="submit"
-            disabled={!commentText.trim() || isSubmitting}
-            className="absolute bottom-2.5 right-2.5 flex h-7 w-7 items-center justify-center rounded-md bg-primary-600 text-white transition-opacity hover:bg-primary-700 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary-500/20"
-            aria-label="Send comment"
-          >
-            {isSubmitting ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <Send className="h-3.5 w-3.5" />
-            )}
-          </button>
-        </div>
+        <MarkdownEditor
+          key={composerKey}
+          value={commentText}
+          onChange={(nextValue) => {
+            setCommentText(nextValue);
+            if (composerError) setComposerError(null);
+          }}
+          ariaLabel="Write a comment"
+          placeholder={
+            members.length > 0
+              ? "Write a comment... (Markdown · @ to mention · Ctrl+Enter to post)"
+              : "Write a comment... (Markdown · Ctrl+Enter to post)"
+          }
+          rows={3}
+          maxLength={MENTION_MAX_COMMENT_LENGTH}
+          disabled={isSubmitting}
+          breaks
+          mentions={composerMentionsConfig}
+          previewContent={composerSerialized.content}
+          onSubmitShortcut={() => void handleCommentSubmit()}
+          footerSlot={
+            <div className="flex items-center justify-between gap-2 rounded-b-[7px] border-t border-neutral-100 bg-neutral-50/50 px-2.5 py-1.5">
+              {composerSerialized.hasAllMention &&
+              composerSerialized.allRecipientCount > 10 ? (
+                <span className="text-[11px] font-medium text-amber-700">
+                  @all will notify {composerSerialized.allRecipientCount} members
+                </span>
+              ) : (
+                <span className="text-[11px] text-neutral-400">
+                  Markdown supported · Ctrl+Enter to post
+                </span>
+              )}
+              <button
+                type="submit"
+                disabled={!commentText.trim() || isSubmitting}
+                className="inline-flex h-7 items-center gap-1.5 rounded-md bg-primary-600 px-2.5 text-xs font-medium text-white transition-[background-color,opacity] duration-150 ease-out hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary-500/20"
+                aria-label="Send comment"
+              >
+                {isSubmitting ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  <Send className="h-3 w-3" />
+                )}
+                <span>Send</span>
+              </button>
+            </div>
+          }
+        />
+        {composerError && (
+          <p role="alert" className="text-[11px] font-medium text-red-600">
+            {composerError}
+          </p>
+        )}
       </form>
 
       {/* Comments Loading / Error / List */}
@@ -191,15 +311,22 @@ export const CardCommentsTab: React.FC<CardCommentsTabProps> = ({
             <CardCommentItem
               key={comment.id}
               comment={comment}
+              members={members}
               effectiveUserId={effectiveUserId}
               isEditing={editingCommentId === comment.id}
               editText={editText}
+              editTrackedMentions={editTrackedMentions}
+              editError={editingCommentId === comment.id ? editError : null}
               isSavingEdit={isSavingEdit}
               isConfirmingDelete={deletingCommentId === comment.id}
               isDeleting={isDeleting}
               onStartEdit={handleStartEdit}
               onCancelEdit={handleCancelEdit}
-              onEditTextChange={setEditText}
+              onEditTextChange={(nextValue) => {
+                setEditText(nextValue);
+                if (editError) setEditError(null);
+              }}
+              onTrackEditMention={handleTrackEditMention}
               onSaveEdit={handleSaveEdit}
               onToggleConfirmDelete={handleToggleConfirmDelete}
               onCancelConfirmDelete={handleCancelConfirmDelete}

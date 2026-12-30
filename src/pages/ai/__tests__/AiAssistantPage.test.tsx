@@ -636,4 +636,49 @@ describe("AiAssistantPage", () => {
     fireEvent.click(screen.getAllByRole("button", { name: /^View$/i })[0]);
     expect(await screen.findByText(/Board Proposals/i)).toBeDefined();
   });
+
+  it("deep-links to ?conversationId= and copies shareable board+conversation URL", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+    vi.spyOn(aiApi, "listConversations").mockResolvedValue([
+      {
+        id: "conv-deep-9",
+        boardId: "board-1",
+        title: "Deep link chat",
+        createdAt: "2026-12-01T00:00:00.000Z",
+        updatedAt: "2026-12-01T00:00:00.000Z",
+      } as never,
+    ]);
+    const getMessagesSpy = vi.spyOn(aiApi, "getConversation").mockResolvedValue({
+      messages: [
+        {
+          id: "m-deep-1",
+          role: "assistant",
+          content: "Loaded from deep link",
+          createdAt: "2026-12-01T00:01:00.000Z",
+        },
+      ],
+      proposals: [],
+    } as never);
+
+    render(
+      <MemoryRouter initialEntries={["/assistant?boardId=board-1&conversationId=conv-deep-9"]}>
+        <AiAssistantPage />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(getMessagesSpy).toHaveBeenCalledWith("board-1", "conv-deep-9");
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Copy link" }));
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledWith(
+        `${window.location.origin}/assistant?boardId=board-1&conversationId=conv-deep-9`
+      );
+    });
+  });
 });

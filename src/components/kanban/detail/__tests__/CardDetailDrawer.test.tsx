@@ -161,10 +161,11 @@ describe("CardDetailDrawer Component", () => {
     const handleUpdate = vi.fn().mockResolvedValue(undefined);
     const props = createTestProps({ operations: { onUpdate: handleUpdate } });
     const { rerender } = render(<CardDetailDrawer {...props} />);
+    fireEvent.click(screen.getByRole("button", { name: "Edit description" }));
+    const description = screen.getByRole("textbox", { name: "Card description" });
     fireEvent.click(screen.getByTitle("Click to edit title"));
     const titleInput = screen.getByRole("textbox", { name: "Card title" });
     fireEvent.change(titleInput, { target: { value: "My title draft" } });
-    const description = screen.getByRole("textbox", { name: "Card description" });
     fireEvent.change(description, { target: { value: "My description draft" } });
 
     const latestCard = {
