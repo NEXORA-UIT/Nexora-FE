@@ -205,6 +205,51 @@ describe("Card Detail Subcomponents (CC-003 & CC-004)", () => {
       expect(toast.error).toHaveBeenCalledWith("Start date must be before or equal to due date.");
     });
 
+    it("CardDateFields prevents concurrent PATCH updates, swallows rejected promises, and clears dates", async () => {
+      let rejectFirst!: (reason?: unknown) => void;
+      const handleUpdate = vi
+        .fn()
+        .mockImplementationOnce(
+          () =>
+            new Promise<void>((_resolve, reject) => {
+              rejectFirst = reject;
+            })
+        )
+        .mockResolvedValueOnce(undefined);
+
+      render(
+        <CardDateFields
+          startDate="2026-10-15T00:00:00.000Z"
+          dueDate="2026-10-20T00:00:00.000Z"
+          cardUpdatedAt={dummyCard.updatedAt}
+          onUpdate={handleUpdate}
+        />
+      );
+
+      const clearStartBtn = screen.getByRole("button", { name: "Clear start" });
+      const clearDueBtn = screen.getByRole("button", { name: "Clear due" });
+
+      fireEvent.click(clearStartBtn);
+      expect(handleUpdate).toHaveBeenCalledTimes(1);
+      expect(clearDueBtn.hasAttribute("disabled")).toBe(true);
+      fireEvent.click(clearDueBtn);
+      expect(handleUpdate).toHaveBeenCalledTimes(1);
+
+      rejectFirst(new Error("409 Conflict"));
+      await waitFor(() => {
+        expect(clearDueBtn.hasAttribute("disabled")).toBe(false);
+      });
+
+      fireEvent.click(clearDueBtn);
+      await waitFor(() => {
+        expect(handleUpdate).toHaveBeenCalledTimes(2);
+        expect(handleUpdate).toHaveBeenLastCalledWith({
+          dueDate: null,
+          updatedAt: dummyCard.updatedAt,
+        });
+      });
+    });
+
     it("CardLabelSelector renders labels error and retry", () => {
       const handleRetry = vi.fn();
       render(

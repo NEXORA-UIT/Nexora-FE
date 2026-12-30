@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Calendar, Clock } from "lucide-react";
+import { Calendar, Clock, X } from "lucide-react";
 import { toast } from "sonner";
 import { formatDisplayDate, toInputDateValue } from "@/utils/date";
 import type { UpdateCardInput } from "@/types";
@@ -19,8 +19,11 @@ export const CardDateFields: React.FC<CardDateFieldsProps> = ({
 }) => {
   const startDateInputRef = React.useRef<HTMLInputElement>(null);
   const dueDateInputRef = React.useRef<HTMLInputElement>(null);
+  const inFlightRef = React.useRef(false);
+  const [isSaving, setIsSaving] = React.useState(false);
 
   const handleDateChange = async (field: "startDate" | "dueDate", value: string) => {
+    if (inFlightRef.current) return;
     const isoVal = value ? new Date(value).toISOString() : null;
 
     if (field === "dueDate" && isoVal && startDate) {
@@ -41,10 +44,19 @@ export const CardDateFields: React.FC<CardDateFieldsProps> = ({
       }
     }
 
-    await onUpdate({
-      [field]: isoVal,
-      updatedAt: cardUpdatedAt,
-    });
+    inFlightRef.current = true;
+    setIsSaving(true);
+    try {
+      await onUpdate({
+        [field]: isoVal,
+        updatedAt: cardUpdatedAt,
+      });
+    } catch {
+      // Upstream mutation handler already displays the user-facing error toast.
+    } finally {
+      inFlightRef.current = false;
+      setIsSaving(false);
+    }
   };
 
   const handleOpenPicker = (inputRef: React.RefObject<HTMLInputElement | null>) => {
@@ -63,23 +75,39 @@ export const CardDateFields: React.FC<CardDateFieldsProps> = ({
           <Calendar className="h-3.5 w-3.5" />
           <span>Start date</span>
         </span>
-        <button
-          type="button"
-          aria-label="Start date"
-          onClick={() => handleOpenPicker(startDateInputRef)}
-          className="relative inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-neutral-200/80 bg-white px-2 py-1 text-xs font-medium text-neutral-700 hover:bg-neutral-50 focus:outline-none focus:ring-2 focus:ring-primary-500/20"
-        >
-          <span>{formatDisplayDate(startDate)}</span>
-          <input
-            ref={startDateInputRef}
-            type="date"
-            aria-hidden="true"
-            tabIndex={-1}
-            value={toInputDateValue(startDate)}
-            onChange={(e) => void handleDateChange("startDate", e.target.value)}
-            className="absolute inset-0 pointer-events-none opacity-0"
-          />
-        </button>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            aria-label="Start date"
+            disabled={isSaving}
+            onClick={() => handleOpenPicker(startDateInputRef)}
+            className="relative inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-neutral-200/80 bg-white px-2 py-1 text-xs font-medium text-neutral-700 hover:bg-neutral-50 focus:outline-none focus:ring-2 focus:ring-primary-500/20 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <span>{formatDisplayDate(startDate)}</span>
+            <input
+              ref={startDateInputRef}
+              type="date"
+              aria-hidden="true"
+              tabIndex={-1}
+              disabled={isSaving}
+              value={toInputDateValue(startDate)}
+              onChange={(e) => void handleDateChange("startDate", e.target.value)}
+              className="absolute inset-0 pointer-events-none opacity-0"
+            />
+          </button>
+          {startDate && (
+            <button
+              type="button"
+              aria-label="Clear start"
+              title="Clear start date"
+              disabled={isSaving}
+              onClick={() => void handleDateChange("startDate", "")}
+              className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-neutral-400 transition-[background-color,color] duration-150 ease-out hover:bg-neutral-100 hover:text-neutral-700 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          )}
+        </div>
       </div>
 
       {/* DUE DATE */}
@@ -88,23 +116,39 @@ export const CardDateFields: React.FC<CardDateFieldsProps> = ({
           <Clock className="h-3.5 w-3.5" />
           <span>Due date</span>
         </span>
-        <button
-          type="button"
-          aria-label="Due date"
-          onClick={() => handleOpenPicker(dueDateInputRef)}
-          className="relative inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-neutral-200/80 bg-white px-2 py-1 text-xs font-medium text-neutral-700 hover:bg-neutral-50 focus:outline-none focus:ring-2 focus:ring-primary-500/20"
-        >
-          <span>{formatDisplayDate(dueDate)}</span>
-          <input
-            ref={dueDateInputRef}
-            type="date"
-            aria-hidden="true"
-            tabIndex={-1}
-            value={toInputDateValue(dueDate)}
-            onChange={(e) => void handleDateChange("dueDate", e.target.value)}
-            className="absolute inset-0 pointer-events-none opacity-0"
-          />
-        </button>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            aria-label="Due date"
+            disabled={isSaving}
+            onClick={() => handleOpenPicker(dueDateInputRef)}
+            className="relative inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-neutral-200/80 bg-white px-2 py-1 text-xs font-medium text-neutral-700 hover:bg-neutral-50 focus:outline-none focus:ring-2 focus:ring-primary-500/20 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <span>{formatDisplayDate(dueDate)}</span>
+            <input
+              ref={dueDateInputRef}
+              type="date"
+              aria-hidden="true"
+              tabIndex={-1}
+              disabled={isSaving}
+              value={toInputDateValue(dueDate)}
+              onChange={(e) => void handleDateChange("dueDate", e.target.value)}
+              className="absolute inset-0 pointer-events-none opacity-0"
+            />
+          </button>
+          {dueDate && (
+            <button
+              type="button"
+              aria-label="Clear due"
+              title="Clear due date"
+              disabled={isSaving}
+              onClick={() => void handleDateChange("dueDate", "")}
+              className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-neutral-400 transition-[background-color,color] duration-150 ease-out hover:bg-neutral-100 hover:text-neutral-700 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          )}
+        </div>
       </div>
     </>
   );
