@@ -418,6 +418,105 @@ describe("Card Detail Subcomponents (CC-003 & CC-004)", () => {
       expect(screen.getByText("Edited").tagName).toBe("STRONG");
     });
 
+    it("CardCommentsTab serializes @mention and @all to UUIDs, previews chips, warns >10, and hydrates on edit", async () => {
+      const selfId = "11111111-1111-4111-8111-111111111111";
+      const datId = "22222222-2222-4222-8222-222222222222";
+      const bobId = "33333333-3333-4333-8333-333333333333";
+      const team: BoardMember[] = [
+        { id: selfId, name: "Alice Smith", initials: "AS" },
+        { id: datId, name: "Phan Gia Đạt", initials: "PGĐ" },
+        { id: bobId, name: "Bob Jones", initials: "BJ" },
+      ];
+      const existingComment: CardComment = {
+        ...dummyComment,
+        id: "cmt-mention-1",
+        userId: selfId,
+        author: { id: selfId, name: "Alice Smith", initials: "AS" },
+        content: `Ping @${datId}`,
+      };
+      const handleAddComment = vi.fn().mockResolvedValue(undefined);
+      const handleUpdateComment = vi.fn().mockResolvedValue(undefined);
+
+      render(
+        <CardCommentsTab
+          cardId="card-sub-1"
+          comments={[existingComment]}
+          members={team}
+          currentUserId={selfId}
+          onAddComment={handleAddComment}
+          onUpdateComment={handleUpdateComment}
+        />
+      );
+
+      // View mode renders readable chip
+      expect(screen.getByText("@Phan Gia Đạt")).toBeDefined();
+
+      // Composer: pick @Phan Gia Đạt and submit -> sends @<uuid>
+      const textarea = screen.getByRole("combobox", { name: /write a comment/i });
+      fireEvent.change(textarea, { target: { value: "Hey @da", selectionStart: 7 } });
+      fireEvent.click(screen.getByRole("option", { name: /Phan Gia Đạt/i }));
+      expect((textarea as HTMLTextAreaElement).value).toBe("Hey @Phan Gia Đạt ");
+      fireEvent.click(screen.getByRole("button", { name: /send comment/i }));
+      await waitFor(() => {
+        expect(handleAddComment).toHaveBeenCalledWith("card-sub-1", `Hey @${datId}`);
+      });
+
+      // Composer: @all expands to all member UUIDs except self
+      const freshTextarea = screen.getByRole("combobox", { name: /write a comment/i });
+      fireEvent.change(freshTextarea, { target: { value: "@a", selectionStart: 2 } });
+      fireEvent.click(screen.getByRole("option", { name: /@all/i }));
+      fireEvent.click(screen.getByRole("button", { name: /send comment/i }));
+      await waitFor(() => {
+        expect(handleAddComment).toHaveBeenCalledWith("card-sub-1", `@${datId} @${bobId}`);
+      });
+
+      // Edit hydrates @<uuid> -> @Phan Gia Đạt and saves back as @<uuid>
+      fireEvent.click(screen.getByRole("button", { name: /edit comment/i }));
+      const editBox = screen.getByRole("combobox", {
+        name: /edit comment text/i,
+      }) as HTMLTextAreaElement;
+      expect(editBox.value).toBe("Ping @Phan Gia Đạt");
+      fireEvent.click(screen.getByRole("button", { name: /^Save$/i }));
+      await waitFor(() => {
+        expect(handleUpdateComment).toHaveBeenCalledWith("cmt-mention-1", `Ping @${datId}`);
+      });
+    });
+
+    it("CardCommentsTab warns when @all notifies >10 members and blocks >10,000 expanded chars", async () => {
+      const selfId = "00000000-0000-4000-8000-000000000000";
+      const largeTeam: BoardMember[] = [
+        { id: selfId, name: "Self", initials: "SF" },
+        ...Array.from({ length: 12 }, (_, idx) => ({
+          id: `${String(idx + 1).padStart(8, "0")}-1111-4111-8111-111111111111`,
+          name: `Member ${idx + 1}`,
+          initials: "M",
+        })),
+      ];
+      const handleAddComment = vi.fn().mockResolvedValue(undefined);
+
+      render(
+        <CardCommentsTab
+          cardId="card-sub-1"
+          comments={[]}
+          members={largeTeam}
+          currentUserId={selfId}
+          onAddComment={handleAddComment}
+        />
+      );
+
+      const textarea = screen.getByRole("combobox", { name: /write a comment/i });
+      fireEvent.change(textarea, { target: { value: "@all heads up", selectionStart: 4 } });
+      expect(screen.getByText("@all will notify 12 members")).toBeDefined();
+
+      // Exceed 10,000 chars after expanding @all (12 * 38 = 456 chars -> add 9,700 chars)
+      fireEvent.change(textarea, {
+        target: { value: `@all ${"x".repeat(9700)}`, selectionStart: 4 },
+      });
+      fireEvent.click(screen.getByRole("button", { name: /send comment/i }));
+      expect(await screen.findByRole("alert")).toBeDefined();
+      expect(handleAddComment).not.toHaveBeenCalled();
+    });
+
     it("CardActivityTab renders loading, error, and activity items with load more", () => {
       const handleRetry = vi.fn();
       const handleLoadMore = vi.fn().mockResolvedValue(undefined);

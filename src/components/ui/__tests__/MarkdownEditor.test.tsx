@@ -99,4 +99,68 @@ describe("MarkdownEditor", () => {
     });
     expect(onSubmitShortcut).toHaveBeenCalledTimes(2);
   });
+
+  it("supports @mention keyboard autocomplete, accent-insensitive filter, IME guard, and Escape stopPropagation", () => {
+    const aliceId = "11111111-1111-4111-8111-111111111111";
+    const datId = "22222222-2222-4222-8222-222222222222";
+    const onSelectMember = vi.fn();
+    const onDocumentCaptureEscape = vi.fn();
+    const docCaptureListener = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented) {
+        onDocumentCaptureEscape();
+      }
+    };
+    document.addEventListener("keydown", docCaptureListener, { capture: true });
+
+    try {
+      const Wrapper = () => {
+        const [val, setVal] = React.useState("");
+        return (
+          <MarkdownEditor
+            value={val}
+            onChange={setVal}
+            ariaLabel="Mention editor"
+            mentions={{
+              currentUserId: aliceId,
+              members: [
+                { id: aliceId, name: "Alice", initials: "AL" },
+                { id: datId, name: "Phan Gia Đạt", initials: "PGĐ" },
+              ],
+              onSelectMember,
+            }}
+            previewContent={`Hello @${datId}`}
+          />
+        );
+      };
+
+      render(<Wrapper />);
+      const textarea = screen.getByRole("combobox", {
+        name: "Mention editor",
+      }) as HTMLTextAreaElement;
+
+      fireEvent.change(textarea, { target: { value: "@da", selectionStart: 3 } });
+      expect(screen.getByRole("listbox", { name: "Mention suggestions" })).toBeDefined();
+      expect(screen.getByRole("option", { name: /Phan Gia Đạt/i })).toBeDefined();
+      expect(screen.queryByRole("option", { name: /Alice/i })).toBeNull();
+
+      fireEvent.keyDown(textarea, { key: "Enter", isComposing: true });
+      expect(onSelectMember).not.toHaveBeenCalled();
+
+      fireEvent.keyDown(textarea, { key: "Escape" });
+      fireEvent.keyUp(textarea, { key: "Escape" });
+      expect(screen.queryByRole("listbox", { name: "Mention suggestions" })).toBeNull();
+      expect(onDocumentCaptureEscape).not.toHaveBeenCalled();
+
+      fireEvent.change(textarea, { target: { value: "@", selectionStart: 1 } });
+      fireEvent.keyDown(textarea, { key: "ArrowDown" });
+      fireEvent.keyDown(textarea, { key: "Enter" });
+      expect(onSelectMember).toHaveBeenCalledWith(expect.objectContaining({ id: datId }));
+      expect(textarea.value).toBe("@Phan Gia Đạt ");
+
+      fireEvent.click(screen.getByRole("tab", { name: /Preview/i }));
+      expect(screen.getByText("@Phan Gia Đạt")).toBeDefined();
+    } finally {
+      document.removeEventListener("keydown", docCaptureListener, { capture: true });
+    }
+  });
 });
