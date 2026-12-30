@@ -115,11 +115,11 @@ export const CardDetailHeader: React.FC<CardDetailHeaderProps> = ({
           {card.code}
         </span>
 
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-0.5">
           <button
             type="button"
             onClick={() => void handleCopyLink()}
-            className="flex h-9 w-9 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-700 focus:outline-none focus:ring-2 focus:ring-primary-500/20 active:bg-neutral-200"
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-700 focus:outline-none focus:ring-2 focus:ring-primary-500/20 active:bg-neutral-200"
             aria-label="Copy card link"
             title="Copy card link"
           >
@@ -129,7 +129,7 @@ export const CardDetailHeader: React.FC<CardDetailHeaderProps> = ({
             <DropdownMenuTrigger asChild>
               <button
                 type="button"
-                className="flex h-10 w-10 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-700 focus:outline-none focus:ring-2 focus:ring-primary-500/20 active:bg-neutral-200"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-700 focus:outline-none focus:ring-2 focus:ring-primary-500/20 active:bg-neutral-200"
                 aria-label="More card actions"
               >
                 <MoreHorizontal className="h-4 w-4" />

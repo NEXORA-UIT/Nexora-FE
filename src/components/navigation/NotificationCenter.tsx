@@ -520,16 +520,16 @@ export function NotificationCenter() {
             )}
           </div>
         )}
-        <div className="max-h-[min(28rem,70vh)] overflow-y-auto p-1">
+        <div className="max-h-[min(24rem,65vh)] divide-y divide-neutral-100 overflow-y-auto px-1 pb-2">
           {isLoading && notifications.length === 0 ? (
-            <p className="px-3 py-8 text-center text-sm text-neutral-500">Loading notifications…</p>
+            <p className="px-3 py-8 text-center text-xs text-neutral-500">Loading notifications…</p>
           ) : notifications.length === 0 ? (
-            <p className="px-3 py-8 text-center text-sm text-neutral-500">You’re all caught up.</p>
+            <p className="px-3 py-8 text-center text-xs text-neutral-500">You’re all caught up.</p>
           ) : (
             notifications.map((notification) => (
               <div
                 key={notification.id}
-                className={`group flex items-start gap-2 rounded-lg px-2 py-2 ${notification.isRead ? "hover:bg-neutral-50" : "bg-blue-50/70 hover:bg-blue-50"}`}
+                className={`group relative rounded-md transition-colors ${notification.isRead ? "hover:bg-neutral-50" : "bg-primary-50/40 hover:bg-primary-50/70"}`}
               >
                 <DropdownMenuItem
                   disabled={
@@ -540,16 +540,16 @@ export function NotificationCenter() {
                     event.preventDefault();
                     void activateNotification(notification);
                   }}
-                  className="min-w-0 flex-1 items-start whitespace-normal p-1.5 focus:bg-transparent"
+                  className="w-full min-w-0 items-start gap-2.5 whitespace-normal px-3 py-2.5 pr-9 focus:bg-transparent"
                 >
                   <span
-                    className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${notification.isRead ? "bg-transparent" : "bg-blue-600"}`}
+                    className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${notification.isRead ? "bg-transparent" : "bg-primary-600"}`}
                   />
                   <span className="min-w-0 flex-1">
-                    <span className="block text-sm leading-5 text-neutral-800">
+                    <span className={`block text-[13px] leading-snug ${notification.isRead ? "text-neutral-600" : "font-medium text-neutral-900"}`}>
                       {notification.message}
                     </span>
-                    <span className="mt-1 block text-xs text-neutral-500">
+                    <span className="mt-1 block text-[11px] tabular-nums text-neutral-400">
                       {relativeTime(notification.createdAt)}
                     </span>
                   </span>
@@ -560,7 +560,7 @@ export function NotificationCenter() {
                   size="sm"
                   aria-label={`Delete notification: ${notification.message}`}
                   disabled={mutationPending}
-                  className="h-7 w-7 shrink-0 text-neutral-400 opacity-0 hover:text-rose-600 focus:opacity-100 group-hover:opacity-100"
+                  className="absolute right-1.5 top-1.5 h-7 w-7 shrink-0 p-0 text-neutral-400 opacity-0 hover:bg-neutral-100 hover:text-error-600 focus:opacity-100 group-hover:opacity-100"
                   onClick={() =>
                     void runNotificationMutation({ kind: "delete", id: notification.id })
                   }

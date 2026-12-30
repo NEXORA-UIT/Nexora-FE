@@ -49,8 +49,8 @@ export const CardDetailDependencies: React.FC<CardDetailDependenciesProps> = ({
   return (
     <div className="space-y-3 py-4 border-b border-neutral-200">
       <div className="flex items-center justify-between">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-neutral-500">
-          Dependencies & Prerequisites
+        <h3 className="text-[13px] font-semibold text-neutral-700">
+          Dependencies & prerequisites
         </h3>
 
         {/* Add dependency button (PM / Owner role) */}
