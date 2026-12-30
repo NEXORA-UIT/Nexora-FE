@@ -275,6 +275,9 @@ function dispatchAiSseFrames(
           executionSteps: [],
           proposalCount: 0,
         });
+      } else if (frame.event === "replace") {
+        state.accumulatedText = "";
+        callbacks.onReplace?.({ requestId: "", text: "" });
       } else if (frame.event === "error") {
         state.receivedError = true;
         callbacks.onError?.({
@@ -285,7 +288,13 @@ function dispatchAiSseFrames(
       continue;
     }
 
-    if (!parsed) continue;
+    if (!parsed) {
+      if (frame.event === "replace") {
+        state.accumulatedText = "";
+        callbacks.onReplace?.({ requestId: "", text: "" });
+      }
+      continue;
+    }
 
     if (
       frame.event === "status" ||

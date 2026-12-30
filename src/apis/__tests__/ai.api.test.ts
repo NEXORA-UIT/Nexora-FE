@@ -435,4 +435,34 @@ describe("aiApi", () => {
     await aiApi.streamAgentChat(BOARD_ID, { question: "hi" }, { onDone });
     expect(onDone).toHaveBeenCalledWith(expect.objectContaining({ githubReferences: [] }));
   });
+
+  it("resets accumulated text on empty, non-JSON, and JSON-null SSE replace frames", async () => {
+    const stream = makeSseStream([
+      'event: delta\ndata: {"text":"stale draft [S99]"}\n\n',
+      "event: replace\ndata: \n\n",
+      'event: delta\ndata: {"text":"stale 2"}\n\n',
+      "event: replace\ndata: not-json\n\n",
+      'event: delta\ndata: {"text":"stale 3"}\n\n',
+      "event: replace\ndata: null\n\n",
+      'event: delta\ndata: {"text":"clean"}\n\n',
+      'event: done\ndata: {"status":"answered"}\n\n',
+    ]);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValueOnce(
+        new Response(stream, {
+          status: 200,
+          headers: { "Content-Type": "text/event-stream" },
+        })
+      )
+    );
+    const onReplace = vi.fn();
+    const onDone = vi.fn();
+    await aiApi.streamAgentChat(BOARD_ID, { question: "hi" }, { onReplace, onDone });
+    expect(onReplace).toHaveBeenCalledTimes(3);
+    expect(onReplace).toHaveBeenNthCalledWith(1, { requestId: "", text: "" });
+    expect(onReplace).toHaveBeenNthCalledWith(2, { requestId: "", text: "" });
+    expect(onReplace).toHaveBeenNthCalledWith(3, { requestId: "", text: "" });
+    expect(onDone).toHaveBeenCalledWith(expect.objectContaining({ answer: "clean" }));
+  });
 });

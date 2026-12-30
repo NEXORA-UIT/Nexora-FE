@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { aiApi } from "@/apis/ai.api";
 import { boardApi } from "@/apis/board.api";
@@ -337,12 +337,21 @@ describe("AiCopilotDrawer", () => {
     expect(useAiCopilotStore.getState().isOpen).toBe(false);
     expect(drawerRealtimeHandler).not.toBeNull();
 
-    // 3. Refresh inside BoardProposalsPanel reloads ALL proposals.
+    // 3. Reopening the drawer while BoardProposalsPanel is open closes the panel (no z-50 stacking).
+    await act(async () => {
+      useAiCopilotStore.setState({ isOpen: true });
+    });
+    expect(screen.getByLabelText("AI Copilot Drawer")).toBeDefined();
+    expect(screen.queryByText(/Board Proposals/i)).toBeNull();
+
+    // 4. Reopen panel and verify Refresh reloads ALL proposals.
+    fireEvent.click(screen.getByRole("button", { name: /^View$/i }));
+    expect(await screen.findByText(/Board Proposals/i)).toBeDefined();
     listPropSpy.mockClear();
     fireEvent.click(screen.getByRole("button", { name: /Refresh/i }));
     expect(listPropSpy).toHaveBeenCalledWith("b-1", undefined);
 
-    // 4. Switching boardId closes panel instead of leaking b-1 proposals on b-2.
+    // 5. Switching boardId closes panel instead of leaking b-1 proposals on b-2.
     rerender(
       <MemoryRouter>
         <AiCopilotDrawer boardId="b-2" onSelectCard={vi.fn()} />

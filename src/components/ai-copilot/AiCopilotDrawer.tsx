@@ -95,6 +95,13 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({
     setProposalFilter("ALL");
   }, [boardId]);
 
+  // Never stack the copilot drawer and proposals panel at the same time
+  useEffect(() => {
+    if (isOpen && isProposalsPanelOpen) {
+      setIsProposalsPanelOpen(false);
+    }
+  }, [isOpen, isProposalsPanelOpen]);
+
   // Sync activeBoardId when drawer or proposals panel is open for a different board
   useEffect(() => {
     if ((isOpen || isProposalsPanelOpen) && boardId && storeBoardId !== boardId) {
