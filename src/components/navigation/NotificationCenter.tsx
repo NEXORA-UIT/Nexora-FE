@@ -421,9 +421,9 @@ export function NotificationCenter() {
           variant="ghost"
           size="md"
           aria-label="Notifications"
-          className="relative h-9 w-9 rounded-lg text-neutral-600 hover:bg-neutral-100"
+          className="relative h-9 w-9 shrink-0 rounded-lg p-0 text-neutral-600 hover:bg-neutral-100"
         >
-          <Bell className="h-4 w-4" />
+          <Bell className="h-4 w-4 shrink-0" />
           {unreadCount > 0 && (
             <span className="absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-rose-600 px-1 text-[10px] font-semibold leading-4 text-white">
               {unreadCount > 99 ? "99+" : unreadCount}

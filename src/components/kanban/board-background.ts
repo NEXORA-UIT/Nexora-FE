@@ -1,6 +1,14 @@
 import type { CSSProperties } from "react";
 
 export const BOARD_BACKGROUNDS = {
+  neutral: {
+    label: "Clean",
+    swatch: "linear-gradient(135deg, #f8fafc, #e2e8f0)",
+    style: {
+      backgroundColor: "#f4f6f8",
+      backgroundImage: "none",
+    },
+  },
   aurora: {
     label: "Aurora",
     swatch: "linear-gradient(135deg, #b9e7e4, #83b6d8 52%, #9b9bd3)",
@@ -41,7 +49,7 @@ export const BOARD_BACKGROUNDS = {
 
 export type BoardBackgroundPreset = keyof typeof BOARD_BACKGROUNDS;
 
-export const DEFAULT_BOARD_BACKGROUND: BoardBackgroundPreset = "aurora";
+export const DEFAULT_BOARD_BACKGROUND: BoardBackgroundPreset = "neutral";
 
 const getPreferenceKey = (boardId: string) => `nexora:board-background:${boardId}`;
 

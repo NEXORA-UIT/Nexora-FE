@@ -9,7 +9,7 @@ import {
   SlidersHorizontal,
   X,
   Image as ImageIcon,
-  Sparkles,
+  Bot,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { BoardCardFilters, BoardLabel, BoardMember, CardPriority, ListCategory } from "@/types";
@@ -56,15 +56,15 @@ export const BoardDetailToolbar: React.FC<BoardDetailToolbarProps> = ({
   };
 
   return (
-    <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:flex-row sm:items-center sm:justify-between select-none">
+    <div className="flex select-none flex-col gap-2.5 rounded-2xl border border-neutral-200/80 bg-white p-2.5 shadow-xs lg:flex-row lg:items-center lg:justify-between">
       {/* 1. View Switcher Tabs (Board vs List vs Calendar vs Planning) */}
-      <div className="flex items-center gap-1 rounded-xl bg-neutral-100/80 p-1 border border-neutral-200/60 self-start">
+      <div className="flex shrink-0 items-center gap-0.5 self-start rounded-xl border border-neutral-200/60 bg-neutral-100/80 p-1 lg:self-auto">
         <button
           type="button"
           onClick={() => onViewChange("board")}
-          className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+          className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
             activeView === "board"
-              ? "bg-white text-neutral-900 shadow-2xs border border-neutral-200/80"
+              ? "border border-neutral-200/80 bg-white text-neutral-900 shadow-2xs"
               : "text-neutral-500 hover:text-neutral-900"
           }`}
         >
@@ -75,9 +75,9 @@ export const BoardDetailToolbar: React.FC<BoardDetailToolbarProps> = ({
         <button
           type="button"
           onClick={() => onViewChange("list")}
-          className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+          className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
             activeView === "list"
-              ? "bg-white text-neutral-900 shadow-2xs border border-neutral-200/80"
+              ? "border border-neutral-200/80 bg-white text-neutral-900 shadow-2xs"
               : "text-neutral-500 hover:text-neutral-900"
           }`}
         >
@@ -88,9 +88,9 @@ export const BoardDetailToolbar: React.FC<BoardDetailToolbarProps> = ({
         <button
           type="button"
           onClick={() => onViewChange("calendar")}
-          className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+          className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
             activeView === "calendar"
-              ? "bg-white text-neutral-900 shadow-2xs border border-neutral-200/80"
+              ? "border border-neutral-200/80 bg-white text-neutral-900 shadow-2xs"
               : "text-neutral-500 hover:text-neutral-900"
           }`}
         >
@@ -101,9 +101,9 @@ export const BoardDetailToolbar: React.FC<BoardDetailToolbarProps> = ({
         <button
           type="button"
           onClick={() => onViewChange("planning")}
-          className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+          className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
             activeView === "planning"
-              ? "bg-white text-neutral-900 shadow-2xs border border-neutral-200/80"
+              ? "border border-neutral-200/80 bg-white text-neutral-900 shadow-2xs"
               : "text-neutral-500 hover:text-neutral-900"
           }`}
         >
@@ -112,22 +112,21 @@ export const BoardDetailToolbar: React.FC<BoardDetailToolbarProps> = ({
         </button>
       </div>
 
-      {/* 2. Utility Actions: Archived Lists, Search, Filter */}
-      <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap">
-        <label className="flex h-8 items-center gap-2 rounded-lg border border-neutral-200/90 bg-white px-2.5 text-xs font-medium text-neutral-600 focus-within:border-primary-500 focus-within:ring-1 focus-within:ring-primary-500">
+      {/* 2. Utility Actions: Archived Lists, Search, Filter, AI Copilot */}
+      <div className="flex flex-wrap items-center gap-1.5 xl:flex-nowrap">
+        <label className="flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-neutral-200/90 bg-white px-2 text-xs font-medium text-neutral-600 focus-within:border-primary-500 focus-within:ring-1 focus-within:ring-primary-500">
           <ImageIcon aria-hidden="true" className="h-3.5 w-3.5 text-neutral-500" />
           <span className="sr-only">Board background</span>
-          <span aria-hidden="true" className="hidden sm:inline">Background</span>
           <span
             aria-hidden="true"
-            className="h-4 w-5 rounded border border-black/10"
-            style={{ background: (BOARD_BACKGROUNDS[backgroundPreset] ?? BOARD_BACKGROUNDS.aurora).swatch }}
+            className="h-3.5 w-3.5 shrink-0 rounded-sm border border-black/10"
+            style={{ background: (BOARD_BACKGROUNDS[backgroundPreset] ?? BOARD_BACKGROUNDS.neutral).swatch }}
           />
           <select
             aria-label="Board background"
             value={backgroundPreset}
             onChange={(event) => onBackgroundChange(event.target.value as BoardBackgroundPreset)}
-            className="max-w-24 cursor-pointer bg-transparent text-xs text-neutral-700 outline-none"
+            className="max-w-20 cursor-pointer bg-transparent text-xs text-neutral-700 outline-none"
           >
             {Object.entries(BOARD_BACKGROUNDS).map(([preset, background]) => (
               <option key={preset} value={preset}>{background.label}</option>
@@ -141,16 +140,16 @@ export const BoardDetailToolbar: React.FC<BoardDetailToolbarProps> = ({
           variant="outline"
           size="sm"
           onClick={onArchivedListsClick}
-          className={`h-8 gap-1.5 rounded-lg text-xs font-medium transition-colors ${
+          className={`h-8 shrink-0 gap-1.5 rounded-lg px-2.5 text-xs font-medium transition-colors ${
             archivedListsCount > 0
-              ? "border-neutral-200/90 bg-white text-neutral-600 hover:bg-neutral-50 shadow-2xs"
-              : "border-transparent bg-transparent text-neutral-400 hover:text-neutral-600 hover:bg-neutral-100/60"
+              ? "border-neutral-200/90 bg-white text-neutral-600 shadow-2xs hover:bg-neutral-50"
+              : "border-transparent bg-transparent text-neutral-500 hover:bg-neutral-100/60 hover:text-neutral-700"
           }`}
         >
-          <Archive className={`h-3.5 w-3.5 ${archivedListsCount > 0 ? "text-neutral-500" : "text-neutral-400"}`} />
-          <span>Archived lists</span>
+          <Archive className="h-3.5 w-3.5 text-neutral-400" />
+          <span className="hidden xl:inline">Archived</span>
           <span
-            className={`flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-semibold ${
+            className={`flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-medium tabular-nums ${
               archivedListsCount > 0 ? "bg-neutral-100 text-neutral-700" : "bg-neutral-100/60 text-neutral-400"
             }`}
           >
@@ -159,13 +158,13 @@ export const BoardDetailToolbar: React.FC<BoardDetailToolbarProps> = ({
         </Button>
 
         {/* Search Cards Input */}
-        <div className="relative min-w-[130px] flex-1 sm:w-56 sm:flex-initial">
-          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-neutral-400 pointer-events-none" />
+        <div className="relative min-w-[130px] flex-1 lg:w-44 lg:flex-initial xl:w-48">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-neutral-400" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Search cards..."
+            placeholder="Search cards"
             className="h-8 w-full rounded-lg border border-neutral-200/90 bg-white pl-8 pr-7 text-xs text-neutral-900 placeholder:text-neutral-400 transition-colors focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
           />
           {searchQuery && (
@@ -242,9 +241,9 @@ export const BoardDetailToolbar: React.FC<BoardDetailToolbarProps> = ({
             size="sm"
             onClick={onToggleAiCopilot}
             aria-label="AI Copilot"
-            className="h-8 gap-1.5 rounded-lg border-primary-200/90 bg-primary-50/70 text-xs font-semibold text-primary-700 hover:bg-primary-100 hover:border-primary-300 shadow-xs transition-colors cursor-pointer"
+            className="h-8 shrink-0 cursor-pointer gap-1.5 rounded-lg border-primary-200/90 bg-primary-50 px-2.5 text-xs font-medium text-primary-700 shadow-2xs transition-colors hover:border-primary-300 hover:bg-primary-100"
           >
-            <Sparkles className="h-3.5 w-3.5 text-primary-600" />
+            <Bot className="h-3.5 w-3.5 text-primary-600" />
             <span>AI Copilot</span>
           </Button>
         )}

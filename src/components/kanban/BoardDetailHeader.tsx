@@ -79,12 +79,12 @@ export const BoardDetailHeader: React.FC<BoardDetailHeaderProps> = ({
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         {/* Left: Board Title & Active Badge */}
         <div>
-          <div className="flex items-center gap-3">
-            <h1 className="text-2xl font-bold tracking-tight text-neutral-900">{board.name}</h1>
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-xl font-semibold tracking-tight text-neutral-900">{board.name}</h1>
 
             {board.status === "ACTIVE" && (
-              <span className="text-primary-700 inline-flex items-center gap-1.5 rounded-full border border-primary-200/60 bg-primary-50 px-2.5 py-0.5 text-xs font-semibold">
-                <span className="h-1.5 w-1.5 rounded-full bg-primary-600" />
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-neutral-200 bg-neutral-50 px-2 py-0.5 text-[11px] font-medium text-neutral-600">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
                 Active
               </span>
             )}
@@ -98,25 +98,33 @@ export const BoardDetailHeader: React.FC<BoardDetailHeaderProps> = ({
         </div>
 
         {/* Right: Members Stack, Share Button, and Options */}
-        <div className="flex shrink-0 items-center gap-2.5 self-start sm:self-auto">
+        <div className="flex shrink-0 items-center gap-2 self-start sm:self-auto">
           {/* Avatar stack */}
-          <div className="flex items-center -space-x-2">
-            {visibleMembers.map((member) => (
-              <div
-                key={member.id}
-                title={member.name}
-                aria-label={member.name}
-                className="shadow-2xs flex h-7 w-7 cursor-default items-center justify-center rounded-full border-2 border-white bg-primary-600 text-[11px] font-bold text-white transition-transform hover:z-10 hover:scale-110"
-              >
-                {member.initials}
-              </div>
-            ))}
+          <div className="mr-1 flex items-center -space-x-1.5">
+            {visibleMembers.map((member, idx) => {
+              const tones = [
+                "bg-neutral-800 text-white",
+                "bg-neutral-200 text-neutral-800",
+                "bg-primary-600 text-white",
+                "bg-slate-600 text-white",
+              ];
+              return (
+                <div
+                  key={member.id}
+                  title={member.name}
+                  aria-label={member.name}
+                  className={`flex h-7 w-7 cursor-default items-center justify-center rounded-full text-[10px] font-semibold ring-2 ring-white ${tones[idx % tones.length]}`}
+                >
+                  {member.initials}
+                </div>
+              );
+            })}
 
             {remainingCount > 0 && (
               <div
                 title={`${remainingCount} more members`}
                 aria-label={`${remainingCount} more members`}
-                className="shadow-2xs flex h-7 min-w-7 cursor-default items-center justify-center rounded-full border-2 border-white bg-neutral-100 px-1 text-[11px] font-semibold text-neutral-700 hover:z-10"
+                className="flex h-7 min-w-7 cursor-default items-center justify-center rounded-full bg-neutral-100 px-1 text-[10px] font-semibold text-neutral-700 ring-2 ring-white"
               >
                 +{remainingCount}
               </div>
