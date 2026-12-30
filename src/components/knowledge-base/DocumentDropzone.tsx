@@ -122,7 +122,7 @@ export const DocumentDropzone: React.FC<DocumentDropzoneProps> = ({
         {isUploading && (
           <div className="w-full max-w-xs space-y-1.5 pt-1">
             <div className="flex items-center justify-between text-[11px] font-medium text-neutral-600">
-              <span>Uploading and queueing for ingestion...</span>
+              <span>Uploading and queueing for ingestion... {progress}%</span>
               <span className="tabular-nums">{progress}%</span>
             </div>
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-neutral-200">
