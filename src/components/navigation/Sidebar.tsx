@@ -92,6 +92,7 @@ export const Sidebar: React.FC = () => {
           <nav className="mt-2 space-y-1">
             <Link
               to={ROUTES.HOME}
+              aria-current={isHomeActive ? "page" : undefined}
               className={cn(
                 "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs transition-colors",
                 isHomeActive
@@ -107,6 +108,7 @@ export const Sidebar: React.FC = () => {
 
             <Link
               to={ROUTES.MY_TASKS}
+              aria-current={isMyTasksActive ? "page" : undefined}
               className={cn(
                 "flex items-center justify-between rounded-lg px-2.5 py-2 text-xs transition-colors",
                 isMyTasksActive
@@ -127,6 +129,7 @@ export const Sidebar: React.FC = () => {
 
             <Link
               to={ROUTES.CALENDAR}
+              aria-current={isCalendarActive ? "page" : undefined}
               className={cn(
                 "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs transition-colors",
                 isCalendarActive
@@ -208,6 +211,7 @@ export const Sidebar: React.FC = () => {
                       <div className="mt-1 space-y-0.5 pl-4">
                         <Link
                           to={ROUTES.BOARDS}
+                          aria-current={isActive && isWorkspaceOverviewActive ? "page" : undefined}
                           onClick={() => {
                             if (!isActive) {
                               setActiveWorkspaceId(ws.id);
@@ -267,6 +271,7 @@ export const Sidebar: React.FC = () => {
           <nav className="mt-2 space-y-1">
             <Link
               to={ROUTES.QUICK_NOTES}
+              aria-current={isQuickNotesActive ? "page" : undefined}
               className={cn(
                 "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs transition-colors",
                 isQuickNotesActive
@@ -284,6 +289,7 @@ export const Sidebar: React.FC = () => {
             </Link>
             <Link
               to={ROUTES.KNOWLEDGE_BASE}
+              aria-current={isKnowledgeActive ? "page" : undefined}
               className={cn(
                 "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs transition-colors",
                 isKnowledgeActive
@@ -302,6 +308,7 @@ export const Sidebar: React.FC = () => {
 
             <Link
               to={ROUTES.AI_ASSISTANT}
+              aria-current={isAssistantActive ? "page" : undefined}
               className={cn(
                 "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs transition-colors",
                 isAssistantActive
@@ -330,6 +337,7 @@ export const Sidebar: React.FC = () => {
           {isSystemAdmin && (
             <Link
               to={ROUTES.SYSTEM_ADMIN}
+              aria-current={location.pathname.startsWith(ROUTES.SYSTEM_ADMIN) ? "page" : undefined}
               className={cn(
                 "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs transition-colors",
                 location.pathname.startsWith(ROUTES.SYSTEM_ADMIN)
@@ -350,6 +358,7 @@ export const Sidebar: React.FC = () => {
           )}
           <Link
             to={ROUTES.SETTINGS}
+            aria-current={isSettingsActive ? "page" : undefined}
             className={cn(
               "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs transition-colors",
               isSettingsActive
@@ -364,6 +373,7 @@ export const Sidebar: React.FC = () => {
           </Link>
           <Link
             to={ROUTES.HELP}
+            aria-current={isHelpActive ? "page" : undefined}
             className={cn(
               "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs transition-colors",
               isHelpActive

@@ -53,7 +53,7 @@ export const DialogHeader = React.forwardRef<HTMLDivElement, React.HTMLAttribute
     <header
       ref={ref}
       className={cn(
-        "flex shrink-0 flex-col gap-1.5 border-b border-neutral-100 px-5 py-4 sm:px-6",
+        "flex shrink-0 items-start justify-between gap-4 border-b border-neutral-100 px-5 py-4 sm:px-6",
         className
       )}
       {...props}

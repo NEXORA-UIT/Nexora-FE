@@ -207,7 +207,7 @@ export const CardDetailHeader: React.FC<CardDetailHeaderProps> = ({
             if (isDeleting) event.preventDefault();
           }}
         >
-          <DialogHeader>
+          <DialogHeader className="flex-col items-stretch gap-1.5">
             <DialogTitle
               id="delete-card-title"
               className="text-base font-semibold text-neutral-900"

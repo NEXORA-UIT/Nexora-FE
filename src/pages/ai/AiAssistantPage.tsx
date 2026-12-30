@@ -456,7 +456,7 @@ export const AiAssistantPage: React.FC = () => {
   const isLocked = Boolean(aiDisabledMessage) || !currentBoardId;
 
   return (
-    <div className="mx-auto flex h-[calc(100dvh-4rem)] max-w-7xl flex-col px-4 py-3">
+    <div className="mx-auto flex h-[calc(100dvh-8.5rem-env(safe-area-inset-bottom))] max-w-7xl flex-col px-1 py-2 sm:px-4 sm:py-3 md:h-[calc(100dvh-4rem)]">
       {/* Header Bar */}
       <header className="flex shrink-0 flex-col justify-between gap-3 rounded-2xl border border-neutral-200/90 bg-white p-3.5 shadow-xs sm:flex-row sm:items-center sm:p-4">
         <div className="flex items-center gap-3">

@@ -181,7 +181,7 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({
       {/* Slide-over Drawer Panel */}
       <aside
         className={cn(
-          "fixed right-0 top-0 z-40 flex h-[100dvh] w-full flex-col border-l border-neutral-200/90 bg-white shadow-2xl transition-all duration-300 ease-in-out sm:top-14 sm:h-[calc(100dvh-3.5rem)] sm:w-[460px]",
+          "fixed right-0 top-0 z-40 !mt-0 flex h-[100dvh] w-full flex-col border-l border-neutral-200/90 bg-white shadow-2xl transition-[transform,opacity] duration-300 ease-in-out sm:top-14 sm:h-[calc(100dvh-3.5rem)] sm:w-[460px]",
           className
         )}
         aria-label="AI Copilot Drawer"

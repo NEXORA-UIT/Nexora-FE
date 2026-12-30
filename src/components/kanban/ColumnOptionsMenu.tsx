@@ -164,7 +164,7 @@ export const ColumnOptionsMenu: React.FC<ColumnOptionsMenuProps> = ({
       <DialogRoot open={isEditOpen} onOpenChange={setIsEditOpen}>
         <DialogContent className="max-w-sm">
           <form onSubmit={handleSaveEdit}>
-            <DialogHeader>
+            <DialogHeader className="flex-col items-stretch gap-1.5">
               <DialogTitle>Edit column</DialogTitle>
               <DialogDescription>
                 Update the column title and workflow status group.
@@ -225,7 +225,7 @@ export const ColumnOptionsMenu: React.FC<ColumnOptionsMenuProps> = ({
 
       <DialogRoot open={isArchiveOpen} onOpenChange={setIsArchiveOpen}>
         <DialogContent className="max-w-md">
-          <DialogHeader>
+          <DialogHeader className="flex-col items-stretch gap-1.5">
             <DialogTitle>Archive &ldquo;{list.name}&rdquo;?</DialogTitle>
             <DialogDescription>
               {effectiveCardCount > 0
