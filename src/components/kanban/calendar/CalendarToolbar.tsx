@@ -8,6 +8,8 @@ export interface CalendarToolbarProps {
   onNextPeriod: () => void;
   onToday: () => void;
   unscheduledCount: number;
+  onUnscheduledClick?: () => void;
+  isUnscheduledOpen?: boolean;
 }
 
 export const CalendarToolbar: React.FC<CalendarToolbarProps> = ({
@@ -16,6 +18,8 @@ export const CalendarToolbar: React.FC<CalendarToolbarProps> = ({
   onNextPeriod,
   onToday,
   unscheduledCount,
+  onUnscheduledClick,
+  isUnscheduledOpen = false,
 }) => {
   return (
     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3">
@@ -25,15 +29,22 @@ export const CalendarToolbar: React.FC<CalendarToolbarProps> = ({
           {formatPeriodTitle(currentDate)}
         </h2>
 
-        {/* Lightweight Unscheduled Count Badge */}
+        {/* Interactive Unscheduled Count Badge */}
         {unscheduledCount > 0 && (
-          <span
-            className="inline-flex items-center gap-1 rounded-md border border-neutral-200 bg-neutral-100/90 px-2 py-0.5 text-xs font-medium text-neutral-600"
+          <button
+            type="button"
+            onClick={onUnscheduledClick}
+            aria-expanded={onUnscheduledClick ? isUnscheduledOpen : undefined}
+            className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-medium transition-colors ${
+              isUnscheduledOpen
+                ? "border-primary-300 bg-primary-50 text-primary-700"
+                : "border-neutral-200 bg-neutral-100/90 text-neutral-600 hover:border-neutral-300 hover:bg-neutral-100 hover:text-neutral-900"
+            } ${onUnscheduledClick ? "cursor-pointer" : ""}`}
             title={`${unscheduledCount} card(s) have no start or due date`}
           >
-            <CalendarIcon className="h-3 w-3 text-neutral-400" />
+            <CalendarIcon className="h-3 w-3 opacity-70" />
             <span>{unscheduledCount} unscheduled</span>
-          </span>
+          </button>
         )}
       </div>
 

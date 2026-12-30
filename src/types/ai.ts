@@ -11,7 +11,11 @@ export type AiActionType =
   | "RESCHEDULE_CARD"
   | "REASSIGN_CARD"
   | "MOVE_CARD"
-  | "LINK_DEPENDENCIES";
+  | "LINK_DEPENDENCIES"
+  | "UPDATE_CARD"
+  | "ADD_CARD_COMMENT"
+  | "CREATE_QUICK_NOTE"
+  | "ARCHIVE_CARD";
 
 export type AiProposalDecision = "APPROVE" | "REJECT";
 

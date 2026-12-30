@@ -120,7 +120,14 @@ export const CardDetailDescription: React.FC<CardDetailDescriptionProps> = ({
           {saveStatus === "error" && (
             <span className="inline-flex items-center gap-1.5 font-medium text-error-600">
               <AlertCircle className="h-3.5 w-3.5" />
-              <span>Unable to save changes. Review the latest version below.</span>
+              <span>Unable to save changes.</span>
+              <button
+                type="button"
+                onClick={() => void commitSave()}
+                className="rounded px-1.5 py-0.5 text-[11px] font-semibold text-error-700 underline underline-offset-2 hover:bg-error-50"
+              >
+                Retry
+              </button>
             </span>
           )}
         </div>

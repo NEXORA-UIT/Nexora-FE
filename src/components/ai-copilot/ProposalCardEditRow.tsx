@@ -109,46 +109,197 @@ export const ProposalCardEditRow: React.FC<ProposalCardEditRowProps> = ({
                 <p className="font-medium text-neutral-800">{draftItem.title}</p>
               )}
 
-              {actionType === "RESCHEDULE_CARD" && (
+              {actionType === "RESCHEDULE_CARD" && (() => {
+                const current = cardsById.get(draftItem.cardId);
+                const prevStart = current?.startDate ? current.startDate.slice(0, 10) : "—";
+                const prevDue = current?.dueDate ? current.dueDate.slice(0, 10) : "—";
+                return (
+                  <div className="space-y-0.5">
+                    <p className="font-medium text-neutral-900">
+                      {formatCardLabel(draftItem.cardId, cardsById)}
+                    </p>
+                    <p className="text-[11px] text-neutral-600">
+                      Start:{" "}
+                      {current && <span className="text-neutral-400 line-through">{prevStart}</span>}
+                      {current && " → "}
+                      <span className="font-medium text-neutral-900">{draftItem.startDate || "—"}</span>
+                      {" · "}Due:{" "}
+                      {current && <span className="text-neutral-400 line-through">{prevDue}</span>}
+                      {current && " → "}
+                      <span className="font-medium text-neutral-900">{draftItem.dueDate || "—"}</span>
+                    </p>
+                  </div>
+                );
+              })()}
+
+              {actionType === "REASSIGN_CARD" && (() => {
+                const current = cardsById.get(draftItem.cardId);
+                const prevAssignees = current?.assignees?.map((a) => a.name).join(", ") || "Unassigned";
+                const nextAssignees =
+                  draftItem.assigneeIds.length > 0
+                    ? draftItem.assigneeIds
+                        .map((id) => membersById.get(id)?.name ?? id.slice(0, 6))
+                        .join(", ")
+                    : "Unassigned";
+                return (
+                  <div className="space-y-0.5">
+                    <p className="font-medium text-neutral-900">
+                      {formatCardLabel(draftItem.cardId, cardsById)}
+                    </p>
+                    <p className="text-[11px] text-neutral-600">
+                      Assignees:{" "}
+                      {current && <span className="text-neutral-400 line-through">{prevAssignees}</span>}
+                      {current && " → "}
+                      <span className="font-medium text-neutral-900">{nextAssignees}</span>
+                    </p>
+                  </div>
+                );
+              })()}
+
+              {actionType === "MOVE_CARD" && (() => {
+                const currentList = lists.find((l) =>
+                  l.cards.some((c) => c.id === draftItem.cardId)
+                );
+                return (
+                  <div className="space-y-0.5">
+                    <p className="font-medium text-neutral-900">
+                      {formatCardLabel(draftItem.cardId, cardsById)}
+                    </p>
+                    <p className="text-[11px] text-neutral-600">
+                      List:{" "}
+                      {currentList && (
+                        <>
+                          <span className="text-neutral-400 line-through">{currentList.name}</span>
+                          {" → "}
+                        </>
+                      )}
+                      <span className="font-medium text-neutral-900">
+                        {formatListName(draftItem.listId, lists)}
+                      </span>
+                    </p>
+                  </div>
+                );
+              })()}
+
+              {actionType === "UPDATE_CARD" && (() => {
+                const current = cardsById.get(draftItem.cardId);
+                return (
+                  <div className="space-y-0.5">
+                    <p className="font-medium text-neutral-900">
+                      {formatCardLabel(draftItem.cardId, cardsById)}
+                    </p>
+                    <div className="space-y-0.5 text-[11px] text-neutral-600">
+                      {draftItem.title && (
+                        <p>
+                          Title:{" "}
+                          {current && current.title !== draftItem.title && (
+                            <>
+                              <span className="text-neutral-400 line-through">{current.title}</span>
+                              {" → "}
+                            </>
+                          )}
+                          <span className="font-medium text-neutral-900">{draftItem.title}</span>
+                        </p>
+                      )}
+                      {draftItem.priority && (
+                        <p>
+                          Priority:{" "}
+                          {current && current.priority !== draftItem.priority && (
+                            <>
+                              <span className="text-neutral-400 line-through">{current.priority}</span>
+                              {" → "}
+                            </>
+                          )}
+                          <span className="font-medium text-neutral-900">{draftItem.priority}</span>
+                        </p>
+                      )}
+                      {draftItem.dueDate && (
+                        <p>
+                          Due: <span className="font-medium text-neutral-900">{draftItem.dueDate}</span>
+                        </p>
+                      )}
+                      {draftItem.description && (
+                        <p className="line-clamp-2 text-neutral-500">{draftItem.description}</p>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {actionType === "ADD_CARD_COMMENT" && (
                 <div className="space-y-0.5">
                   <p className="font-medium text-neutral-900">
-                    {formatCardLabel(draftItem.cardId, cardsById)}
+                    Comment on {formatCardLabel(draftItem.cardId, cardsById)}
                   </p>
-                  <p className="text-[11px] text-neutral-600">
-                    Start: <span className="font-medium">{draftItem.startDate || "—"}</span> · Due:{" "}
-                    <span className="font-medium">{draftItem.dueDate || "—"}</span>
+                  <p className="rounded-md border border-neutral-100 bg-neutral-50 px-2 py-1 text-[11px] text-neutral-700">
+                    {draftItem.description || "(Empty comment)"}
                   </p>
                 </div>
               )}
 
-              {actionType === "REASSIGN_CARD" && (
+              {actionType === "CREATE_QUICK_NOTE" && (
                 <div className="space-y-0.5">
                   <p className="font-medium text-neutral-900">
-                    {formatCardLabel(draftItem.cardId, cardsById)}
+                    {draftItem.title || "(Untitled quick note)"}
                   </p>
-                  <p className="text-[11px] text-neutral-600">
-                    Assignees:{" "}
-                    <span className="font-medium">
-                      {draftItem.assigneeIds.length > 0
-                        ? draftItem.assigneeIds
-                            .map((id) => membersById.get(id)?.name ?? id.slice(0, 6))
-                            .join(", ")
-                        : "Unassigned"}
+                  {draftItem.description && (
+                    <p className="line-clamp-3 text-[11px] text-neutral-600">
+                      {draftItem.description}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {actionType === "ARCHIVE_CARD" && (
+                <div className="space-y-0.5">
+                  <p className="font-medium text-rose-700">
+                    Archive {formatCardLabel(draftItem.cardId, cardsById)}
+                  </p>
+                  <p className="text-[11px] text-neutral-500">
+                    The card will be moved out of active columns.
+                  </p>
+                </div>
+              )}
+
+              {(actionType === "UPDATE_CARD" ||
+                actionType === "CREATE_QUICK_NOTE") && (
+                <div className="space-y-1.5">
+                  <label className="block space-y-0.5">
+                    <span className="text-[10px] font-medium text-neutral-500">Title</span>
+                    <input
+                      type="text"
+                      value={draftItem.title}
+                      disabled={!canInteract}
+                      onChange={(e) => onChange({ title: e.target.value })}
+                      className="w-full rounded-md border border-neutral-300 px-2 py-1 text-xs focus:border-primary-500 focus:outline-none"
+                    />
+                  </label>
+                  <label className="block space-y-0.5">
+                    <span className="text-[10px] font-medium text-neutral-500">
+                      {actionType === "CREATE_QUICK_NOTE" ? "Content" : "Description"}
                     </span>
-                  </p>
+                    <textarea
+                      rows={2}
+                      value={draftItem.description}
+                      disabled={!canInteract}
+                      onChange={(e) => onChange({ description: e.target.value })}
+                      className="w-full rounded-md border border-neutral-300 px-2 py-1 text-xs focus:border-primary-500 focus:outline-none"
+                    />
+                  </label>
                 </div>
               )}
 
-              {actionType === "MOVE_CARD" && (
-                <div className="space-y-0.5">
-                  <p className="font-medium text-neutral-900">
-                    {formatCardLabel(draftItem.cardId, cardsById)}
-                  </p>
-                  <p className="text-[11px] text-neutral-600">
-                    Target list:{" "}
-                    <span className="font-medium">{formatListName(draftItem.listId, lists)}</span>
-                  </p>
-                </div>
+              {actionType === "ADD_CARD_COMMENT" && (
+                <label className="block space-y-0.5">
+                  <span className="text-[10px] font-medium text-neutral-500">Comment</span>
+                  <textarea
+                    rows={2}
+                    value={draftItem.description}
+                    disabled={!canInteract}
+                    onChange={(e) => onChange({ description: e.target.value })}
+                    className="w-full rounded-md border border-neutral-300 px-2 py-1 text-xs focus:border-primary-500 focus:outline-none"
+                  />
+                </label>
               )}
 
               {actionType === "LINK_DEPENDENCIES" && (
@@ -367,6 +518,47 @@ export const ProposalCardEditRow: React.FC<ProposalCardEditRowProps> = ({
                     </select>
                   </label>
                 </div>
+              )}
+
+              {(actionType === "UPDATE_CARD" ||
+                actionType === "CREATE_QUICK_NOTE") && (
+                <div className="space-y-1.5">
+                  <label className="block space-y-0.5">
+                    <span className="text-[10px] font-medium text-neutral-500">Title</span>
+                    <input
+                      type="text"
+                      value={draftItem.title}
+                      disabled={!canInteract}
+                      onChange={(e) => onChange({ title: e.target.value })}
+                      className="w-full rounded-md border border-neutral-300 px-2 py-1 text-xs focus:border-primary-500 focus:outline-none"
+                    />
+                  </label>
+                  <label className="block space-y-0.5">
+                    <span className="text-[10px] font-medium text-neutral-500">
+                      {actionType === "CREATE_QUICK_NOTE" ? "Content" : "Description"}
+                    </span>
+                    <textarea
+                      rows={2}
+                      value={draftItem.description}
+                      disabled={!canInteract}
+                      onChange={(e) => onChange({ description: e.target.value })}
+                      className="w-full rounded-md border border-neutral-300 px-2 py-1 text-xs focus:border-primary-500 focus:outline-none"
+                    />
+                  </label>
+                </div>
+              )}
+
+              {actionType === "ADD_CARD_COMMENT" && (
+                <label className="block space-y-0.5">
+                  <span className="text-[10px] font-medium text-neutral-500">Comment</span>
+                  <textarea
+                    rows={2}
+                    value={draftItem.description}
+                    disabled={!canInteract}
+                    onChange={(e) => onChange({ description: e.target.value })}
+                    className="w-full rounded-md border border-neutral-300 px-2 py-1 text-xs focus:border-primary-500 focus:outline-none"
+                  />
+                </label>
               )}
 
               {actionType === "LINK_DEPENDENCIES" && (

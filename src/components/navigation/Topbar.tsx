@@ -11,6 +11,7 @@ import {
   LayoutGrid,
   StickyNote,
   FileUp,
+  Search,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ROUTES } from "@/constants/routes";
@@ -18,6 +19,7 @@ import { useLogout } from "@/hooks/useLogout";
 import { useWorkspaceStore } from "@/stores/workspace.store";
 import { UserMenu } from "./UserMenu";
 import { MobileNavDrawer } from "./MobileNavDrawer";
+import { CommandPalette } from "./CommandPalette";
 import nexoraLogoSrc from "@/assets/logo/logo.png";
 import { NotificationCenter } from "./NotificationCenter";
 import {
@@ -42,6 +44,7 @@ export const Topbar: React.FC = () => {
   const navigate = useNavigate();
   const [showLogoutConfirm, setShowLogoutConfirm] = React.useState(false);
   const [isDrawerOpen, setIsDrawerOpen] = React.useState(false);
+  const [isPaletteOpen, setIsPaletteOpen] = React.useState(false);
 
   const { logout, isLoggingOut } = useLogout();
   const workspaces = useWorkspaceStore((state) => state.workspaces);
@@ -142,6 +145,21 @@ export const Topbar: React.FC = () => {
 
       {/* Right: Actions & User Menu */}
       <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+        {/* Command Palette Trigger */}
+        <button
+          type="button"
+          onClick={() => setIsPaletteOpen(true)}
+          aria-label="Search and jump (Ctrl+K)"
+          title="Search & jump (Ctrl+K)"
+          className="hidden h-8 items-center gap-2 rounded-lg border border-neutral-200 bg-neutral-50/80 px-2.5 text-xs text-neutral-500 transition-colors hover:border-neutral-300 hover:bg-white hover:text-neutral-800 sm:flex"
+        >
+          <Search className="h-3.5 w-3.5 text-neutral-400" />
+          <span className="hidden lg:inline">Search...</span>
+          <kbd className="rounded border border-neutral-200 bg-white px-1 py-0.5 text-[10px] font-medium text-neutral-400">
+            Ctrl K
+          </kbd>
+        </button>
+
         {/* + Create Dropdown Menu */}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -262,6 +280,9 @@ export const Topbar: React.FC = () => {
 
       {/* Mobile Navigation Drawer */}
       <MobileNavDrawer isOpen={isDrawerOpen} onClose={() => setIsDrawerOpen(false)} />
+
+      {/* Command Palette (Ctrl+K) */}
+      <CommandPalette open={isPaletteOpen} onOpenChange={setIsPaletteOpen} />
     </header>
   );
 };

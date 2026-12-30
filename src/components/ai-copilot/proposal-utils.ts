@@ -55,6 +55,10 @@ const ACTION_LABELS: Record<AiActionType, string> = {
   REASSIGN_CARD: "Reassign Card",
   MOVE_CARD: "Move Card",
   LINK_DEPENDENCIES: "Link Dependencies",
+  UPDATE_CARD: "Update Card",
+  ADD_CARD_COMMENT: "Add Card Comment",
+  CREATE_QUICK_NOTE: "Create Quick Note",
+  ARCHIVE_CARD: "Archive Card",
 };
 
 const VALID_PRIORITIES = new Set<AiCardPriority>(["LOW", "MEDIUM", "HIGH", "URGENT"]);
@@ -270,6 +274,34 @@ function serializeDraftPayload(draft: ProposalDraft): Record<string, unknown> | 
         dependsOnCardIds: selected.map((item) => item.dependsOnCardId),
       };
     }
+    case "UPDATE_CARD": {
+      const item = draft.items[0];
+      const out: Record<string, unknown> = { cardId: draft.rootCardId };
+      if (item?.title) out.title = item.title.trim();
+      if (item?.description !== undefined && item.description !== "") out.description = item.description;
+      if (item?.priority) out.priority = item.priority;
+      if (item?.dueDate) out.dueDate = item.dueDate;
+      return out;
+    }
+    case "ADD_CARD_COMMENT": {
+      const item = draft.items[0];
+      return {
+        cardId: draft.rootCardId,
+        content: item?.description ?? "",
+      };
+    }
+    case "CREATE_QUICK_NOTE": {
+      const item = draft.items[0];
+      return {
+        title: item?.title.trim() ?? "",
+        content: item?.description ?? "",
+      };
+    }
+    case "ARCHIVE_CARD": {
+      return {
+        cardId: draft.rootCardId,
+      };
+    }
     default:
       return {};
   }
@@ -387,6 +419,63 @@ export function buildInitialDraft(
           dependsOnCardId: depId,
         }));
       }
+      break;
+    }
+    case "UPDATE_CARD": {
+      items = [
+        {
+          ...createEmptyItem("update-0"),
+          cardId: rootCardId,
+          title: typeof payload.title === "string" ? payload.title : "",
+          description: typeof payload.description === "string" ? payload.description : "",
+          priority: asPriority(payload.priority),
+          dueDate: toDateInputValue(payload.dueDate),
+          assignmentWarning: readWarning(payload),
+          reason: readReason(payload),
+        },
+      ];
+      break;
+    }
+    case "ADD_CARD_COMMENT": {
+      items = [
+        {
+          ...createEmptyItem("comment-0"),
+          cardId: rootCardId,
+          description:
+            typeof payload.content === "string"
+              ? payload.content
+              : typeof payload.body === "string"
+                ? payload.body
+                : "",
+          reason: readReason(payload),
+        },
+      ];
+      break;
+    }
+    case "CREATE_QUICK_NOTE": {
+      items = [
+        {
+          ...createEmptyItem("note-0"),
+          title: typeof payload.title === "string" ? payload.title : "",
+          description:
+            typeof payload.content === "string"
+              ? payload.content
+              : typeof payload.body === "string"
+                ? payload.body
+                : "",
+          reason: readReason(payload),
+        },
+      ];
+      break;
+    }
+    case "ARCHIVE_CARD": {
+      items = [
+        {
+          ...createEmptyItem("archive-0"),
+          cardId: rootCardId,
+          reason: readReason(payload),
+        },
+      ];
       break;
     }
     default: {

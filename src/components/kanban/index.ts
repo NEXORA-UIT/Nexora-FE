@@ -4,6 +4,7 @@ export * from "./BoardMembersDialog";
 export * from "./BoardSettingsDialog";
 export * from "./GitHubConfigModal";
 export * from "./BoardDetailToolbar";
+export * from "./BoardListView";
 export * from "./CardPriorityBadge";
 export * from "./CardTagBadge";
 export * from "./KanbanCard";

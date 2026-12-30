@@ -8,6 +8,7 @@ import {
   ArchivedListsModal,
   BoardDetailHeader,
   BoardDetailToolbar,
+  BoardListView,
   BoardRealtimeStatus,
   BoardMembersDialog,
   GitHubConfigModal,
@@ -486,7 +487,15 @@ export const BoardDetailPage: React.FC = () => {
             />
 
             {/* Canvas Views */}
-            {activeView === "calendar" ? (
+            {activeView === "list" ? (
+              <div className="min-h-0 flex-1">
+                <BoardListView
+                  boardId={board.id}
+                  lists={filteredLists}
+                  onCardClick={handleSelectCard}
+                />
+              </div>
+            ) : activeView === "calendar" ? (
               <div className="min-h-0 flex-1">
                 <BoardCalendar lists={filteredLists} onCardClick={handleSelectCard} />
               </div>

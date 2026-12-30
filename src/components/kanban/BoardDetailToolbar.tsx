@@ -1,6 +1,7 @@
 import * as React from "react";
 import {
   Columns3,
+  List as ListIcon,
   Calendar as CalendarIcon,
   CalendarCheck,
   Archive,
@@ -15,8 +16,8 @@ import type { BoardCardFilters, BoardLabel, BoardMember, CardPriority, ListCateg
 import { BOARD_BACKGROUNDS, type BoardBackgroundPreset } from "./board-background";
 
 export interface BoardDetailToolbarProps {
-  activeView: "board" | "calendar" | "planning";
-  onViewChange: (view: "board" | "calendar" | "planning") => void;
+  activeView: "board" | "list" | "calendar" | "planning";
+  onViewChange: (view: "board" | "list" | "calendar" | "planning") => void;
   backgroundPreset: BoardBackgroundPreset;
   onBackgroundChange: (preset: BoardBackgroundPreset) => void;
   searchQuery: string;
@@ -56,7 +57,7 @@ export const BoardDetailToolbar: React.FC<BoardDetailToolbarProps> = ({
 
   return (
     <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:flex-row sm:items-center sm:justify-between select-none">
-      {/* 1. View Switcher Tabs (Board vs Calendar vs Planning) */}
+      {/* 1. View Switcher Tabs (Board vs List vs Calendar vs Planning) */}
       <div className="flex items-center gap-1 rounded-xl bg-neutral-100/80 p-1 border border-neutral-200/60 self-start">
         <button
           type="button"
@@ -69,6 +70,19 @@ export const BoardDetailToolbar: React.FC<BoardDetailToolbarProps> = ({
         >
           <Columns3 className="h-3.5 w-3.5" />
           <span>Board</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onViewChange("list")}
+          className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+            activeView === "list"
+              ? "bg-white text-neutral-900 shadow-2xs border border-neutral-200/80"
+              : "text-neutral-500 hover:text-neutral-900"
+          }`}
+        >
+          <ListIcon className="h-3.5 w-3.5" />
+          <span>List</span>
         </button>
 
         <button
