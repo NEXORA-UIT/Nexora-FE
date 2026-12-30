@@ -21,16 +21,20 @@ function formatTimestamp(iso: string): string {
   });
 }
 
-function formatActor(item: SystemAuditLogItem): { primary: string; secondary?: string } {
+function formatActor(item: SystemAuditLogItem): { primary: string; secondary?: string; title?: string } {
   if (!item.actor) {
-    return { primary: item.actorId || "System" };
+    const raw = item.actorId || "System";
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(raw);
+    return isUuid ? { primary: `${raw.slice(0, 8)}…`, title: raw } : { primary: raw };
   }
   if (typeof item.actor === "string") {
-    return { primary: item.actor };
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(item.actor);
+    return isUuid ? { primary: `${item.actor.slice(0, 8)}…`, title: item.actor } : { primary: item.actor };
   }
   return {
     primary: item.actor.fullName || item.actor.email || item.actor.id,
     secondary: item.actor.fullName ? item.actor.email : undefined,
+    title: item.actor.email || item.actor.id,
   };
 }
 
@@ -134,8 +138,8 @@ export const SystemAuditLogsCard: React.FC = () => {
         </Button>
       </div>
 
-      <div className="flex flex-col gap-2 border-b border-neutral-200/80 px-5 py-3 sm:flex-row sm:items-center dark:border-neutral-800/80">
-        <div className="relative flex-1">
+      <div className="flex flex-col gap-2 border-b border-neutral-200/80 px-5 py-3 sm:flex-row sm:flex-wrap sm:items-center dark:border-neutral-800/80">
+        <div className="relative min-w-[220px] flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
           <Input
             value={searchInput}
@@ -145,7 +149,7 @@ export const SystemAuditLogsCard: React.FC = () => {
             }}
             placeholder="Search actor, action, target, or details..."
             aria-label="Search audit logs"
-            className="h-9 pl-9"
+            className="h-9 w-full pl-9"
           />
         </div>
         <Input
@@ -156,7 +160,7 @@ export const SystemAuditLogsCard: React.FC = () => {
           }}
           placeholder="Filter by action (e.g. USER_LOCK)"
           aria-label="Filter audit logs by action"
-          className="h-9 sm:w-64"
+          className="h-9 w-full sm:w-64"
         />
       </div>
 
@@ -210,7 +214,7 @@ export const SystemAuditLogsCard: React.FC = () => {
                       <td className="whitespace-nowrap px-5 py-3 font-mono text-xs text-neutral-600 tabular-nums dark:text-neutral-400">
                         {formatTimestamp(entry.createdAt)}
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="px-4 py-3" title={actor.title}>
                         <div className="font-medium text-neutral-900 dark:text-neutral-100">
                           {actor.primary}
                         </div>
