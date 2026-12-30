@@ -1,5 +1,6 @@
 import * as React from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import {
   Home,
   CheckCircle2,
@@ -13,14 +14,91 @@ import {
   ShieldAlert,
   FolderKanban,
   LayoutDashboard,
+  Kanban,
   Plus,
   StickyNote,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { ROUTES } from "@/constants/routes";
+import { ROUTES, getBoardDetailRoute } from "@/constants/routes";
+import { boardApi } from "@/apis/board.api";
 import { useAuthStore } from "@/stores/auth.store";
 import { useWorkspaceStore } from "@/stores/workspace.store";
 import { CreateWorkspaceModal } from "@/components/workspace";
+
+const SidebarWorkspaceBoards: React.FC<{
+  workspaceId: string;
+  isActiveWorkspace: boolean;
+  onSelectWorkspace: () => void;
+}> = ({ workspaceId, isActiveWorkspace, onSelectWorkspace }) => {
+  const location = useLocation();
+  const { data: boards = [], isLoading } = useQuery({
+    queryKey: ["sidebar-boards", workspaceId],
+    queryFn: () => boardApi.getBoards(workspaceId, { includeArchived: false }),
+    staleTime: 60_000,
+    enabled: Boolean(workspaceId),
+  });
+
+  const visibleBoards = boards.filter((b) => b.status === "active").slice(0, 5);
+  const hasMore = boards.filter((b) => b.status === "active").length > 5;
+
+  if (isLoading) {
+    return (
+      <div className="space-y-1 px-2 py-1">
+        <div className="h-5 w-4/5 animate-pulse rounded bg-neutral-100" />
+        <div className="h-5 w-3/5 animate-pulse rounded bg-neutral-100" />
+      </div>
+    );
+  }
+
+  if (visibleBoards.length === 0) {
+    return null;
+  }
+
+  return (
+    <>
+      {visibleBoards.map((board) => {
+        const boardHref = getBoardDetailRoute(board.id);
+        const isBoardActive = location.pathname === boardHref;
+        return (
+          <Link
+            key={board.id}
+            to={boardHref}
+            aria-current={isBoardActive ? "page" : undefined}
+            onClick={() => {
+              if (!isActiveWorkspace) onSelectWorkspace();
+            }}
+            className={cn(
+              "flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium transition-colors",
+              isBoardActive
+                ? "bg-primary-50 font-semibold text-primary-700"
+                : "text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900"
+            )}
+            title={board.name}
+          >
+            <Kanban
+              className={cn(
+                "h-3.5 w-3.5 shrink-0",
+                isBoardActive ? "text-primary-600" : "text-neutral-400"
+              )}
+            />
+            <span className="truncate">{board.name}</span>
+          </Link>
+        );
+      })}
+      {hasMore && (
+        <Link
+          to={ROUTES.BOARDS}
+          onClick={() => {
+            if (!isActiveWorkspace) onSelectWorkspace();
+          }}
+          className="flex items-center gap-2 rounded-lg px-2 py-1 text-[11px] font-medium text-primary-600 transition-colors hover:bg-primary-50"
+        >
+          <span>View all boards</span>
+        </Link>
+      )}
+    </>
+  );
+};
 
 export const Sidebar: React.FC = () => {
   const location = useLocation();
@@ -234,6 +312,11 @@ export const Sidebar: React.FC = () => {
                           />
                           <span>Overview</span>
                         </Link>
+                        <SidebarWorkspaceBoards
+                          workspaceId={ws.id}
+                          isActiveWorkspace={isActive}
+                          onSelectWorkspace={() => setActiveWorkspaceId(ws.id)}
+                        />
                       </div>
                     )}
                   </div>
