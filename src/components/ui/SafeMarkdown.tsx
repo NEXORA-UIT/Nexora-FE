@@ -4,7 +4,9 @@ import type { Components } from "react-markdown";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
 import { cn } from "@/lib/utils";
+import type { BoardMember } from "@/types";
 import { ALLOWED_IMAGE_PROTOCOLS, ALLOWED_PROTOCOLS, parseSafeUrl } from "@/utils/markdown";
+import { createRemarkMentions } from "@/utils/mentions";
 
 const InsidePreContext = React.createContext(false);
 
@@ -105,6 +107,37 @@ const markdownComponents: Components = {
     <th className="border-b border-neutral-200 px-3 py-1.5 font-semibold">{children}</th>
   ),
   td: ({ children }) => <td className="border-b border-neutral-100 px-3 py-1.5">{children}</td>,
+  span: ({ className, children, ...props }) => {
+    const rawProps = props as Record<string, unknown>;
+    const mentionId = rawProps["data-mention-id"];
+    if (typeof mentionId !== "string" || !mentionId) {
+      return (
+        <span className={className} {...props}>
+          {children}
+        </span>
+      );
+    }
+    const isSelf = rawProps["data-mention-self"] === "true";
+    const isMissing = rawProps["data-mention-missing"] === "true";
+    return (
+      <span
+        data-mention-id={mentionId}
+        data-mention-self={isSelf ? "true" : undefined}
+        data-mention-missing={isMissing ? "true" : undefined}
+        className={cn(
+          "inline-flex items-center rounded px-1 py-px text-[0.95em] ring-1 ring-inset",
+          isSelf
+            ? "bg-amber-50 font-semibold text-amber-800 ring-amber-300/80"
+            : isMissing
+              ? "bg-neutral-100 font-medium text-neutral-500 ring-neutral-200/80"
+              : "bg-primary-50 font-medium text-primary-700 ring-primary-200/80",
+          className
+        )}
+      >
+        {children}
+      </span>
+    );
+  },
   input: ({ type, checked }) => {
     if (type === "checkbox") {
       return (
@@ -121,9 +154,15 @@ const markdownComponents: Components = {
   },
 };
 
+export interface MentionRenderContext {
+  members: readonly BoardMember[];
+  currentUserId?: string;
+}
+
 export interface SafeMarkdownProps {
   content: string;
   breaks?: boolean;
+  mentionContext?: MentionRenderContext;
   className?: string;
 }
 
@@ -134,12 +173,19 @@ export interface SafeMarkdownProps {
 export const SafeMarkdown: React.FC<SafeMarkdownProps> = ({
   content,
   breaks = false,
+  mentionContext,
   className,
 }) => {
-  const plugins = React.useMemo(
-    () => (breaks ? [remarkGfm, remarkBreaks] : [remarkGfm]),
-    [breaks]
-  );
+  const plugins = React.useMemo(() => {
+    const list = breaks ? [remarkGfm, remarkBreaks] : [remarkGfm];
+    if (mentionContext) {
+      return [
+        ...list,
+        createRemarkMentions(mentionContext.members, mentionContext.currentUserId),
+      ];
+    }
+    return list;
+  }, [breaks, mentionContext]);
 
   return (
     <div

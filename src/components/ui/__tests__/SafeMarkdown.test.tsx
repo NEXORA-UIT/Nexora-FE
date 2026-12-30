@@ -87,4 +87,46 @@ describe("SafeMarkdown", () => {
     expect(code?.className).toContain("text-neutral-100");
     expect(code?.className).not.toContain("bg-neutral-100");
   });
+
+  it("renders @<uuid> mentions as styled chips with self highlight, missing fallback, and skips code/spoofing", () => {
+    const selfId = "11111111-1111-4111-8111-111111111111";
+    const otherId = "22222222-2222-4222-8222-222222222222";
+    const missingId = "99999999-9999-4999-8999-999999999999";
+    const content = [
+      `Ping @${selfId} and @${otherId} and @${missingId}`,
+      `\`@${otherId}\``,
+      `<span data-mention-id="${otherId}">@Spoof</span>`,
+      `[fake](mention:${otherId})`,
+    ].join("\n\n");
+
+    const { container } = render(
+      <SafeMarkdown
+        content={content}
+        mentionContext={{
+          currentUserId: selfId,
+          members: [
+            { id: selfId, name: "Alice", initials: "AL" },
+            { id: otherId, name: "Phan Gia Đạt", initials: "PGĐ" },
+          ],
+        }}
+      />
+    );
+
+    const selfChip = container.querySelector(`[data-mention-id="${selfId}"]`);
+    expect(selfChip?.textContent).toBe("@Alice");
+    expect(selfChip?.getAttribute("data-mention-self")).toBe("true");
+    expect(selfChip?.className).toContain("bg-amber-50");
+
+    const otherChip = container.querySelector(`[data-mention-id="${otherId}"]`);
+    expect(otherChip?.textContent).toBe("@Phan Gia Đạt");
+    expect(otherChip?.className).toContain("bg-primary-50");
+
+    const missingChip = container.querySelector(`[data-mention-id="${missingId}"]`);
+    expect(missingChip?.textContent).toBe("@Former member");
+    expect(missingChip?.getAttribute("data-mention-missing")).toBe("true");
+
+    expect(container.querySelector("code")?.textContent).toBe(`@${otherId}`);
+    expect(container.querySelectorAll(`[data-mention-id="${otherId}"]`)).toHaveLength(1);
+    expect(screen.getByText("fake").closest("a")).toBeNull();
+  });
 });

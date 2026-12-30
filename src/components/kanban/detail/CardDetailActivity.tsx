@@ -1,7 +1,7 @@
 import * as React from "react";
 import * as Tabs from "@radix-ui/react-tabs";
 import { MessageSquare, Activity as ActivityIcon, GitBranch } from "lucide-react";
-import type { KanbanCard, CardActivity, GitActivityFeed } from "@/types";
+import type { BoardMember, KanbanCard, CardActivity, GitActivityFeed } from "@/types";
 import { getUserFacingApiError } from "@/utils/api-error-message";
 import { CardCommentsTab } from "./activity/CardCommentsTab";
 import { CardActivityTab } from "./activity/CardActivityTab";
@@ -9,6 +9,7 @@ import { CardGitActivityTab } from "./activity/CardGitActivityTab";
 
 export interface CardDetailActivityProps {
   card: KanbanCard;
+  members?: BoardMember[];
   onAddComment: (cardId: string, content: string) => Promise<void>;
   onFetchActivities: (
     cardId: string,
@@ -25,6 +26,7 @@ export interface CardDetailActivityProps {
 
 export const CardDetailActivity: React.FC<CardDetailActivityProps> = ({
   card,
+  members,
   onAddComment,
   onFetchActivities,
   onUpdateComment,
@@ -178,6 +180,7 @@ export const CardDetailActivity: React.FC<CardDetailActivityProps> = ({
           <CardCommentsTab
             cardId={card.id}
             comments={comments}
+            members={members}
             onAddComment={onAddComment}
             onUpdateComment={onUpdateComment}
             onDeleteComment={onDeleteComment}

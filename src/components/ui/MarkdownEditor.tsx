@@ -11,7 +11,18 @@ import {
   Pencil,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import type { BoardMember } from "@/types";
 import { applyMarkdownFormat, type MarkdownFormatAction } from "@/utils/markdown";
+import {
+  ALL_MENTION_TOKEN,
+  applyMentionInsertion,
+  buildMentionCandidates,
+  filterMentionCandidates,
+  findActiveMentionQuery,
+  type ActiveMentionQuery,
+  type MentionCandidate,
+} from "@/utils/mentions";
+import { MentionAutocomplete } from "./MentionAutocomplete";
 import { SafeMarkdown } from "./SafeMarkdown";
 
 interface ToolbarItem {
@@ -30,6 +41,12 @@ const TOOLBAR_ITEMS: ReadonlyArray<ToolbarItem> = [
   { action: "link", label: "Link", icon: Link2 },
 ];
 
+export interface MarkdownEditorMentionsConfig {
+  members: readonly BoardMember[];
+  currentUserId?: string;
+  onSelectMember?: (member: MentionCandidate) => void;
+}
+
 export interface MarkdownEditorProps {
   id?: string;
   value: string;
@@ -42,6 +59,8 @@ export interface MarkdownEditorProps {
   autoFocus?: boolean;
   breaks?: boolean;
   defaultTab?: "write" | "preview";
+  mentions?: MarkdownEditorMentionsConfig;
+  previewContent?: string;
   onSaveShortcut?: () => void;
   onSubmitShortcut?: () => void;
   onSwitchToPreview?: () => void;
@@ -62,6 +81,8 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
   autoFocus = false,
   breaks = false,
   defaultTab = "write",
+  mentions,
+  previewContent,
   onSaveShortcut,
   onSubmitShortcut,
   onSwitchToPreview,
@@ -70,8 +91,101 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
   className,
 }) => {
   const [tab, setTab] = React.useState<"write" | "preview">(defaultTab);
+  const [mentionQuery, setMentionQuery] = React.useState<ActiveMentionQuery | null>(null);
+  const [mentionIndex, setMentionIndex] = React.useState(0);
+  const listboxId = React.useId();
   const textareaRef = React.useRef<HTMLTextAreaElement | null>(null);
   const containerRef = React.useRef<HTMLDivElement | null>(null);
+
+  const mentionCandidates = React.useMemo(
+    () =>
+      mentions
+        ? buildMentionCandidates(mentions.members, mentions.currentUserId)
+        : [],
+    [mentions]
+  );
+
+  const filteredMentions = React.useMemo(
+    () =>
+      mentionQuery && mentions
+        ? filterMentionCandidates(mentionCandidates, mentionQuery.query)
+        : { includeAll: false, allRecipientCount: 0, members: [] },
+    [mentionCandidates, mentionQuery, mentions]
+  );
+
+  const totalMentionItems =
+    (filteredMentions.includeAll ? 1 : 0) + filteredMentions.members.length;
+  const isMentionOpen = Boolean(
+    mentions && !disabled && tab === "write" && mentionQuery && totalMentionItems > 0
+  );
+  const clampedMentionIndex =
+    totalMentionItems > 0 ? Math.min(mentionIndex, totalMentionItems - 1) : 0;
+
+  // Intercept Escape on window capture phase so it runs before document capture listeners
+  // registered earlier by Radix DismissableLayer (Dialog/Drawer).
+  React.useEffect(() => {
+    if (!isMentionOpen) return;
+    const handleCaptureEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.isComposing) return;
+      const target = event.target as Node | null;
+      if (target && !containerRef.current?.contains(target)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setMentionQuery(null);
+    };
+    window.addEventListener("keydown", handleCaptureEscape, { capture: true });
+    return () => {
+      window.removeEventListener("keydown", handleCaptureEscape, { capture: true });
+    };
+  }, [isMentionOpen]);
+
+  const updateMentionFromCaret = (nextValue: string, caret: number | null) => {
+    if (!mentions || caret === null) {
+      setMentionQuery(null);
+      return;
+    }
+    const nextQuery = findActiveMentionQuery(nextValue, caret);
+    setMentionQuery((prev) => {
+      if (prev?.query !== nextQuery?.query || prev?.start !== nextQuery?.start) {
+        setMentionIndex(0);
+      }
+      return nextQuery;
+    });
+  };
+
+  const commitMentionToken = (token: string, selectedMember?: MentionCandidate) => {
+    if (!mentionQuery) return;
+    if (selectedMember) {
+      mentions?.onSelectMember?.(selectedMember);
+    }
+    const result = applyMentionInsertion(
+      value,
+      mentionQuery.start,
+      mentionQuery.end,
+      token
+    );
+    setMentionQuery(null);
+    setMentionIndex(0);
+    onChange(result.nextValue);
+    window.requestAnimationFrame(() => {
+      const target = textareaRef.current;
+      if (!target) return;
+      target.focus();
+      target.setSelectionRange(result.caretIndex, result.caretIndex);
+    });
+  };
+
+  const selectMentionAtIndex = (idx: number) => {
+    if (filteredMentions.includeAll && idx === 0) {
+      commitMentionToken(ALL_MENTION_TOKEN);
+      return;
+    }
+    const memberIdx = filteredMentions.includeAll ? idx - 1 : idx;
+    const member = filteredMentions.members[memberIdx];
+    if (member) {
+      commitMentionToken(member.displayToken, member);
+    }
+  };
 
   const handleFormat = (action: MarkdownFormatAction) => {
     if (disabled) return;
@@ -91,6 +205,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
   const handleSelectTab = (nextTab: "write" | "preview") => {
     if (nextTab === tab) return;
     if (nextTab === "preview") {
+      setMentionQuery(null);
       onSwitchToPreview?.();
     }
     setTab(nextTab);
@@ -98,6 +213,25 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (event.nativeEvent.isComposing) return;
+
+    if (isMentionOpen) {
+      if (event.key === "ArrowDown") {
+        event.preventDefault();
+        setMentionIndex((prev) => (prev + 1) % totalMentionItems);
+        return;
+      }
+      if (event.key === "ArrowUp") {
+        event.preventDefault();
+        setMentionIndex((prev) => (prev - 1 + totalMentionItems) % totalMentionItems);
+        return;
+      }
+      if ((event.key === "Enter" && !event.ctrlKey && !event.metaKey) || event.key === "Tab") {
+        event.preventDefault();
+        selectMentionAtIndex(clampedMentionIndex);
+        return;
+      }
+    }
+
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
       if (onSaveShortcut) {
         event.preventDefault();
@@ -108,6 +242,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
     if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
       if (onSubmitShortcut) {
         event.preventDefault();
+        setMentionQuery(null);
         onSubmitShortcut();
       }
     }
@@ -118,8 +253,11 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
     if (nextFocus && containerRef.current?.contains(nextFocus)) {
       return;
     }
+    setMentionQuery(null);
     onContainerBlur?.(event);
   };
+
+  const resolvedPreviewContent = previewContent ?? value;
 
   return (
     <div
@@ -127,12 +265,12 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
       onBlur={handleBlur}
       onKeyDown={handleKeyDown}
       className={cn(
-        "overflow-hidden rounded-lg border border-neutral-200 bg-white focus-within:border-primary-500 focus-within:ring-2 focus-within:ring-primary-500/15",
+        "relative rounded-lg border border-neutral-200 bg-white focus-within:border-primary-500 focus-within:ring-2 focus-within:ring-primary-500/15",
         className
       )}
     >
       {/* Tab Bar & Formatting Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-200 bg-neutral-50/80 px-2 py-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-t-[7px] border-b border-neutral-200 bg-neutral-50/80 px-2 py-1.5">
         <div role="tablist" aria-label="Editor mode" className="inline-flex items-center gap-1">
           <button
             type="button"
@@ -190,26 +328,78 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
 
       {/* Write / Preview Content */}
       {tab === "write" ? (
-        <textarea
-          ref={textareaRef}
-          id={id}
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-          aria-label={ariaLabel}
-          placeholder={placeholder}
-          rows={rows}
-          maxLength={maxLength}
-          disabled={disabled}
-          autoFocus={autoFocus}
-          className="block w-full resize-y border-0 bg-white p-3 text-xs leading-relaxed text-neutral-900 placeholder:text-neutral-400 focus:outline-none disabled:bg-neutral-50 disabled:opacity-70 sm:text-[13px]"
-        />
+        <div className="relative">
+          <textarea
+            ref={textareaRef}
+            id={id}
+            value={value}
+            onChange={(event) => {
+              onChange(event.target.value);
+              updateMentionFromCaret(event.target.value, event.target.selectionStart);
+            }}
+            onClick={(event) =>
+              updateMentionFromCaret(value, event.currentTarget.selectionStart)
+            }
+            onKeyUp={(event) => {
+              if (
+                event.key === "ArrowDown" ||
+                event.key === "ArrowUp" ||
+                event.key === "Escape"
+              ) {
+                return;
+              }
+              updateMentionFromCaret(value, event.currentTarget.selectionStart);
+            }}
+            role={mentions ? "combobox" : undefined}
+            aria-label={ariaLabel}
+            aria-haspopup={mentions ? "listbox" : undefined}
+            aria-autocomplete={mentions ? "list" : undefined}
+            aria-expanded={mentions ? isMentionOpen : undefined}
+            aria-controls={isMentionOpen ? listboxId : undefined}
+            aria-activedescendant={
+              isMentionOpen ? `${listboxId}-opt-${clampedMentionIndex}` : undefined
+            }
+            placeholder={placeholder}
+            rows={rows}
+            maxLength={maxLength}
+            disabled={disabled}
+            autoFocus={autoFocus}
+            className={cn(
+              "block w-full resize-y border-0 bg-white p-3 text-xs leading-relaxed text-neutral-900 placeholder:text-neutral-400 focus:outline-none disabled:bg-neutral-50 disabled:opacity-70 sm:text-[13px]",
+              !footerSlot && "rounded-b-[7px]"
+            )}
+          />
+          {isMentionOpen && (
+            <MentionAutocomplete
+              id={listboxId}
+              includeAll={filteredMentions.includeAll}
+              allRecipientCount={filteredMentions.allRecipientCount}
+              members={filteredMentions.members}
+              activeIndex={clampedMentionIndex}
+              onHighlight={setMentionIndex}
+              onSelectAll={() => commitMentionToken(ALL_MENTION_TOKEN)}
+              onSelectMember={(member) => commitMentionToken(member.displayToken, member)}
+            />
+          )}
+        </div>
       ) : (
         <div
-          className="min-h-[96px] bg-white p-3"
+          className={cn(
+            "min-h-[96px] bg-white p-3",
+            !footerSlot && "rounded-b-[7px]"
+          )}
           aria-label={`${ariaLabel} preview`}
         >
-          {value.trim() ? (
-            <SafeMarkdown content={value} breaks={breaks} />
+          {resolvedPreviewContent.trim() ? (
+            <SafeMarkdown
+              content={resolvedPreviewContent}
+              breaks={breaks}
+              mentionContext={
+                mentions
+                  ? { members: mentions.members, currentUserId: mentions.currentUserId }
+                  : undefined
+              }
+            />
           ) : (
             <p className="text-xs italic text-neutral-400">Nothing to preview yet.</p>
           )}

@@ -2,20 +2,32 @@ import * as React from "react";
 import { formatActivityTimestamp } from "@/utils/date";
 import { SafeMarkdown } from "@/components/ui/SafeMarkdown";
 import { MarkdownEditor } from "@/components/ui/MarkdownEditor";
+import {
+  MENTION_MAX_COMMENT_LENGTH,
+  serializeCommentMentions,
+  type MentionCandidate,
+} from "@/utils/mentions";
 import { Edit2, Trash2, Loader2 } from "lucide-react";
-import type { CardComment } from "@/types";
+import type { BoardMember, CardComment } from "@/types";
+
+const EMPTY_MEMBERS: readonly BoardMember[] = [];
+const EMPTY_TRACKED_MENTIONS: ReadonlyMap<string, string> = new Map();
 
 export interface CardCommentItemProps {
   comment: CardComment;
+  members?: readonly BoardMember[];
   effectiveUserId?: string;
   isEditing: boolean;
   editText: string;
+  editTrackedMentions?: ReadonlyMap<string, string>;
+  editError?: string | null;
   isSavingEdit: boolean;
   isConfirmingDelete: boolean;
   isDeleting: boolean;
   onStartEdit: (commentId: string, initialContent: string | null) => void;
   onCancelEdit: () => void;
   onEditTextChange: (text: string) => void;
+  onTrackEditMention?: (member: MentionCandidate) => void;
   onSaveEdit: (commentId: string) => Promise<void>;
   onToggleConfirmDelete: (commentId: string) => void;
   onCancelConfirmDelete: () => void;
@@ -26,15 +38,19 @@ export interface CardCommentItemProps {
 
 export const CardCommentItem: React.FC<CardCommentItemProps> = ({
   comment,
+  members = EMPTY_MEMBERS,
   effectiveUserId,
   isEditing,
   editText,
+  editTrackedMentions = EMPTY_TRACKED_MENTIONS,
+  editError = null,
   isSavingEdit,
   isConfirmingDelete,
   isDeleting,
   onStartEdit,
   onCancelEdit,
   onEditTextChange,
+  onTrackEditMention,
   onSaveEdit,
   onToggleConfirmDelete,
   onCancelConfirmDelete,
@@ -48,6 +64,36 @@ export const CardCommentItem: React.FC<CardCommentItemProps> = ({
   const isAuthor = Boolean(
     effectiveUserId &&
       (comment.userId === effectiveUserId || comment.author?.id === effectiveUserId)
+  );
+  const mentionContext = React.useMemo(
+    () =>
+      members.length > 0
+        ? { members, currentUserId: effectiveUserId }
+        : undefined,
+    [members, effectiveUserId]
+  );
+  const editMentionsConfig = React.useMemo(
+    () =>
+      members.length > 0
+        ? {
+            members,
+            currentUserId: effectiveUserId,
+            onSelectMember: onTrackEditMention,
+          }
+        : undefined,
+    [members, effectiveUserId, onTrackEditMention]
+  );
+  const editSerialized = React.useMemo(
+    () =>
+      isEditing
+        ? serializeCommentMentions(
+            editText,
+            members,
+            effectiveUserId,
+            editTrackedMentions
+          )
+        : null,
+    [isEditing, editText, members, effectiveUserId, editTrackedMentions]
   );
 
   return (
@@ -134,24 +180,37 @@ export const CardCommentItem: React.FC<CardCommentItemProps> = ({
             This comment has been deleted.
           </p>
         ) : isEditing ? (
-          <div className="pt-1">
+          <div className="space-y-1.5 pt-1">
             <MarkdownEditor
               value={editText}
               onChange={onEditTextChange}
               ariaLabel="Edit comment text"
-              placeholder="Write a comment... (Markdown)"
+              placeholder={
+                members.length > 0
+                  ? "Write a comment... (Markdown · @ to mention)"
+                  : "Write a comment... (Markdown)"
+              }
               rows={3}
-              maxLength={10000}
+              maxLength={MENTION_MAX_COMMENT_LENGTH}
               disabled={isSavingEdit}
               autoFocus
               breaks
+              mentions={editMentionsConfig}
+              previewContent={editSerialized?.content}
               onSubmitShortcut={() => void onSaveEdit(comment.id)}
               onSaveShortcut={() => void onSaveEdit(comment.id)}
               footerSlot={
-                <div className="flex items-center justify-between gap-2 border-t border-neutral-100 bg-neutral-50/50 px-2.5 py-1.5">
-                  <span className="text-[11px] text-neutral-400">
-                    Ctrl+Enter to save
-                  </span>
+                <div className="flex items-center justify-between gap-2 rounded-b-[7px] border-t border-neutral-100 bg-neutral-50/50 px-2.5 py-1.5">
+                  {editSerialized?.hasAllMention &&
+                  editSerialized.allRecipientCount > 10 ? (
+                    <span className="text-[11px] font-medium text-amber-700">
+                      @all will notify {editSerialized.allRecipientCount} members
+                    </span>
+                  ) : (
+                    <span className="text-[11px] text-neutral-400">
+                      Ctrl+Enter to save
+                    </span>
+                  )}
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
@@ -174,10 +233,20 @@ export const CardCommentItem: React.FC<CardCommentItemProps> = ({
                 </div>
               }
             />
+            {editError && (
+              <p role="alert" className="text-[11px] font-medium text-red-600">
+                {editError}
+              </p>
+            )}
           </div>
         ) : (
           <div className="rounded-lg bg-neutral-50 p-2.5">
-            <SafeMarkdown content={comment.content ?? ""} breaks className="text-xs sm:text-xs" />
+            <SafeMarkdown
+              content={comment.content ?? ""}
+              breaks
+              mentionContext={mentionContext}
+              className="text-xs sm:text-xs"
+            />
           </div>
         )}
       </div>
