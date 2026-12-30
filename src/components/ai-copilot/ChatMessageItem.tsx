@@ -151,7 +151,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
       data-persisted={message.isPersisted ? "true" : "false"}
       className={cn("mb-4 flex items-start gap-2.5", className)}
     >
-      <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-tr from-primary-600 to-indigo-500 text-white shadow-xs">
+      <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary-600 text-white shadow-xs">
         {message.isStreaming ? (
           <Loader2 className="h-4 w-4 animate-spin" />
         ) : (

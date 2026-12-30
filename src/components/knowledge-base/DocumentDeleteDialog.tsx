@@ -53,7 +53,10 @@ export const DocumentDeleteDialog: React.FC<DocumentDeleteDialogProps> = ({
             <span className="font-semibold text-neutral-900">“{document.fileName}”</span>?
           </p>
           <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50/70 p-3 text-xs text-amber-800">
-            <p className="font-medium">⚠️ Vector Ingestion Notice:</p>
+            <p className="flex items-center gap-1.5 font-medium">
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600" aria-hidden="true" />
+              <span>Vector Ingestion Notice:</span>
+            </p>
             <p className="mt-1">
               Deleting this document will immediately purge all{" "}
               {document.chunkCount ? `${document.chunkCount} text chunks` : "vector chunks"} and semantic

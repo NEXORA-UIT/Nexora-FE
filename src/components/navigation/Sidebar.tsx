@@ -86,7 +86,7 @@ export const Sidebar: React.FC = () => {
       <div className="space-y-6">
         {/* Section 1: MENU */}
         <div>
-          <span className="px-2.5 text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
+          <span className="px-2.5 text-[11px] font-medium text-neutral-500">
             Menu
           </span>
           <nav className="mt-2 space-y-1">
@@ -150,7 +150,7 @@ export const Sidebar: React.FC = () => {
 
         {/* Section 2: WORKSPACES */}
         <div>
-          <span className="px-2.5 text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
+          <span className="px-2.5 text-[11px] font-medium text-neutral-500">
             Workspaces
           </span>
           <div className="mt-2 space-y-1">
@@ -265,7 +265,7 @@ export const Sidebar: React.FC = () => {
 
         {/* Section 3: TOOLS */}
         <div>
-          <span className="px-2.5 text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
+          <span className="px-2.5 text-[11px] font-medium text-neutral-500">
             Tools
           </span>
           <nav className="mt-2 space-y-1">
@@ -330,7 +330,7 @@ export const Sidebar: React.FC = () => {
 
       {/* Bottom Pinned: SYSTEM */}
       <div className="border-t border-neutral-200/80 pt-3">
-        <span className="px-2.5 text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
+        <span className="px-2.5 text-[11px] font-medium text-neutral-500">
           System
         </span>
         <nav className="mt-1.5 space-y-0.5">

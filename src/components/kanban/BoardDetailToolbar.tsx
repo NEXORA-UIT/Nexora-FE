@@ -61,7 +61,7 @@ export const BoardDetailToolbar: React.FC<BoardDetailToolbarProps> = ({
         <button
           type="button"
           onClick={() => onViewChange("board")}
-          className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${
+          className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
             activeView === "board"
               ? "bg-white text-neutral-900 shadow-2xs border border-neutral-200/80"
               : "text-neutral-500 hover:text-neutral-900"
@@ -74,7 +74,7 @@ export const BoardDetailToolbar: React.FC<BoardDetailToolbarProps> = ({
         <button
           type="button"
           onClick={() => onViewChange("calendar")}
-          className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${
+          className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
             activeView === "calendar"
               ? "bg-white text-neutral-900 shadow-2xs border border-neutral-200/80"
               : "text-neutral-500 hover:text-neutral-900"
@@ -87,7 +87,7 @@ export const BoardDetailToolbar: React.FC<BoardDetailToolbarProps> = ({
         <button
           type="button"
           onClick={() => onViewChange("planning")}
-          className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${
+          className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
             activeView === "planning"
               ? "bg-white text-neutral-900 shadow-2xs border border-neutral-200/80"
               : "text-neutral-500 hover:text-neutral-900"
@@ -228,7 +228,7 @@ export const BoardDetailToolbar: React.FC<BoardDetailToolbarProps> = ({
             size="sm"
             onClick={onToggleAiCopilot}
             aria-label="AI Copilot"
-            className="h-8 gap-1.5 rounded-lg border-primary-200/90 bg-primary-50/70 text-xs font-semibold text-primary-700 hover:bg-primary-100 hover:border-primary-300 shadow-xs transition-all cursor-pointer"
+            className="h-8 gap-1.5 rounded-lg border-primary-200/90 bg-primary-50/70 text-xs font-semibold text-primary-700 hover:bg-primary-100 hover:border-primary-300 shadow-xs transition-colors cursor-pointer"
           >
             <Sparkles className="h-3.5 w-3.5 text-primary-600" />
             <span>AI Copilot</span>

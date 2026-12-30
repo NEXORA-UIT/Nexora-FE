@@ -113,7 +113,7 @@ export const LandingNavbar: React.FC = () => {
           <Button
             type="button"
             size="sm"
-            className={`shrink-0 whitespace-nowrap bg-primary-600 px-3.5 text-xs font-medium text-white shadow-xs transition-all duration-200 hover:scale-[1.02] hover:bg-primary-700 active:scale-[0.98] sm:px-4 ${
+            className={`shrink-0 whitespace-nowrap bg-primary-600 px-3.5 text-xs font-medium text-white shadow-xs transition-colors hover:bg-primary-700 active:scale-[0.98] sm:px-4 ${
               isScrolled ? "h-8 rounded-full" : "h-9 rounded-lg"
             }`}
             onClick={() => navigate(ROUTES.REGISTER)}

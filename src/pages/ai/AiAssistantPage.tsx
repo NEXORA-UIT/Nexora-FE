@@ -468,7 +468,7 @@ export const AiAssistantPage: React.FC = () => {
           >
             <Menu className="h-4 w-4" />
           </button>
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-tr from-primary-600 to-indigo-600 text-white shadow-xs">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-600 text-white shadow-xs">
             <Sparkles className="h-5 w-5" />
           </div>
           <div>

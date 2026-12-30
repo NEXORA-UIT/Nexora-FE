@@ -74,28 +74,20 @@ export const WorkspaceOverviewPanel: React.FC<WorkspaceOverviewPanelProps> = ({
 
   return (
     <section aria-labelledby="workspace-overview-heading" className="space-y-6 pt-2">
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#172554] via-[#1E40AF] to-[#2563EB] p-6 text-white shadow-lg shadow-blue-950/10 sm:p-8">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -right-12 -top-20 h-64 w-64 rounded-full border border-white/10 bg-white/5"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -bottom-32 right-24 h-64 w-64 rounded-full border border-white/10"
-        />
-        <div className="relative flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
+      <div className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-xs sm:p-7">
+        <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
           <div className="max-w-2xl">
-            <div className="mb-4 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-blue-100">
-              <span className="h-2 w-2 rounded-full bg-cyan-300 shadow-[0_0_12px_rgba(103,232,249,0.9)]" />
+            <div className="mb-2 flex items-center gap-2 text-xs font-medium text-neutral-500">
+              <span className="h-1.5 w-1.5 rounded-full bg-primary-600" />
               {workspace.teamType || "Workspace"}
             </div>
             <h2
               id="workspace-overview-heading"
-              className="text-2xl font-semibold tracking-tight text-white sm:text-3xl"
+              className="text-2xl font-semibold tracking-tight text-neutral-900 sm:text-3xl"
             >
               {workspace.name}
             </h2>
-            <p className="mt-2 max-w-xl text-sm leading-6 text-blue-100">
+            <p className="mt-1.5 max-w-xl text-sm leading-6 text-neutral-600">
               {workspace.description || "Your team's shared space for planning and delivery."}
             </p>
           </div>
