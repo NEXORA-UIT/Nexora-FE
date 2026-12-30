@@ -148,7 +148,11 @@ export const CalendarMonthView: React.FC<CalendarMonthViewProps> = ({
                             compact={seg.startCol === seg.endCol}
                             isStartCap={seg.isStartCap}
                             isEndCap={seg.isEndCap}
-                            spanLabel={seg.isStartCap && seg.startCol !== seg.endCol ? label : undefined}
+                            spanLabel={
+                              seg.isStartCap && seg.endCol - seg.startCol >= 2
+                                ? label
+                                : undefined
+                            }
                           />
                         </div>
                       );

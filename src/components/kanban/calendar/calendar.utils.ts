@@ -97,8 +97,10 @@ export function getCardSpanDates(card: KanbanCard): CardDateSpan | null {
  */
 export function formatSpanLabel(span: CardDateSpan): string {
   if (span.start === span.end) return "";
-  const startLabel = format(parseDateKeyLocal(span.start), "MMM d");
-  const endLabel = format(parseDateKeyLocal(span.end), "MMM d");
+  const crossesYear = span.start.slice(0, 4) !== span.end.slice(0, 4);
+  const pattern = crossesYear ? "MMM d, yyyy" : "MMM d";
+  const startLabel = format(parseDateKeyLocal(span.start), pattern);
+  const endLabel = format(parseDateKeyLocal(span.end), pattern);
   return `${startLabel} → ${endLabel}`;
 }
 

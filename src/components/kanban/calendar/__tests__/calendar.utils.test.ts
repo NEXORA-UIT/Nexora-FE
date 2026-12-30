@@ -149,6 +149,9 @@ describe("calendar.utils", () => {
       expect(formatSpanLabel({ start: "2026-09-12", end: "2026-09-16" })).toBe(
         "Sep 12 → Sep 16"
       );
+      expect(formatSpanLabel({ start: "2026-12-30", end: "2027-01-03" })).toBe(
+        "Dec 30, 2026 → Jan 3, 2027"
+      );
     });
   });
 

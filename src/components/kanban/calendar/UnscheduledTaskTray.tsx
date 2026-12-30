@@ -248,6 +248,7 @@ export const UnscheduledTaskTray: React.FC<UnscheduledTaskTrayProps> = ({
                 {isExpanded && onScheduleCard && (
                   <form
                     id={formId}
+                    noValidate
                     onSubmit={(event) => void handleSaveDates(event, card)}
                     className="mt-2 space-y-2 rounded-lg border border-neutral-200 bg-neutral-50/70 p-2.5"
                   >
