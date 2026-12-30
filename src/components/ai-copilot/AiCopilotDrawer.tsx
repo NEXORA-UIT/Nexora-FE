@@ -10,6 +10,7 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { formatDecisionResult } from "./proposal-utils";
 import { ROUTES } from "@/constants/routes";
 import { useWorkspaceOwnership } from "@/hooks/useWorkspaceOwnership";
 import { useAiCopilotStore } from "@/stores/ai-copilot.store";
@@ -127,11 +128,26 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({
   ) => {
     const outcome = await decideProposal(boardId, proposalId, decision, editedPayload);
     if (outcome.ok && outcome.response && !outcome.response.idempotentReplay) {
-      toast.success(
-        decision === "APPROVE"
-          ? "Proposal approved and applied to board."
-          : "Proposal rejected."
-      );
+      if (decision === "APPROVE") {
+        const resultInfo = formatDecisionResult(
+          outcome.response.proposal.actionType,
+          outcome.response.result
+        );
+        const primaryCardId = resultInfo.primaryCardId;
+        toast.success(
+          resultInfo.summary || "Proposal approved and applied to board.",
+          primaryCardId && onSelectCard
+            ? {
+                action: {
+                  label: "Jump to card",
+                  onClick: () => onSelectCard(primaryCardId),
+                },
+              }
+            : undefined
+        );
+      } else {
+        toast.success("Proposal rejected.");
+      }
     }
   };
 

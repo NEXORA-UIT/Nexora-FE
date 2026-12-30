@@ -232,8 +232,15 @@ export const GitHubConfigModal: React.FC<GitHubConfigModalProps> = ({
     }
   };
 
-  const webhookUrlToDisplay =
-    connections.find((item) => item.webhookUrl)?.webhookUrl || GITHUB_WEBHOOK_URL;
+  const rawWebhookUrl =
+    connections.find((item) => item.webhookUrl)?.webhookUrl ||
+    GITHUB_WEBHOOK_URL ||
+    "/api/v1/github/webhooks";
+  const webhookUrlToDisplay = rawWebhookUrl.startsWith("http")
+    ? rawWebhookUrl
+    : `${typeof window !== "undefined" ? window.location.origin : ""}${
+        rawWebhookUrl.startsWith("/") ? rawWebhookUrl : `/${rawWebhookUrl}`
+      }`;
 
   const handleCopyWebhookUrl = async () => {
     try {
@@ -382,6 +389,25 @@ export const GitHubConfigModal: React.FC<GitHubConfigModalProps> = ({
                               {formatSyncTimestamp(connection.lastSyncedAt)}
                               {connection.authMode ? ` · Auth: ${connection.authMode}` : ""}
                             </p>
+                            {(connection.webhookStatus.toUpperCase() === "FAILED" ||
+                              connection.webhookStatus.toUpperCase() === "REVOKED" ||
+                              connection.hasToken === false) && (
+                              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-rose-200 bg-rose-50/70 px-2.5 py-1.5 text-[11px] text-rose-800">
+                                <span>
+                                  Webhook/auth needs attention. Check that your GitHub token has
+                                  not expired and includes{" "}
+                                  <code className="font-mono">admin:repo_hook</code> access.
+                                </span>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => void handleStartGitHubOAuth()}
+                                  className="font-semibold text-rose-900 underline underline-offset-2 hover:text-rose-700 disabled:opacity-50"
+                                >
+                                  Reconnect OAuth
+                                </button>
+                              </div>
+                            )}
                           </div>
 
                           <div className="flex shrink-0 items-center gap-2">
@@ -462,7 +488,7 @@ export const GitHubConfigModal: React.FC<GitHubConfigModalProps> = ({
                     aria-label="Repository (owner/repo)"
                     required
                     pattern="[^/\s]+/[^/\s]+"
-                    placeholder="NEXORA-UIT/be"
+                    placeholder="org/repo"
                     value={repoFullName}
                     onChange={(event) => setRepoFullName(event.target.value)}
                     disabled={isBusy}

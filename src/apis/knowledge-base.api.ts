@@ -169,7 +169,8 @@ export const knowledgeBaseApi = {
   async uploadDocument(
     boardId: string,
     file: File,
-    onProgress?: (pct: number) => void
+    onProgress?: (pct: number) => void,
+    signal?: AbortSignal
   ): Promise<KnowledgeDocument> {
     const formData = new FormData();
     formData.append("file", file);
@@ -180,6 +181,7 @@ export const knowledgeBaseApi = {
       {
         headers: { "Content-Type": "multipart/form-data" },
         timeout: 120_000,
+        signal,
         onUploadProgress: (progressEvent) => {
           if (progressEvent.total && onProgress) {
             onProgress(Math.round((progressEvent.loaded * 100) / progressEvent.total));
