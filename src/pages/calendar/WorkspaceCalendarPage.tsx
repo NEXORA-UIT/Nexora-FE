@@ -28,7 +28,7 @@ export const WorkspaceCalendarPage: React.FC = () => {
   }, [workspace?.id]);
 
   return (
-    <main className="space-y-5">
+    <div className="space-y-5">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <PageHeader
           title="Workspace calendar"
@@ -112,6 +112,6 @@ export const WorkspaceCalendarPage: React.FC = () => {
           onCardClick={(card) => navigate(getBoardDetailRoute(card.boardId, card.id))}
         />
       )}
-    </main>
+    </div>
   );
 };

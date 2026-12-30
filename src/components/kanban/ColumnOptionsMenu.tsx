@@ -18,6 +18,14 @@ import {
   DialogRoot,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import type { KanbanList, ListCategory } from "@/types";
 
 export interface ColumnOptionsMenuProps {
@@ -53,37 +61,12 @@ export const ColumnOptionsMenu: React.FC<ColumnOptionsMenuProps> = ({
   onMoveList,
   onArchiveList,
 }) => {
-  const [isMenuOpen, setIsMenuOpen] = React.useState(false);
   const [isEditOpen, setIsEditOpen] = React.useState(false);
   const [isArchiveOpen, setIsArchiveOpen] = React.useState(false);
   const [name, setName] = React.useState(list.name);
   const [category, setCategory] = React.useState<ListCategory>(list.category);
   const [moveCardsToListId, setMoveCardsToListId] = React.useState<string>("");
   const [isSaving, setIsSaving] = React.useState(false);
-  const menuContainerRef = React.useRef<HTMLDivElement>(null);
-
-  React.useEffect(() => {
-    if (!isMenuOpen) return;
-    const handlePointerDown = (event: PointerEvent) => {
-      if (
-        menuContainerRef.current &&
-        !menuContainerRef.current.contains(event.target as Node)
-      ) {
-        setIsMenuOpen(false);
-      }
-    };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setIsMenuOpen(false);
-      }
-    };
-    document.addEventListener("pointerdown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [isMenuOpen]);
 
   const otherLists = React.useMemo(
     () => allLists.filter((item) => item.id !== list.id),
@@ -131,81 +114,51 @@ export const ColumnOptionsMenu: React.FC<ColumnOptionsMenuProps> = ({
 
   return (
     <>
-      <div ref={menuContainerRef} className="relative" data-no-pan="true">
-        <button
-          type="button"
-          onClick={() => setIsMenuOpen((prev) => !prev)}
-          aria-expanded={isMenuOpen}
-          aria-haspopup="menu"
-          className="h-6.5 w-6.5 flex items-center justify-center rounded-md text-neutral-500 transition-colors hover:bg-neutral-200/60 hover:text-neutral-800"
-          title="Column options"
-          aria-label="Column options"
-        >
-          <MoreHorizontal className="h-3.5 w-3.5" />
-        </button>
-
-        {isMenuOpen && (
-          <div
-            role="menu"
-            className="absolute right-0 top-full z-40 mt-1 w-48 overflow-hidden rounded-xl border border-neutral-200/80 bg-white p-1 text-neutral-900 shadow-lg"
-          >
-            <div className="px-2.5 py-1.5 text-xs font-semibold text-neutral-900">
-              Column actions
-            </div>
+      <div className="relative" data-no-pan="true">
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
             <button
               type="button"
-              role="menuitem"
-              onClick={() => {
-                setIsMenuOpen(false);
-                setIsEditOpen(true);
-              }}
-              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-neutral-700 transition-colors hover:bg-neutral-100 hover:text-neutral-900"
+              className="flex h-6.5 w-6.5 items-center justify-center rounded-md text-neutral-500 transition-colors hover:bg-neutral-200/60 hover:text-neutral-800"
+              title="Column options"
+              aria-label="Column options"
             >
+              <MoreHorizontal className="h-3.5 w-3.5" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-48">
+            <DropdownMenuLabel>Column actions</DropdownMenuLabel>
+            <DropdownMenuItem onSelect={() => setIsEditOpen(true)}>
               <Pencil className="h-3.5 w-3.5" />
               Rename &amp; status
-            </button>
-            <button
-              type="button"
-              role="menuitem"
+            </DropdownMenuItem>
+            <DropdownMenuItem
               disabled={!canMoveLeft}
-              onClick={() => {
-                setIsMenuOpen(false);
-                void onMoveList(list.id, "left");
-              }}
-              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-neutral-700 transition-colors hover:bg-neutral-100 hover:text-neutral-900 disabled:pointer-events-none disabled:opacity-45"
+              onSelect={() => void onMoveList(list.id, "left")}
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Move left
-            </button>
-            <button
-              type="button"
-              role="menuitem"
+            </DropdownMenuItem>
+            <DropdownMenuItem
               disabled={!canMoveRight}
-              onClick={() => {
-                setIsMenuOpen(false);
-                void onMoveList(list.id, "right");
-              }}
-              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-neutral-700 transition-colors hover:bg-neutral-100 hover:text-neutral-900 disabled:pointer-events-none disabled:opacity-45"
+              onSelect={() => void onMoveList(list.id, "right")}
             >
               <ArrowRight className="h-3.5 w-3.5" />
               Move right
-            </button>
-            <div className="-mx-1 my-1 h-px bg-neutral-200/70" />
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setIsMenuOpen(false);
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              destructive
+              onSelect={() => {
                 setMoveCardsToListId("");
                 setIsArchiveOpen(true);
               }}
-              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-red-600 transition-colors hover:bg-red-50 hover:text-red-700"
             >
               <Archive className="h-3.5 w-3.5" />
               Archive list
-            </button>
-          </div>
-        )}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
 
       <DialogRoot open={isEditOpen} onOpenChange={setIsEditOpen}>
@@ -226,7 +179,7 @@ export const ColumnOptionsMenu: React.FC<ColumnOptionsMenuProps> = ({
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="h-9 w-full rounded-lg border border-neutral-200 px-3 text-sm focus:border-primary-500 focus:outline-hidden"
+                  className="h-9 w-full rounded-lg border border-neutral-200 px-3 text-sm focus:border-primary-500 focus:outline-none"
                 />
               </div>
               <div className="space-y-1.5">
@@ -288,7 +241,7 @@ export const ColumnOptionsMenu: React.FC<ColumnOptionsMenuProps> = ({
               <select
                 value={moveCardsToListId}
                 onChange={(e) => setMoveCardsToListId(e.target.value)}
-                className="h-9 w-full rounded-lg border border-neutral-200 bg-white px-3 text-sm text-neutral-800 focus:border-primary-500 focus:outline-hidden"
+                className="h-9 w-full rounded-lg border border-neutral-200 bg-white px-3 text-sm text-neutral-800 focus:border-primary-500 focus:outline-none"
               >
                 <option value="">Archive cards along with this list</option>
                 {otherLists.map((target) => (

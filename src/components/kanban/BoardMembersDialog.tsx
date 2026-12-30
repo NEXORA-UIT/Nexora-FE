@@ -3,6 +3,7 @@ import * as Tabs from "@radix-ui/react-tabs";
 import { Copy, Crown, Loader2, Pencil, ShieldCheck, UserPlus, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   BOARD_MEMBER_LIMITS,
   normalizeSkills,
@@ -56,6 +57,7 @@ export const BoardMembersDialog: React.FC<BoardMembersDialogProps> = ({
   const [isSaving, setIsSaving] = React.useState(false);
   const [editingMemberId, setEditingMemberId] = React.useState<string | null>(null);
   const [editState, setEditState] = React.useState<MemberEditState | null>(null);
+  const [pendingRemoveMember, setPendingRemoveMember] = React.useState<BoardMember | null>(null);
   const defaultDomain = React.useMemo(
     () => resolveDomainCategory(workspaceTeamType),
     [workspaceTeamType]
@@ -157,6 +159,7 @@ export const BoardMembersDialog: React.FC<BoardMembersDialogProps> = ({
   };
 
   return (
+    <>
     <DialogRoot
       open={isOpen}
       onOpenChange={(open) => {
@@ -426,18 +429,7 @@ export const BoardMembersDialog: React.FC<BoardMembersDialogProps> = ({
                                   variant="outline"
                                   size="sm"
                                   disabled={isSaving}
-                                  onClick={() => {
-                                    if (
-                                      window.confirm(
-                                        `Remove ${member.name} from this Board? Their Board assignments will also be removed.`
-                                      )
-                                    ) {
-                                      void runAction(
-                                        () => removeMember(member.id),
-                                        "Member removed from board."
-                                      );
-                                    }
-                                  }}
+                                  onClick={() => setPendingRemoveMember(member)}
                                 >
                                   Remove
                                 </Button>
@@ -471,5 +463,22 @@ export const BoardMembersDialog: React.FC<BoardMembersDialogProps> = ({
         </DialogBody>
       </DialogContent>
     </DialogRoot>
+
+    <ConfirmDialog
+      open={Boolean(pendingRemoveMember)}
+      onOpenChange={(open) => {
+        if (!open) setPendingRemoveMember(null);
+      }}
+      title={`Remove ${pendingRemoveMember?.name ?? "member"}?`}
+      description={`Remove ${pendingRemoveMember?.name ?? "this member"} from this Board? Their Board assignments will also be removed.`}
+      confirmLabel="Remove"
+      variant="destructive"
+      isLoading={isSaving}
+      onConfirm={async () => {
+        if (!pendingRemoveMember) return;
+        await runAction(() => removeMember(pendingRemoveMember.id), "Member removed from board.");
+      }}
+    />
+    </>
   );
 };

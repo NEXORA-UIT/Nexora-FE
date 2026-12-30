@@ -25,12 +25,12 @@ export const DialogContent = React.forwardRef<
   DialogContentProps
 >(({ className, children, size = "md", ...props }, ref) => (
   <DialogPrimitive.Portal>
-    <DialogPrimitive.Overlay className="data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed inset-0 z-50 bg-neutral-950/45 backdrop-blur-[2px] motion-reduce:animate-none" />
+    <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-neutral-950/45 backdrop-blur-[2px]" />
     <DialogPrimitive.Content
       ref={ref}
       data-size={size}
       className={cn(
-        "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 fixed left-1/2 top-1/2 z-50 flex max-h-[min(90dvh,calc(100dvh-2rem))] w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-neutral-200/90 bg-white shadow-2xl outline-none motion-reduce:animate-none",
+        "fixed left-1/2 top-1/2 z-[51] flex max-h-[min(90dvh,calc(100dvh-2rem))] w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-neutral-200/90 bg-white opacity-100 shadow-2xl outline-none",
         contentSizes[size],
         size === "drawer"
           ? "left-auto top-0 h-[100dvh] max-h-[100dvh] w-full translate-x-0 translate-y-0 rounded-none border-y-0 border-r-0 sm:rounded-l-2xl"
@@ -53,7 +53,7 @@ export const DialogHeader = React.forwardRef<HTMLDivElement, React.HTMLAttribute
     <header
       ref={ref}
       className={cn(
-        "flex shrink-0 items-start justify-between gap-4 border-b border-neutral-100 px-5 py-4 sm:px-6",
+        "flex shrink-0 flex-col gap-1.5 border-b border-neutral-100 px-5 py-4 sm:px-6",
         className
       )}
       {...props}

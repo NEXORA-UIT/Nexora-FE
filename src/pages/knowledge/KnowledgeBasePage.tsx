@@ -332,7 +332,7 @@ export const KnowledgeBasePage: React.FC = () => {
   // Article reading view inside Playbook tab
   if (selectedArticle && activeTab === "playbook") {
     return (
-      <main className="mx-auto max-w-5xl space-y-6 pb-12">
+      <div className="mx-auto max-w-5xl space-y-6 pb-12">
         <Button
           type="button"
           variant="ghost"
@@ -369,12 +369,12 @@ export const KnowledgeBasePage: React.FC = () => {
             </div>
           </div>
         </article>
-      </main>
+      </div>
     );
   }
 
   return (
-    <main className="mx-auto max-w-7xl space-y-6 pb-16">
+    <div className="mx-auto max-w-7xl space-y-6 pb-16">
       {/* Compact Hero Header */}
       <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#172554] via-[#1E40AF] to-[#2563EB] px-6 py-7 text-white shadow-lg shadow-blue-950/10 sm:px-8 sm:py-8">
         <div
@@ -396,7 +396,7 @@ export const KnowledgeBasePage: React.FC = () => {
             <div
               role="tablist"
               aria-label="Knowledge Base sections"
-              className="mt-5 flex w-fit items-center gap-1.5 rounded-xl border border-white/20 bg-white/15 p-1"
+              className="mt-5 flex w-fit flex-wrap items-center gap-1.5 rounded-xl border border-white/25 bg-[#172554]/50 p-1"
             >
               <button
                 type="button"
@@ -406,7 +406,7 @@ export const KnowledgeBasePage: React.FC = () => {
                 className={`flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all ${
                   activeTab === "rag"
                     ? "bg-white text-blue-900 shadow-sm"
-                    : "text-white/80 hover:text-white"
+                    : "text-white hover:bg-white/15"
                 }`}
               >
                 <Sparkles className="h-3.5 w-3.5" />
@@ -679,6 +679,6 @@ export const KnowledgeBasePage: React.FC = () => {
         onClose={() => setDeleteTarget(null)}
         onConfirm={() => void handleConfirmDelete()}
       />
-    </main>
+    </div>
   );
 };

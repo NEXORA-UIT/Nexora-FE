@@ -60,7 +60,7 @@ export const QuickNotesPage: React.FC = () => {
   };
 
   return (
-    <main className="mx-auto max-w-5xl space-y-6">
+    <div className="mx-auto max-w-5xl space-y-6">
       <PageHeader
         title="Quick notes"
         description="Capture personal ideas and turn them into Cards when you are ready."
@@ -296,6 +296,6 @@ export const QuickNotesPage: React.FC = () => {
           }
         }}
       />
-    </main>
+    </div>
   );
 };

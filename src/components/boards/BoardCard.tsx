@@ -23,45 +23,42 @@ export const BoardCard: React.FC<BoardCardProps> = ({ board, onArchive, onDelete
   const coverStyle = board.coverColor ? { backgroundColor: board.coverColor } : undefined;
 
   return (
-    <div
-      role="button"
-      tabIndex={0}
-      onClick={() => onClick?.(board)}
-      onKeyDown={(event) => {
-        if (event.key === "Enter" || event.key === " ") {
-          event.preventDefault();
-          onClick?.(board);
-        }
-      }}
-      className="shadow-xs focus-visible:outline-hidden group relative flex min-h-72 cursor-pointer select-none flex-col overflow-hidden rounded-2xl border border-neutral-200/90 bg-white transition-all duration-200 hover:-translate-y-1 hover:border-primary-300 hover:shadow-md focus-visible:ring-2 focus-visible:ring-primary-500 active:scale-[0.99]"
+    <article
+      className="shadow-xs group relative flex min-h-72 flex-col overflow-hidden rounded-2xl border border-neutral-200/90 bg-white transition-all duration-200 hover:-translate-y-1 hover:border-primary-300 hover:shadow-md focus-within:ring-2 focus-within:ring-primary-500 active:scale-[0.99]"
     >
-      <div
-        data-testid="board-card-cover"
-        className={`relative h-28 overflow-hidden ${board.coverColor ? "" : "bg-primary-100"}`}
-        style={coverStyle}
-      >
-        {board.coverUrl ? (
-          <img
-            src={board.coverUrl}
-            alt=""
-            className="absolute inset-0 h-full w-full object-cover"
-          />
-        ) : (
-          <>
-            <div className="absolute -right-7 -top-12 h-36 w-36 rounded-full border border-white/40" />
-            <div className="absolute -right-1 -top-6 h-24 w-24 rounded-full border border-white/40" />
-            <div className="absolute bottom-0 left-0 h-1 w-full bg-primary-500" />
-          </>
-        )}
-        <div className="text-primary-700 absolute bottom-3 left-4 flex h-10 w-10 items-center justify-center rounded-xl border border-white/70 bg-white/90 shadow-sm backdrop-blur-sm">
-          <LayoutGrid className="h-5 w-5" aria-hidden="true" />
-        </div>
-        <div className="absolute right-2 top-2 rounded-lg border border-white/70 bg-white/90 shadow-sm backdrop-blur-sm">
-          <BoardActionMenu board={board} onOpen={onClick} onArchive={onArchive} onDelete={onDelete} />
-        </div>
+      <div className="absolute right-2 top-2 z-10 rounded-lg border border-white/70 bg-white/90 shadow-sm backdrop-blur-sm">
+        <BoardActionMenu board={board} onOpen={onClick} onArchive={onArchive} onDelete={onDelete} />
       </div>
 
-      <div className="flex flex-1 flex-col p-4">
+      <button
+        type="button"
+        onClick={() => onClick?.(board)}
+        className="flex flex-1 cursor-pointer select-none flex-col text-left focus:outline-none"
+      >
+        <div
+          data-testid="board-card-cover"
+          className={`relative h-28 w-full overflow-hidden ${board.coverColor ? "" : "bg-primary-100"}`}
+          style={coverStyle}
+        >
+          {board.coverUrl ? (
+            <img
+              src={board.coverUrl}
+              alt=""
+              className="absolute inset-0 h-full w-full object-cover"
+            />
+          ) : (
+            <>
+              <div className="absolute -right-7 -top-12 h-36 w-36 rounded-full border border-white/40" />
+              <div className="absolute -right-1 -top-6 h-24 w-24 rounded-full border border-white/40" />
+              <div className="absolute bottom-0 left-0 h-1 w-full bg-primary-500" />
+            </>
+          )}
+          <div className="text-primary-700 absolute bottom-3 left-4 flex h-10 w-10 items-center justify-center rounded-xl border border-white/70 bg-white/90 shadow-sm backdrop-blur-sm">
+            <LayoutGrid className="h-5 w-5" aria-hidden="true" />
+          </div>
+        </div>
+
+        <div className="flex w-full flex-1 flex-col p-4">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <h3 className="group-hover:text-primary-600 truncate text-sm font-bold text-neutral-900 transition-colors">
@@ -107,7 +104,7 @@ export const BoardCard: React.FC<BoardCardProps> = ({ board, onArchive, onDelete
           </div>
         )}
 
-        <div className="mt-auto flex items-center justify-between gap-3 border-t border-neutral-100 pt-3">
+        <div className="mt-auto flex w-full items-center justify-between gap-3 border-t border-neutral-100 pt-3">
           <span className="flex min-w-0 items-center gap-1.5 truncate text-[11px] text-neutral-500">
             <Clock3 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             Updated {formatUpdatedAt(board.updatedAt)}
@@ -136,6 +133,7 @@ export const BoardCard: React.FC<BoardCardProps> = ({ board, onArchive, onDelete
           )}
         </div>
       </div>
-    </div>
+      </button>
+    </article>
   );
 };
