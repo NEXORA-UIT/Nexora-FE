@@ -43,7 +43,7 @@ export const CalendarToolbar: React.FC<CalendarToolbarProps> = ({
           type="button"
           onClick={onPrevPeriod}
           aria-label="Previous month"
-          className="flex h-8 w-8 items-center justify-center rounded-lg border border-neutral-200/80 bg-white text-neutral-600 transition-colors hover:bg-neutral-50 hover:text-neutral-900 focus:outline-hidden focus:ring-2 focus:ring-primary-500/20 active:bg-neutral-100 cursor-pointer"
+          className="flex h-8 w-8 items-center justify-center rounded-lg border border-neutral-200/80 bg-white text-neutral-600 transition-colors hover:bg-neutral-50 hover:text-neutral-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 active:bg-neutral-100 cursor-pointer"
         >
           <ChevronLeft className="h-4 w-4" />
         </button>
@@ -52,7 +52,7 @@ export const CalendarToolbar: React.FC<CalendarToolbarProps> = ({
           type="button"
           onClick={onToday}
           aria-label="Jump to current date"
-          className="h-8 rounded-lg border border-neutral-200/80 bg-white px-3 text-xs font-semibold text-neutral-700 transition-colors hover:bg-neutral-50 hover:text-neutral-900 focus:outline-hidden focus:ring-2 focus:ring-primary-500/20 active:bg-neutral-100 cursor-pointer"
+          className="h-8 rounded-lg border border-neutral-200/80 bg-white px-3 text-xs font-semibold text-neutral-700 transition-colors hover:bg-neutral-50 hover:text-neutral-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 active:bg-neutral-100 cursor-pointer"
         >
           Today
         </button>
@@ -61,7 +61,7 @@ export const CalendarToolbar: React.FC<CalendarToolbarProps> = ({
           type="button"
           onClick={onNextPeriod}
           aria-label="Next month"
-          className="flex h-8 w-8 items-center justify-center rounded-lg border border-neutral-200/80 bg-white text-neutral-600 transition-colors hover:bg-neutral-50 hover:text-neutral-900 focus:outline-hidden focus:ring-2 focus:ring-primary-500/20 active:bg-neutral-100 cursor-pointer"
+          className="flex h-8 w-8 items-center justify-center rounded-lg border border-neutral-200/80 bg-white text-neutral-600 transition-colors hover:bg-neutral-50 hover:text-neutral-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 active:bg-neutral-100 cursor-pointer"
         >
           <ChevronRight className="h-4 w-4" />
         </button>

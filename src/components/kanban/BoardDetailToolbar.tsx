@@ -152,7 +152,7 @@ export const BoardDetailToolbar: React.FC<BoardDetailToolbarProps> = ({
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder="Search cards..."
-            className="h-8 w-full rounded-lg border border-neutral-200/90 bg-white pl-8 pr-7 text-xs text-neutral-900 placeholder:text-neutral-400 transition-colors focus:border-primary-500 focus:outline-hidden focus:ring-1 focus:ring-primary-500"
+            className="h-8 w-full rounded-lg border border-neutral-200/90 bg-white pl-8 pr-7 text-xs text-neutral-900 placeholder:text-neutral-400 transition-colors focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
           />
           {searchQuery && (
             <button

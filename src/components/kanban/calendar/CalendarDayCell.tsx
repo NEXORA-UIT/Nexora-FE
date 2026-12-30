@@ -74,7 +74,7 @@ export const CalendarDayCell: React.FC<CalendarDayCellProps> = ({ day, onCardCli
             <button
               type="button"
               onClick={() => setIsOverflowOpen(true)}
-              className="text-primary-600 hover:text-primary-700 focus:outline-hidden inline-flex cursor-pointer items-center rounded px-1.5 py-0.5 text-[11px] font-semibold hover:bg-primary-50 focus:ring-1 focus:ring-primary-500"
+              className="text-primary-600 hover:text-primary-700 focus:outline-none inline-flex cursor-pointer items-center rounded px-1.5 py-0.5 text-[11px] font-semibold hover:bg-primary-50 focus:ring-1 focus:ring-primary-500"
             >
               +{overflowCount} more
             </button>

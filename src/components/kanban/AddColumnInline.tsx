@@ -58,7 +58,7 @@ export const AddColumnInline: React.FC<AddColumnInlineProps> = ({ onAdd }) => {
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="Enter list title..."
-          className="h-8 w-full rounded-lg border border-neutral-200 px-2.5 text-xs text-neutral-900 placeholder:text-neutral-400 focus:border-primary-500 focus:outline-hidden"
+          className="h-8 w-full rounded-lg border border-neutral-200 px-2.5 text-xs text-neutral-900 placeholder:text-neutral-400 focus:border-primary-500 focus:outline-none"
         />
 
         <div className="flex items-center gap-1.5">

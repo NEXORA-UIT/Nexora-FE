@@ -10,6 +10,7 @@ import {
   Sparkles,
   Settings,
   HelpCircle,
+  ShieldAlert,
   FolderKanban,
   LayoutDashboard,
   Plus,
@@ -17,12 +18,15 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ROUTES } from "@/constants/routes";
+import { useAuthStore } from "@/stores/auth.store";
 import { useWorkspaceStore } from "@/stores/workspace.store";
 import { CreateWorkspaceModal } from "@/components/workspace";
 
 export const Sidebar: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
+  const user = useAuthStore((state) => state.user);
+  const isSystemAdmin = user?.systemRole === "SYSTEM_ADMIN";
 
   const {
     workspaces,
@@ -323,17 +327,38 @@ export const Sidebar: React.FC = () => {
           System
         </span>
         <nav className="mt-1.5 space-y-0.5">
+          {isSystemAdmin && (
+            <Link
+              to={ROUTES.SYSTEM_ADMIN}
+              className={cn(
+                "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs transition-colors",
+                location.pathname.startsWith(ROUTES.SYSTEM_ADMIN)
+                  ? "text-primary-700 bg-primary-50 font-semibold"
+                  : "font-medium text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900"
+              )}
+            >
+              <ShieldAlert
+                className={cn(
+                  "h-4 w-4",
+                  location.pathname.startsWith(ROUTES.SYSTEM_ADMIN)
+                    ? "text-primary-600"
+                    : "text-neutral-500"
+                )}
+              />
+              <span>Admin Console</span>
+            </Link>
+          )}
           <Link
             to={ROUTES.SETTINGS}
             className={cn(
               "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs transition-colors",
               isSettingsActive
-                ? "shadow-xs bg-primary-600 font-medium text-white"
-                : "text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900"
+                ? "text-primary-700 bg-primary-50 font-semibold"
+                : "font-medium text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900"
             )}
           >
             <Settings
-              className={cn("h-4 w-4", isSettingsActive ? "text-white" : "text-neutral-500")}
+              className={cn("h-4 w-4", isSettingsActive ? "text-primary-600" : "text-neutral-500")}
             />
             <span>Settings</span>
           </Link>
