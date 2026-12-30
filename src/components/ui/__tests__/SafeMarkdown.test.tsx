@@ -73,6 +73,18 @@ describe("SafeMarkdown", () => {
     expect(isSafeHref("java\nscript:alert(1)")).toBe(false);
     expect(isSafeHref("data:text/html,hi")).toBe(false);
     expect(isSafeHref("vbscript:msgbox(1)")).toBe(false);
+    expect(isSafeHref("java\u200bscript:alert(1)")).toBe(false);
+    expect(isSafeHref("/api/v1/boards/123")).toBe(false);
+    expect(isSafeHref("//evil.example/phish")).toBe(false);
+    expect(isSafeHref("\\\\evil.example/phish")).toBe(false);
     expect(isSafeHref("")).toBe(false);
+  });
+
+  it("renders untagged fenced code blocks with block dark styling instead of inline badge classes", () => {
+    const { container } = render(<SafeMarkdown content={"```\nline 1\nline 2\n```"} />);
+    const code = container.querySelector("pre code");
+    expect(code).not.toBeNull();
+    expect(code?.className).toContain("text-neutral-100");
+    expect(code?.className).not.toContain("bg-neutral-100");
   });
 });

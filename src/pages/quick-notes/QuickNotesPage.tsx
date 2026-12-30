@@ -40,6 +40,32 @@ export const QuickNotesPage: React.FC = () => {
   const [deleteTargetNoteId, setDeleteTargetNoteId] = React.useState<string | null>(null);
   const popoverRef = React.useRef<HTMLDivElement | null>(null);
 
+  React.useEffect(() => {
+    if (!workspace?.id) {
+      setConvertBoardId("");
+      setConvertListId("");
+      setOpenConvertNoteId(null);
+      return;
+    }
+    if (convertBoardId && !boards.some((board) => board.id === convertBoardId)) {
+      setConvertBoardId("");
+      setConvertListId("");
+    }
+  }, [workspace?.id, boards, convertBoardId]);
+
+  React.useEffect(() => {
+    if (!openConvertNoteId || !convertBoardId) return;
+    if (lists.length === 0) {
+      void loadBoardLists(convertBoardId).catch(() => undefined);
+    }
+  }, [openConvertNoteId, convertBoardId, lists.length, loadBoardLists]);
+
+  React.useEffect(() => {
+    if (convertListId && !lists.some((list) => list.id === convertListId)) {
+      setConvertListId("");
+    }
+  }, [lists, convertListId]);
+
   const hasUnsavedChanges = React.useMemo(() => {
     if (draft.trim().length > 0) return true;
     return notes.some((note) => {
@@ -171,7 +197,9 @@ export const QuickNotesPage: React.FC = () => {
   };
 
   const handleConvertConfirm = async (noteId: string) => {
-    if (!convertBoardId || !convertListId) return;
+    if (!convertBoardId || !convertListId || !lists.some((list) => list.id === convertListId)) {
+      return;
+    }
     setSavingId(noteId);
     try {
       const result = await convert(noteId, convertBoardId, convertListId);
@@ -461,7 +489,11 @@ export const QuickNotesPage: React.FC = () => {
                                 <span>List</span>
                                 <select
                                   aria-label="Target list"
-                                  value={convertListId}
+                                  value={
+                                    lists.some((list) => list.id === convertListId)
+                                      ? convertListId
+                                      : ""
+                                  }
                                   onChange={(event) => setConvertListId(event.target.value)}
                                   disabled={!convertBoardId || lists.length === 0}
                                   className="h-9 w-full rounded-lg border border-neutral-300 bg-white px-2 text-xs font-normal text-neutral-900 disabled:bg-neutral-50"
@@ -488,7 +520,10 @@ export const QuickNotesPage: React.FC = () => {
                                   type="button"
                                   size="sm"
                                   disabled={
-                                    !convertBoardId || !convertListId || savingId === note.id
+                                    !convertBoardId ||
+                                    !convertListId ||
+                                    !lists.some((list) => list.id === convertListId) ||
+                                    savingId === note.id
                                   }
                                   onClick={() => void handleConvertConfirm(note.id)}
                                 >

@@ -24,6 +24,7 @@ describe("Card Detail Content Sections", () => {
     const handleUpdate = vi.fn();
     render(<DescriptionWithEditModel card={card101} onUpdate={handleUpdate} />);
 
+    fireEvent.click(screen.getByRole("button", { name: "Edit description" }));
     const textarea = screen.getByPlaceholderText(/Add a detailed description/i);
     expect(textarea).toBeDefined();
 
@@ -35,6 +36,7 @@ describe("Card Detail Content Sections", () => {
     const handleUpdate = vi.fn().mockResolvedValue(undefined);
     render(<DescriptionWithEditModel card={card101} onUpdate={handleUpdate} />);
 
+    fireEvent.click(screen.getByRole("button", { name: "Edit description" }));
     const textarea = screen.getByPlaceholderText(/Add a detailed description/i);
     fireEvent.change(textarea, { target: { value: "Immediate blur save test" } });
     fireEvent.blur(textarea);
@@ -49,6 +51,7 @@ describe("Card Detail Content Sections", () => {
     const handleUpdate = vi.fn().mockRejectedValueOnce(new Error("Network error"));
     render(<DescriptionWithEditModel card={card101} onUpdate={handleUpdate} />);
 
+    fireEvent.click(screen.getByRole("button", { name: "Edit description" }));
     const textarea = screen.getByPlaceholderText(/Add a detailed description/i);
     fireEvent.change(textarea, { target: { value: "Failing text" } });
     fireEvent.blur(textarea);

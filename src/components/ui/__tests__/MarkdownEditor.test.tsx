@@ -19,6 +19,7 @@ describe("applyMarkdownFormat", () => {
     expect(applyMarkdownFormat("- [ ] done\ntodo", 0, 15, "checklist").nextValue).toBe(
       "- [ ] done\n- [ ] todo"
     );
+    expect(applyMarkdownFormat("\nabc", 0, 0, "heading").nextValue).toBe("## Heading\nabc");
   });
 });
 

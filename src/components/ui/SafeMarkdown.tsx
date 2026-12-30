@@ -6,6 +6,31 @@ import remarkGfm from "remark-gfm";
 import { cn } from "@/lib/utils";
 import { ALLOWED_IMAGE_PROTOCOLS, ALLOWED_PROTOCOLS, parseSafeUrl } from "@/utils/markdown";
 
+const InsidePreContext = React.createContext(false);
+
+const CodeBlockAwareCode: NonNullable<Components["code"]> = ({
+  className,
+  children,
+  ...props
+}) => {
+  const isInsidePre = React.useContext(InsidePreContext);
+  if (isInsidePre || className?.includes("language-")) {
+    return (
+      <code className={cn("font-mono text-[12px] text-neutral-100", className)} {...props}>
+        {children}
+      </code>
+    );
+  }
+  return (
+    <code
+      className="rounded bg-neutral-100 px-1 py-0.5 font-mono text-[0.9em] text-neutral-800"
+      {...props}
+    >
+      {children}
+    </code>
+  );
+};
+
 const markdownComponents: Components = {
   h1: ({ children }) => (
     <h1 className="mb-2 mt-3 text-base font-bold tracking-tight text-neutral-900 first:mt-0">
@@ -32,28 +57,13 @@ const markdownComponents: Components = {
     </blockquote>
   ),
   hr: () => <hr className="my-3 border-neutral-200" />,
-  code: ({ className, children, ...props }) => {
-    const isBlock = Boolean(className?.includes("language-"));
-    if (isBlock) {
-      return (
-        <code className={cn("font-mono text-[12px] text-neutral-100", className)} {...props}>
-          {children}
-        </code>
-      );
-    }
-    return (
-      <code
-        className="rounded bg-neutral-100 px-1 py-0.5 font-mono text-[0.9em] text-neutral-800"
-        {...props}
-      >
-        {children}
-      </code>
-    );
-  },
+  code: CodeBlockAwareCode,
   pre: ({ children }) => (
-    <pre className="mb-2 overflow-x-auto rounded-lg border border-neutral-800/10 bg-neutral-900 p-3 font-mono text-[12px] leading-relaxed text-neutral-100 last:mb-0">
-      {children}
-    </pre>
+    <InsidePreContext.Provider value={true}>
+      <pre className="mb-2 overflow-x-auto rounded-lg border border-neutral-800/10 bg-neutral-900 p-3 font-mono text-[12px] leading-relaxed text-neutral-100 last:mb-0">
+        {children}
+      </pre>
+    </InsidePreContext.Provider>
   ),
   a: ({ href, children }) => {
     const safeUrl = parseSafeUrl(href, ALLOWED_PROTOCOLS);

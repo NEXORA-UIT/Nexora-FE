@@ -17,11 +17,7 @@ export function parseSafeUrl(raw: string | undefined, allowedProtocols: Set<stri
   const cleaned = stripControlChars(raw).trim();
   if (!cleaned) return null;
   try {
-    const base =
-      typeof window !== "undefined" && window.location?.origin
-        ? window.location.origin
-        : "https://nexora.local";
-    const parsed = new URL(cleaned, base);
+    const parsed = new URL(cleaned);
     if (!allowedProtocols.has(parsed.protocol)) return null;
     return parsed.href;
   } catch {
@@ -57,9 +53,9 @@ function prefixSelectedLines(
   prefix: string,
   fallback: string
 ): FormatResult {
-  const lineStart = value.lastIndexOf("\n", Math.max(0, selectionStart - 1)) + 1;
+  const lineStart = selectionStart === 0 ? 0 : value.lastIndexOf("\n", selectionStart - 1) + 1;
   const rawEnd = value.indexOf("\n", selectionEnd);
-  const lineEnd = rawEnd === -1 ? value.length : rawEnd;
+  const lineEnd = Math.max(lineStart, rawEnd === -1 ? value.length : rawEnd);
   const segment = value.slice(lineStart, lineEnd);
 
   if (!segment) {
