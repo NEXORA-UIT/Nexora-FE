@@ -346,6 +346,78 @@ describe("Card Detail Subcomponents (CC-003 & CC-004)", () => {
       });
     });
 
+    it("CardCommentsTab supports Markdown toolbar, safe Preview, and resets to Write after submit", async () => {
+      const handleAddComment = vi.fn().mockResolvedValue(undefined);
+      render(
+        <CardCommentsTab
+          cardId="card-sub-1"
+          comments={[]}
+          onAddComment={handleAddComment}
+        />
+      );
+
+      const textarea = screen.getByRole("textbox", {
+        name: /write a comment/i,
+      }) as HTMLTextAreaElement;
+      fireEvent.change(textarea, {
+        target: { value: "Check [bad](javascript:alert(1)) note" },
+      });
+      textarea.setSelectionRange(0, 5);
+      fireEvent.click(screen.getByRole("button", { name: "Bold" }));
+      expect(textarea.value).toBe("**Check** [bad](javascript:alert(1)) note");
+
+      fireEvent.click(screen.getByRole("tab", { name: /Preview/i }));
+      expect(screen.getByText("Check").tagName).toBe("STRONG");
+      expect(screen.queryByRole("link", { name: "bad" })).toBeNull();
+      expect(screen.getByText("bad")).toBeDefined();
+
+      fireEvent.click(screen.getByRole("button", { name: /send comment/i }));
+      await waitFor(() => {
+        expect(handleAddComment).toHaveBeenCalledWith(
+          "card-sub-1",
+          "**Check** [bad](javascript:alert(1)) note"
+        );
+      });
+
+      expect(screen.getByRole("tab", { name: /Write/i }).getAttribute("aria-selected")).toBe(
+        "true"
+      );
+    });
+
+    it("CardCommentItem edit mode uses MarkdownEditor with Preview and Ctrl+Enter save", async () => {
+      const onSaveEdit = vi.fn().mockResolvedValue(undefined);
+      render(
+        <CardCommentItem
+          comment={dummyComment}
+          effectiveUserId="u-1"
+          isEditing={true}
+          editText="**Edited** comment"
+          isSavingEdit={false}
+          isConfirmingDelete={false}
+          isDeleting={false}
+          onStartEdit={vi.fn()}
+          onCancelEdit={vi.fn()}
+          onEditTextChange={vi.fn()}
+          onSaveEdit={onSaveEdit}
+          onToggleConfirmDelete={vi.fn()}
+          onCancelConfirmDelete={vi.fn()}
+          onConfirmDelete={vi.fn()}
+          canUpdateComment={true}
+          canDeleteComment={true}
+        />
+      );
+
+      expect(screen.getByRole("button", { name: "Bold" })).toBeDefined();
+      const textarea = screen.getByRole("textbox", { name: /Edit comment text/i });
+      fireEvent.keyDown(textarea, { key: "Enter", ctrlKey: true });
+      await waitFor(() => {
+        expect(onSaveEdit).toHaveBeenCalledWith("cmt-1");
+      });
+
+      fireEvent.click(screen.getByRole("tab", { name: /Preview/i }));
+      expect(screen.getByText("Edited").tagName).toBe("STRONG");
+    });
+
     it("CardActivityTab renders loading, error, and activity items with load more", () => {
       const handleRetry = vi.fn();
       const handleLoadMore = vi.fn().mockResolvedValue(undefined);

@@ -43,6 +43,7 @@ export interface MarkdownEditorProps {
   breaks?: boolean;
   defaultTab?: "write" | "preview";
   onSaveShortcut?: () => void;
+  onSubmitShortcut?: () => void;
   onSwitchToPreview?: () => void;
   onContainerBlur?: (event: React.FocusEvent<HTMLDivElement>) => void;
   footerSlot?: React.ReactNode;
@@ -62,6 +63,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
   breaks = false,
   defaultTab = "write",
   onSaveShortcut,
+  onSubmitShortcut,
   onSwitchToPreview,
   onContainerBlur,
   footerSlot,
@@ -94,11 +96,19 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
     setTab(nextTab);
   };
 
-  const handleKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.nativeEvent.isComposing) return;
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
       if (onSaveShortcut) {
         event.preventDefault();
         onSaveShortcut();
+      }
+      return;
+    }
+    if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+      if (onSubmitShortcut) {
+        event.preventDefault();
+        onSubmitShortcut();
       }
     }
   };
@@ -115,6 +125,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
     <div
       ref={containerRef}
       onBlur={handleBlur}
+      onKeyDown={handleKeyDown}
       className={cn(
         "overflow-hidden rounded-lg border border-neutral-200 bg-white focus-within:border-primary-500 focus-within:ring-2 focus-within:ring-primary-500/15",
         className
@@ -184,7 +195,6 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
           id={id}
           value={value}
           onChange={(event) => onChange(event.target.value)}
-          onKeyDown={handleKeyDown}
           aria-label={ariaLabel}
           placeholder={placeholder}
           rows={rows}

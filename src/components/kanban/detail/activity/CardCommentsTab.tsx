@@ -2,6 +2,7 @@ import * as React from "react";
 import { Send, Loader2, AlertCircle, RotateCcw } from "lucide-react";
 import type { CardComment } from "@/types";
 import { useAuthStore } from "@/stores/auth.store";
+import { MarkdownEditor } from "@/components/ui/MarkdownEditor";
 import { CardCommentItem } from "./CardCommentItem";
 
 export interface CardCommentsTabProps {
@@ -28,6 +29,7 @@ export const CardCommentsTab: React.FC<CardCommentsTabProps> = ({
   currentUserId,
 }) => {
   const [commentText, setCommentText] = React.useState("");
+  const [composerKey, setComposerKey] = React.useState(0);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
 
   // Editing state
@@ -59,6 +61,7 @@ export const CardCommentsTab: React.FC<CardCommentsTabProps> = ({
     try {
       await onAddComment(cardId, trimmed);
       setCommentText("");
+      setComposerKey((prev) => prev + 1);
     } catch {
       // Intentionally preserve commentText on failure so user does not lose input
     } finally {
@@ -120,35 +123,38 @@ export const CardCommentsTab: React.FC<CardCommentsTabProps> = ({
     <div className="space-y-4">
       {/* New Comment Input */}
       <form onSubmit={handleCommentSubmit} className="space-y-2">
-        <div className="relative">
-          <textarea
-            value={commentText}
-            onChange={(e) => setCommentText(e.target.value)}
-            onKeyDown={(e) => {
-              if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
-                e.preventDefault();
-                void handleCommentSubmit();
-              }
-            }}
-            disabled={isSubmitting}
-            placeholder="Write a comment... (Ctrl+Enter to post)"
-            aria-label="Write a comment"
-            rows={2}
-            className="w-full rounded-lg border border-neutral-200 bg-white p-2.5 pr-10 text-xs text-neutral-800 placeholder:text-neutral-400 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 disabled:opacity-60"
-          />
-          <button
-            type="submit"
-            disabled={!commentText.trim() || isSubmitting}
-            className="absolute bottom-2.5 right-2.5 flex h-7 w-7 items-center justify-center rounded-md bg-primary-600 text-white transition-opacity hover:bg-primary-700 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary-500/20"
-            aria-label="Send comment"
-          >
-            {isSubmitting ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <Send className="h-3.5 w-3.5" />
-            )}
-          </button>
-        </div>
+        <MarkdownEditor
+          key={composerKey}
+          value={commentText}
+          onChange={setCommentText}
+          ariaLabel="Write a comment"
+          placeholder="Write a comment... (Markdown · Ctrl+Enter to post)"
+          rows={3}
+          maxLength={10000}
+          disabled={isSubmitting}
+          breaks
+          onSubmitShortcut={() => void handleCommentSubmit()}
+          footerSlot={
+            <div className="flex items-center justify-between gap-2 border-t border-neutral-100 bg-neutral-50/50 px-2.5 py-1.5">
+              <span className="text-[11px] text-neutral-400">
+                Markdown supported · Ctrl+Enter to post
+              </span>
+              <button
+                type="submit"
+                disabled={!commentText.trim() || isSubmitting}
+                className="inline-flex h-7 items-center gap-1.5 rounded-md bg-primary-600 px-2.5 text-xs font-medium text-white transition-[background-color,opacity] duration-150 ease-out hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary-500/20"
+                aria-label="Send comment"
+              >
+                {isSubmitting ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  <Send className="h-3 w-3" />
+                )}
+                <span>Send</span>
+              </button>
+            </div>
+          }
+        />
       </form>
 
       {/* Comments Loading / Error / List */}

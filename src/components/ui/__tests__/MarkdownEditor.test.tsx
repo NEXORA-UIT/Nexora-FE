@@ -73,4 +73,30 @@ describe("MarkdownEditor", () => {
     fireEvent.blur(textarea, { relatedTarget: document.body });
     expect(onContainerBlur).toHaveBeenCalledTimes(1);
   });
+
+  it("triggers onSubmitShortcut on Ctrl+Enter except during IME composition", () => {
+    const onSubmitShortcut = vi.fn();
+    render(
+      <MarkdownEditor
+        value="hello"
+        onChange={vi.fn()}
+        ariaLabel="Comment"
+        onSubmitShortcut={onSubmitShortcut}
+      />
+    );
+    const textarea = screen.getByLabelText("Comment");
+
+    fireEvent.keyDown(textarea, { key: "Enter", ctrlKey: true, isComposing: true });
+    expect(onSubmitShortcut).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(textarea, { key: "Enter", ctrlKey: true });
+    expect(onSubmitShortcut).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("tab", { name: /Preview/i }));
+    fireEvent.keyDown(screen.getByRole("tab", { name: /Preview/i }), {
+      key: "Enter",
+      metaKey: true,
+    });
+    expect(onSubmitShortcut).toHaveBeenCalledTimes(2);
+  });
 });
