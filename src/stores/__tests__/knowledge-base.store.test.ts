@@ -298,4 +298,49 @@ describe("useKnowledgeBaseStore", () => {
       vi.useRealTimers();
     }
   });
+
+  it("retries transient polling errors with bounded backoff, resets on success, and stops after 5 consecutive errors", async () => {
+    vi.useFakeTimers();
+    try {
+      const listSpy = vi
+        .spyOn(knowledgeBaseApi, "listDocuments")
+        .mockRejectedValueOnce(new Error("flake 1"))
+        .mockResolvedValueOnce([makeDoc({ id: "doc-1", status: "PROCESSING" })])
+        .mockRejectedValueOnce(new Error("e1"))
+        .mockRejectedValueOnce(new Error("e2"))
+        .mockRejectedValueOnce(new Error("e3"))
+        .mockRejectedValueOnce(new Error("e4"))
+        .mockRejectedValueOnce(new Error("e5"));
+
+      useKnowledgeBaseStore.setState({
+        activeBoardId: "b-1",
+        documents: [makeDoc({ id: "doc-1", status: "PROCESSING" })],
+      });
+      useKnowledgeBaseStore.getState().pollProcessingDocuments();
+
+      // First poll fails at 2s -> retries after 2s backoff (1*2s)
+      await vi.advanceTimersByTimeAsync(2100);
+      expect(listSpy).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(2100);
+      expect(listSpy).toHaveBeenCalledTimes(2);
+      expect(useKnowledgeBaseStore.getState().pollingError).toBeNull();
+
+      // Now fail 5 consecutive times (delays: 2s, 2s, 4s, 6s, 8s)
+      await vi.advanceTimersByTimeAsync(2100); // call 3 (e1)
+      await vi.advanceTimersByTimeAsync(2100); // call 4 (e2)
+      await vi.advanceTimersByTimeAsync(4100); // call 5 (e3)
+      await vi.advanceTimersByTimeAsync(6100); // call 6 (e4)
+      await vi.advanceTimersByTimeAsync(8100); // call 7 (e5)
+      expect(listSpy).toHaveBeenCalledTimes(7);
+      expect(useKnowledgeBaseStore.getState().pollingError).toMatch(/refresh/i);
+
+      // No further polls scheduled after 5 consecutive errors
+      await vi.advanceTimersByTimeAsync(20000);
+      expect(listSpy).toHaveBeenCalledTimes(7);
+    } finally {
+      useKnowledgeBaseStore.getState().stopPolling();
+      vi.useRealTimers();
+    }
+  });
 });

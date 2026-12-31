@@ -18,7 +18,7 @@ export interface CardDetailAttachmentsProps {
   card: KanbanCard;
   onUploadAttachment?: (cardId: string, file: File) => Promise<void>;
   onDeleteAttachment?: (attachmentId: string) => Promise<void>;
-  onDownloadAttachment?: (attachmentId: string) => Promise<Blob>;
+  onDownloadAttachment?: (attachmentId: string, options?: { silent?: boolean }) => Promise<Blob>;
   isLoadingAttachments?: boolean;
   attachmentsError?: string | null;
   onRetryAttachments?: () => void;
@@ -29,7 +29,83 @@ export interface CardDetailAttachmentsProps {
 }
 
 const ALLOWED_EXTENSIONS = [".pdf", ".docx", ".txt", ".png", ".jpg", ".jpeg"];
+const IMAGE_THUMBNAIL_EXTENSIONS = new Set(["png", "jpg", "jpeg", "webp"]);
 const MAX_FILE_SIZE = 25 * 1024 * 1024; // 25 MB
+const MAX_THUMBNAIL_BYTES = 5 * 1024 * 1024; // 5 MB
+
+function isPreviewableImage(att: CardAttachment): boolean {
+  const dotIdx = att.fileName.lastIndexOf(".");
+  const ext = dotIdx >= 0 ? att.fileName.slice(dotIdx + 1).toLowerCase() : "";
+  const mime = (att.mimeType ?? "").toLowerCase();
+  // Always exclude SVGs even when extension and MIME disagree.
+  if (ext === "svg" || mime.includes("svg")) {
+    return false;
+  }
+  const isImageExt = dotIdx >= 0 && IMAGE_THUMBNAIL_EXTENSIONS.has(ext);
+  const isImageMime = mime.startsWith("image/");
+  const sizeBytes =
+    typeof att.fileSize === "number"
+      ? att.fileSize
+      : /^\d+$/.test(att.fileSize)
+        ? Number(att.fileSize)
+        : 0;
+  return (isImageExt || isImageMime) && sizeBytes > 0 && sizeBytes <= MAX_THUMBNAIL_BYTES;
+}
+
+const AttachmentThumbnail: React.FC<{
+  attachment: CardAttachment;
+  fallbackIcon: React.ReactNode;
+  onDownloadAttachment?: (attachmentId: string, options?: { silent?: boolean }) => Promise<Blob>;
+}> = ({ attachment, fallbackIcon, onDownloadAttachment }) => {
+  const [thumbUrl, setThumbUrl] = React.useState<string | null>(null);
+  const [failed, setFailed] = React.useState(false);
+  const downloadRef = React.useRef(onDownloadAttachment);
+  downloadRef.current = onDownloadAttachment;
+
+  const shouldLoad = Boolean(onDownloadAttachment) && isPreviewableImage(attachment);
+
+  React.useEffect(() => {
+    setThumbUrl(null);
+    setFailed(false);
+    if (!shouldLoad || !downloadRef.current) return;
+
+    let cancelled = false;
+    let objectUrl: string | null = null;
+    void downloadRef.current(attachment.id, { silent: true })
+      .then((blob) => {
+        if (cancelled) return;
+        objectUrl = URL.createObjectURL(blob);
+        setThumbUrl(objectUrl);
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      });
+
+    return () => {
+      cancelled = true;
+      if (objectUrl) {
+        URL.revokeObjectURL(objectUrl);
+      }
+    };
+  }, [attachment.id, shouldLoad]);
+
+  if (thumbUrl && !failed) {
+    return (
+      <img
+        src={thumbUrl}
+        alt={attachment.fileName}
+        className="h-10 w-10 shrink-0 rounded-md object-cover outline outline-1 -outline-offset-1 outline-black/10"
+        onError={() => setFailed(true)}
+      />
+    );
+  }
+
+  return (
+    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-neutral-200/70 bg-white">
+      {fallbackIcon}
+    </div>
+  );
+};
 
 export const CardDetailAttachments: React.FC<CardDetailAttachmentsProps> = ({
   card,
@@ -239,9 +315,11 @@ export const CardDetailAttachments: React.FC<CardDetailAttachmentsProps> = ({
                 className="flex flex-col rounded-lg border border-neutral-200/80 bg-neutral-50/60 p-2.5 transition-colors hover:bg-neutral-50 group"
               >
                 <div className="flex items-center gap-3">
-                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-white border border-neutral-200/70">
-                    {getFileIcon(att.fileName)}
-                  </div>
+                  <AttachmentThumbnail
+                    attachment={att}
+                    fallbackIcon={getFileIcon(att.fileName)}
+                    onDownloadAttachment={onDownloadAttachment}
+                  />
 
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-xs font-medium text-neutral-800" title={att.fileName}>
