@@ -68,10 +68,6 @@ export const ConnectedAccountsCard: React.FC<ConnectedAccountsCardProps> = ({
     setIsDisconnecting(true);
     try {
       await authApi.unlinkGitHub();
-      const refreshed = await profileApi.getProfile();
-      onUserRefresh(refreshed);
-      setIsConfirmDisconnectOpen(false);
-      toast.success("GitHub account disconnected.");
     } catch (error) {
       const message = getUserFacingApiError(
         error,
@@ -79,6 +75,31 @@ export const ConnectedAccountsCard: React.FC<ConnectedAccountsCardProps> = ({
       );
       setErrorMessage(message);
       toast.error(message);
+      setIsDisconnecting(false);
+      return;
+    }
+
+    setIsConfirmDisconnectOpen(false);
+    toast.success("GitHub account disconnected.");
+    try {
+      const refreshed = await profileApi.getProfile();
+      onUserRefresh(refreshed);
+    } catch {
+      if (user) {
+        onUserRefresh({
+          ...user,
+          oauthAccounts: {
+            google: user.oauthAccounts?.google ?? { connected: false, email: null },
+            github: {
+              connected: false,
+              username: null,
+              scopes: [],
+              hasRepoScope: false,
+            },
+          },
+        });
+      }
+      toast.warning("GitHub was disconnected, but profile refresh failed. Refresh the page to sync.");
     } finally {
       setIsDisconnecting(false);
     }

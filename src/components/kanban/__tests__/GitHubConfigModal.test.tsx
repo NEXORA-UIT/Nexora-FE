@@ -304,4 +304,49 @@ describe("GitHubConfigModal", () => {
     await waitFor(() => expect(screen.queryByText("NEXORA-UIT/be")).toBeNull());
     await waitFor(() => expect(screen.queryByText('Disconnect "NEXORA-UIT/be"?')).toBeNull());
   });
+
+  it("ignores stale background getProfile result after logout or session switch", async () => {
+    const initialUser = makeUser({
+      google: { connected: false, email: null },
+      github: { connected: false, username: null, scopes: [], hasRepoScope: false },
+    });
+    useAuthStore.getState().setAuth({
+      accessToken: "tok-session-1",
+      refreshToken: "ref-1",
+      expiresIn: 900,
+      user: initialUser,
+    });
+
+    let resolveProfile!: (user: UserProfile) => void;
+    vi.spyOn(profileApi, "getProfile").mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveProfile = resolve;
+        })
+    );
+
+    render(<GitHubConfigModal board={board} isOpen onClose={vi.fn()} />);
+    await screen.findByText("NEXORA-UIT/be");
+
+    // Simulate cross-tab logout before in-flight profile response resolves
+    useAuthStore.getState().clearAuth();
+
+    resolveProfile(
+      makeUser({
+        google: { connected: false, email: null },
+        github: {
+          connected: true,
+          username: "stale-user",
+          scopes: ["repo"],
+          hasRepoScope: true,
+        },
+      })
+    );
+
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(useAuthStore.getState().user).toBeNull();
+    expect(useAuthStore.getState().isAuthenticated).toBe(false);
+  });
 });

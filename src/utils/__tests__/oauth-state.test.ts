@@ -52,6 +52,9 @@ describe("oauth-state utility", () => {
       expect(getSafeInternalReturnTo("/ok\nbar")).toBeNull();
       expect(getSafeInternalReturnTo("/ok\x00bar")).toBeNull();
       expect(getSafeInternalReturnTo("/ok\x7fbar")).toBeNull();
+      expect(getSafeInternalReturnTo("/.//evil.com")).toBeNull();
+      expect(getSafeInternalReturnTo("/a/..//evil.com")).toBeNull();
+      expect(getSafeInternalReturnTo("/..//evil.com")).toBeNull();
     });
   });
 

@@ -208,4 +208,47 @@ describe("ConnectedAccountsCard", () => {
     expect(getProfileSpy).not.toHaveBeenCalled();
     expect(onUserRefresh).not.toHaveBeenCalled();
   });
+
+  it("closes dialog and optimistically clears GitHub state if post-unlink profile refresh fails", async () => {
+    const connectedUser: UserProfile = {
+      ...baseUser,
+      oauthAccounts: {
+        google: { connected: true, email: "member@gmail.com" },
+        github: {
+          connected: true,
+          username: "octocat",
+          scopes: ["repo"],
+          hasRepoScope: true,
+        },
+      },
+    };
+    const onUserRefresh = vi.fn();
+    vi.spyOn(authApi, "unlinkGitHub").mockResolvedValueOnce({
+      unlinked: true,
+      provider: "GITHUB",
+    });
+    vi.spyOn(profileApi, "getProfile").mockRejectedValueOnce(new Error("network down"));
+
+    render(<ConnectedAccountsCard user={connectedUser} onUserRefresh={onUserRefresh} />);
+    fireEvent.click(screen.getByRole("button", { name: /Disconnect/i }));
+    const buttons = await screen.findAllByRole("button", { name: "Disconnect" });
+    fireEvent.click(buttons[buttons.length - 1]!);
+
+    await waitFor(() => {
+      expect(onUserRefresh).toHaveBeenCalledWith({
+        ...connectedUser,
+        oauthAccounts: {
+          google: { connected: true, email: "member@gmail.com" },
+          github: {
+            connected: false,
+            username: null,
+            scopes: [],
+            hasRepoScope: false,
+          },
+        },
+      });
+      expect(screen.queryByText(/Disconnect GitHub account\?/i)).toBeNull();
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
+  });
 });

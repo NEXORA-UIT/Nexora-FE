@@ -135,10 +135,20 @@ export const GitHubConfigModal: React.FC<GitHubConfigModalProps> = ({
     }
     void loadConnections();
     let active = true;
+    const { user: initialUser, accessToken: requestAccessToken } = useAuthStore.getState();
+    const requestUserId = initialUser?.id;
     void profileApi
       .getProfile()
       .then((freshProfile) => {
-        if (active) setUser(freshProfile);
+        const current = useAuthStore.getState();
+        if (
+          active &&
+          current.isAuthenticated &&
+          current.user?.id === requestUserId &&
+          current.accessToken === requestAccessToken
+        ) {
+          setUser(freshProfile);
+        }
       })
       .catch(() => {
         // Keep cached auth store state when offline or unavailable.

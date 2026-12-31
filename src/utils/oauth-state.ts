@@ -22,7 +22,13 @@ export function getSafeInternalReturnTo(value?: string | null): string | null {
   try {
     const url = new URL(value, window.location.origin);
     if (url.origin !== window.location.origin) return null;
-    return `${url.pathname}${url.search}${url.hash}`;
+    if (!url.pathname.startsWith("/") || url.pathname.startsWith("//")) return null;
+    if (url.pathname.includes("\\") || hasControlChars(url.pathname)) return null;
+    const normalized = `${url.pathname}${url.search}${url.hash}`;
+    if (new URL(normalized, window.location.origin).origin !== window.location.origin) {
+      return null;
+    }
+    return normalized;
   } catch {
     return null;
   }
