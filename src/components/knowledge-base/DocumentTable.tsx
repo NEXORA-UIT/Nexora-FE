@@ -182,11 +182,8 @@ export const DocumentTable: React.FC<DocumentTableProps> = ({
                 <th scope="col" className="py-3 pl-4 pr-3">
                   Document Name
                 </th>
-                <th scope="col" className="hidden w-[84px] px-3 py-3 xl:table-cell">
+                <th scope="col" className="w-[84px] whitespace-nowrap px-3 py-3">
                   Size
-                </th>
-                <th scope="col" className="hidden w-[112px] px-3 py-3 2xl:table-cell">
-                  Uploaded
                 </th>
                 <th scope="col" className="w-[108px] whitespace-nowrap px-3 py-3">
                   Status
@@ -202,13 +199,13 @@ export const DocumentTable: React.FC<DocumentTableProps> = ({
             <tbody>
               {isLoading ? (
                 <tr>
-                  <td colSpan={5} className="py-10 text-center text-xs text-neutral-500">
+                  <td colSpan={4} className="py-10 text-center text-xs text-neutral-500">
                     Loading knowledge documents...
                   </td>
                 </tr>
               ) : accessDenied ? (
                 <tr>
-                  <td colSpan={5} className="py-12 text-center">
+                  <td colSpan={4} className="py-12 text-center">
                     <Lock className="mx-auto h-8 w-8 text-neutral-300" />
                     <p className="mt-2 text-xs font-semibold text-neutral-700">Access denied</p>
                     <p className="mt-0.5 text-[11px] text-neutral-500">
@@ -218,7 +215,7 @@ export const DocumentTable: React.FC<DocumentTableProps> = ({
                 </tr>
               ) : filteredDocs.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="py-12 text-center">
+                  <td colSpan={4} className="py-12 text-center">
                     <FileText className="mx-auto h-8 w-8 text-neutral-300" />
                     <p className="mt-2 text-xs font-semibold text-neutral-700">No documents found</p>
                     <p className="mt-0.5 text-[11px] text-neutral-400">

@@ -197,22 +197,15 @@ export const DocumentTableRow: React.FC<DocumentTableRowProps> = ({
                 </p>
               )}
               <p className="break-words tabular-nums text-[11px] text-neutral-500">
-                <span className="xl:hidden">{sizeLabel} · </span>
-                {chunkLabel} · {uploaderLabel}
-                <span className="2xl:hidden"> · {formattedDate}</span>
+                {chunkLabel} · {uploaderLabel} · {formattedDate}
               </p>
             </div>
           </div>
         </td>
 
         {/* File Size */}
-        <td className="hidden whitespace-nowrap px-3 py-3.5 text-xs tabular-nums text-neutral-600 xl:table-cell">
+        <td className="whitespace-nowrap px-3 py-3.5 text-xs tabular-nums text-neutral-600">
           {sizeLabel}
-        </td>
-
-        {/* Upload Date */}
-        <td className="hidden whitespace-nowrap px-3 py-3.5 text-xs tabular-nums text-neutral-500 2xl:table-cell">
-          {formattedDate}
         </td>
 
         {/* Status Badge */}
@@ -227,7 +220,7 @@ export const DocumentTableRow: React.FC<DocumentTableRowProps> = ({
       </tr>
       {hasErrorDetail && (
         <tr className="border-b border-neutral-100 bg-rose-50/50">
-          <td colSpan={5} className="px-4 pb-3 pt-1.5">
+          <td colSpan={4} className="px-4 pb-3 pt-1.5">
             <div className="flex items-start gap-2 text-[11px] leading-4 text-rose-700">
               <AlertCircle
                 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-500"

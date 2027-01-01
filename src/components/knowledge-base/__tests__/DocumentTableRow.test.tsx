@@ -125,7 +125,7 @@ describe("DocumentTableRow", () => {
     expect(onRetry).toHaveBeenCalledWith(failedDoc);
   });
 
-  it("folds size below xl and upload date below 2xl without overlapping sticky actions", () => {
+  it("renders a clean 4-column table with folded upload date and non-sticky Actions", () => {
     const { container } = render(
       <table>
         <tbody>
@@ -140,11 +140,9 @@ describe("DocumentTableRow", () => {
       </table>
     );
     const cells = container.querySelectorAll("td");
-    expect(cells[1].className).toContain("hidden");
-    expect(cells[1].className).toContain("xl:table-cell");
-    expect(cells[2].className).toContain("hidden");
-    expect(cells[2].className).toContain("2xl:table-cell");
-    expect(cells[4].className).not.toContain("sticky");
+    expect(cells).toHaveLength(4);
+    expect(cells[0].textContent).toMatch(/Nov 15, 2026/i);
+    expect(cells[3].className).not.toContain("sticky");
   });
 
   it("renders long FAILED error messages in a full-width wrapping sub-row without truncation", () => {
@@ -173,7 +171,7 @@ describe("DocumentTableRow", () => {
     const rows = container.querySelectorAll("tr");
     expect(rows).toHaveLength(2);
     const errorCell = rows[1].querySelector("td");
-    expect(errorCell?.getAttribute("colspan")).toBe("5");
+    expect(errorCell?.getAttribute("colspan")).toBe("4");
     const errorParagraph = screen.getByText(longError);
     expect(errorParagraph.className).not.toContain("truncate");
     expect(errorParagraph.className).toContain("break-words");
