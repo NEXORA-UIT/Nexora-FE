@@ -1,0 +1,141 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import type { BoardMember, KanbanList } from "@/types";
+import { BulkCardActionBar } from "../BulkCardActionBar";
+
+const lists: KanbanList[] = [
+  {
+    id: "l-todo",
+    boardId: "b-1",
+    name: "To Do",
+    category: "TODO",
+    position: 1,
+    status: "ACTIVE",
+    cards: [],
+    createdAt: "",
+    updatedAt: "",
+  },
+  {
+    id: "l-done",
+    boardId: "b-1",
+    name: "Done",
+    category: "DONE",
+    position: 2,
+    status: "ACTIVE",
+    cards: [],
+    createdAt: "",
+    updatedAt: "",
+  },
+];
+
+const members: BoardMember[] = [
+  { id: "u-1", name: "Alice", initials: "AL", role: "PM" },
+  { id: "u-2", name: "Bob", initials: "BO", role: "MEMBER" },
+];
+
+describe("BulkCardActionBar", () => {
+  it("renders nothing when selectedCount is 0", () => {
+    const { container } = render(
+      <BulkCardActionBar
+        selectedCount={0}
+        lists={lists}
+        members={members}
+        unassignableMembers={[]}
+        isSubmitting={false}
+        onExecute={vi.fn()}
+        onCancel={vi.fn()}
+      />
+    );
+    expect(container.firstChild).toBeNull();
+  });
+
+  it("executes MOVE, PRIORITY, ASSIGN, UNASSIGN and resets selects", async () => {
+    const onExecute = vi.fn().mockResolvedValue(undefined);
+    const { container } = render(
+      <BulkCardActionBar
+        selectedCount={3}
+        lists={lists}
+        members={members}
+        unassignableMembers={[members[0]]}
+        isSubmitting={false}
+        onExecute={onExecute}
+        onCancel={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText(/3 selected/i)).toBeDefined();
+    expect((container.firstChild as HTMLElement).className).toContain("bottom-20");
+
+    const moveSelect = screen.getByLabelText(/Move selected cards/i) as HTMLSelectElement;
+    fireEvent.change(moveSelect, { target: { value: "l-done" } });
+    await waitFor(() =>
+      expect(onExecute).toHaveBeenCalledWith({ action: "MOVE", targetListId: "l-done" })
+    );
+    expect(moveSelect.value).toBe("");
+
+    const prioritySelect = screen.getByLabelText(/Set priority for selected cards/i) as HTMLSelectElement;
+    fireEvent.change(prioritySelect, { target: { value: "URGENT" } });
+    await waitFor(() =>
+      expect(onExecute).toHaveBeenCalledWith({ action: "PRIORITY", priority: "URGENT" })
+    );
+
+    const assignSelect = screen.getByLabelText(/Assign member to selected cards/i) as HTMLSelectElement;
+    fireEvent.change(assignSelect, { target: { value: "u-2" } });
+    await waitFor(() =>
+      expect(onExecute).toHaveBeenCalledWith({ action: "ASSIGN", userId: "u-2" })
+    );
+
+    const unassignSelect = screen.getByLabelText(/Unassign member from selected cards/i) as HTMLSelectElement;
+    // Only Alice (u-1) is assigned to selected cards
+    expect(unassignSelect.querySelector('option[value="u-1"]')).not.toBeNull();
+    expect(unassignSelect.querySelector('option[value="u-2"]')).toBeNull();
+    fireEvent.change(unassignSelect, { target: { value: "u-1" } });
+    await waitFor(() =>
+      expect(onExecute).toHaveBeenCalledWith({ action: "UNASSIGN", userId: "u-1" })
+    );
+  });
+
+  it("disables Unassign when no selected cards have assignees and requires ConfirmDialog for Archive", async () => {
+    const onExecute = vi.fn().mockResolvedValue(undefined);
+    render(
+      <BulkCardActionBar
+        selectedCount={2}
+        lists={lists}
+        members={members}
+        unassignableMembers={[]}
+        isSubmitting={false}
+        onExecute={onExecute}
+        onCancel={vi.fn()}
+      />
+    );
+
+    expect(
+      (screen.getByLabelText(/Unassign member from selected cards/i) as HTMLSelectElement).disabled
+    ).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: /Archive/i }));
+    expect(await screen.findByText(/Archive 2 cards\?/i)).toBeDefined();
+    expect(onExecute).not.toHaveBeenCalled();
+
+    const confirmButtons = screen.getAllByRole("button", { name: "Archive" });
+    fireEvent.click(confirmButtons[confirmButtons.length - 1]!);
+    await waitFor(() => expect(onExecute).toHaveBeenCalledWith({ action: "ARCHIVE" }));
+  });
+
+  it("disables all controls while isSubmitting is true", () => {
+    render(
+      <BulkCardActionBar
+        selectedCount={2}
+        lists={lists}
+        members={members}
+        unassignableMembers={members}
+        isSubmitting={true}
+        onExecute={vi.fn()}
+        onCancel={vi.fn()}
+      />
+    );
+    expect((screen.getByLabelText(/Move selected cards/i) as HTMLSelectElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: /Archive/i }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: /Cancel selection/i }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
