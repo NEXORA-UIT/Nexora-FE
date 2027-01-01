@@ -8,6 +8,7 @@ export interface UseBulkCardSelectionOptions {
   boardId: string | undefined;
   lists: KanbanList[];
   enabled: boolean;
+  isSubmitting?: boolean;
 }
 
 export interface UseBulkCardSelectionResult {
@@ -28,17 +29,24 @@ export function useBulkCardSelection({
   boardId,
   lists,
   enabled,
+  isSubmitting = false,
 }: UseBulkCardSelectionOptions): UseBulkCardSelectionResult {
   const [selectedIds, setSelectedIdsState] = React.useState<Set<string>>(() => new Set());
+  const selectedIdsRef = React.useRef<Set<string>>(selectedIds);
   const [explicitMode, setExplicitMode] = React.useState(false);
   const anchorRef = React.useRef<{ cardId: string; listId: string } | null>(null);
   const prevBoardIdRef = React.useRef<string | undefined>(boardId);
 
+  const commitSelectedIds = React.useCallback((next: Set<string>) => {
+    selectedIdsRef.current = next;
+    setSelectedIdsState(next);
+  }, []);
+
   const clearSelection = React.useCallback(() => {
-    setSelectedIdsState(new Set());
+    commitSelectedIds(new Set());
     setExplicitMode(false);
     anchorRef.current = null;
-  }, []);
+  }, [commitSelectedIds]);
 
   const enterSelectionMode = React.useCallback(() => {
     if (!enabled) return;
@@ -78,15 +86,19 @@ export function useBulkCardSelection({
           changed = true;
         }
       }
-      return changed ? next : prev;
+      if (changed) {
+        selectedIdsRef.current = next;
+        return next;
+      }
+      return prev;
     });
   }, [lists]);
 
   const isSelectionMode = enabled && (explicitMode || selectedIds.size > 0);
 
-  // Escape exits selection mode (ignored when an open dialog/input handles Escape).
+  // Escape exits selection mode (ignored while submitting or when a dialog/input handles Escape).
   React.useEffect(() => {
-    if (!isSelectionMode) return;
+    if (!isSelectionMode || isSubmitting) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       if (document.querySelector('[role="dialog"]')) return;
@@ -104,28 +116,36 @@ export function useBulkCardSelection({
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isSelectionMode, clearSelection]);
+  }, [isSelectionMode, isSubmitting, clearSelection]);
 
-  const setSelectedIds = React.useCallback((ids: Iterable<string>) => {
-    const next = new Set<string>();
-    for (const id of ids) {
-      if (next.size >= MAX_BULK_SELECTION) {
-        toast.warning(`You can select at most ${MAX_BULK_SELECTION} cards at once.`);
-        break;
+  const setSelectedIds = React.useCallback(
+    (ids: Iterable<string>) => {
+      const next = new Set<string>();
+      let hitLimit = false;
+      for (const id of ids) {
+        if (next.size >= MAX_BULK_SELECTION) {
+          hitLimit = true;
+          break;
+        }
+        next.add(id);
       }
-      next.add(id);
-    }
-    setSelectedIdsState(next);
-    if (next.size === 0) {
-      setExplicitMode(false);
-      anchorRef.current = null;
-    }
-  }, []);
+      if (hitLimit) {
+        toast.warning(`You can select at most ${MAX_BULK_SELECTION} cards at once.`);
+      }
+      commitSelectedIds(next);
+      if (next.size === 0) {
+        setExplicitMode(false);
+        anchorRef.current = null;
+      }
+    },
+    [commitSelectedIds]
+  );
 
   const toggleCard = React.useCallback(
     (card: KanbanCard, listCards: KanbanCard[], opts?: { shiftKey?: boolean }) => {
       if (!enabled) return;
 
+      const next = new Set(selectedIdsRef.current);
       if (
         opts?.shiftKey &&
         anchorRef.current &&
@@ -135,45 +155,40 @@ export function useBulkCardSelection({
         const endIdx = listCards.findIndex((c) => c.id === card.id);
         if (startIdx !== -1 && endIdx !== -1) {
           const [from, to] = startIdx <= endIdx ? [startIdx, endIdx] : [endIdx, startIdx];
-          setSelectedIdsState((prev) => {
-            const next = new Set(prev);
-            let hitLimit = false;
-            for (let i = from; i <= to; i += 1) {
-              const candidateId = listCards[i].id;
-              if (!next.has(candidateId)) {
-                if (next.size >= MAX_BULK_SELECTION) {
-                  hitLimit = true;
-                  break;
-                }
-                next.add(candidateId);
+          let hitLimit = false;
+          for (let i = from; i <= to; i += 1) {
+            const candidateId = listCards[i].id;
+            if (!next.has(candidateId)) {
+              if (next.size >= MAX_BULK_SELECTION) {
+                hitLimit = true;
+                break;
               }
+              next.add(candidateId);
             }
-            if (hitLimit) {
-              toast.warning(`You can select at most ${MAX_BULK_SELECTION} cards at once.`);
-            }
-            return next;
-          });
+          }
+          if (hitLimit) {
+            toast.warning(`You can select at most ${MAX_BULK_SELECTION} cards at once.`);
+          }
+          commitSelectedIds(next);
           anchorRef.current = { cardId: card.id, listId: card.listId };
           return;
         }
       }
 
-      setSelectedIdsState((prev) => {
-        const next = new Set(prev);
-        if (next.has(card.id)) {
-          next.delete(card.id);
-        } else {
-          if (next.size >= MAX_BULK_SELECTION) {
-            toast.warning(`You can select at most ${MAX_BULK_SELECTION} cards at once.`);
-            return prev;
-          }
-          next.add(card.id);
+      if (next.has(card.id)) {
+        next.delete(card.id);
+      } else {
+        if (next.size >= MAX_BULK_SELECTION) {
+          toast.warning(`You can select at most ${MAX_BULK_SELECTION} cards at once.`);
+          anchorRef.current = { cardId: card.id, listId: card.listId };
+          return;
         }
-        return next;
-      });
+        next.add(card.id);
+      }
+      commitSelectedIds(next);
       anchorRef.current = { cardId: card.id, listId: card.listId };
     },
-    [enabled]
+    [enabled, commitSelectedIds]
   );
 
   return {

@@ -1,3 +1,4 @@
+import * as React from "react";
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
@@ -135,5 +136,70 @@ describe("useBulkCardSelection", () => {
     rerender({ boardId: "b-2", lists: [makeList("l-1", ["c-1"])], enabled: false });
     expect(result.current.selectedCount).toBe(0);
     expect(result.current.isSelectionMode).toBe(false);
+  });
+
+  it("handles reverse/cross-column Shift+Click, StrictMode single cap toast, and Escape guards", () => {
+    vi.restoreAllMocks();
+    const warnSpy = vi.spyOn(toast, "warning").mockImplementation(() => "" as never);
+    const ids = Array.from({ length: MAX_BULK_SELECTION + 2 }, (_, i) => `c-${i + 1}`);
+    const list1 = makeList("l-1", ids);
+    const list2 = makeList("l-2", ["d-1", "d-2"]);
+    const lists = [list1, list2];
+
+    const { result } = renderHook(
+      ({ isSubmitting }) =>
+        useBulkCardSelection({ boardId: "b-1", lists, enabled: true, isSubmitting }),
+      {
+        initialProps: { isSubmitting: false },
+        wrapper: ({ children }: { children: React.ReactNode }) =>
+          React.createElement(React.StrictMode, null, children),
+      }
+    );
+
+    // Reverse Shift+Click selects range inclusively
+    act(() => result.current.toggleCard(list1.cards[3], list1.cards));
+    act(() => result.current.toggleCard(list1.cards[1], list1.cards, { shiftKey: true }));
+    expect(Array.from(result.current.selectedIds).sort()).toEqual(["c-2", "c-3", "c-4"]);
+
+    // Cross-column Shift+Click toggles only target card, not list1 range
+    act(() => result.current.toggleCard(list2.cards[0], list2.cards, { shiftKey: true }));
+    expect(result.current.selectedIds.has("d-1")).toBe(true);
+    expect(result.current.selectedIds.has("d-2")).toBe(false);
+
+    // Shift+Click hitting 50-card cap emits warning toast ONCE even under StrictMode
+    act(() => result.current.setSelectedIds(ids.slice(0, 49)));
+    act(() => result.current.toggleCard(list1.cards[48], list1.cards));
+    act(() => result.current.toggleCard(list1.cards[48], list1.cards));
+    warnSpy.mockClear();
+    act(() => result.current.toggleCard(list1.cards[51], list1.cards, { shiftKey: true }));
+    expect(result.current.selectedCount).toBe(MAX_BULK_SELECTION);
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+
+    // Escape ignored inside input, dialog, or when isSubmitting=true
+    const input = document.createElement("input");
+    document.body.appendChild(input);
+    act(() => {
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    expect(result.current.selectedCount).toBe(MAX_BULK_SELECTION);
+    document.body.removeChild(input);
+
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    document.body.appendChild(dialog);
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    });
+    expect(result.current.selectedCount).toBe(MAX_BULK_SELECTION);
+    document.body.removeChild(dialog);
+
+    const { result: submittingHook } = renderHook(() =>
+      useBulkCardSelection({ boardId: "b-1", lists, enabled: true, isSubmitting: true })
+    );
+    act(() => submittingHook.current.setSelectedIds(["c-1"]));
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    });
+    expect(submittingHook.current.selectedCount).toBe(1);
   });
 });

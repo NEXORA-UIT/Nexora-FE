@@ -44,27 +44,37 @@ describe("KanbanCard selection behavior", () => {
     expect(onClick).not.toHaveBeenCalled();
   });
 
-  it("toggles selection via Enter and Space on checkbox without opening card detail", () => {
+  it("toggles selection via Enter and Space on checkbox and stops parent event propagation", () => {
     const onClick = vi.fn();
     const onToggleSelect = vi.fn();
+    const parentPointerDown = vi.fn();
+    const parentKeyDown = vi.fn();
+    const parentClick = vi.fn();
 
     render(
-      <KanbanCard
-        card={sampleCard}
-        onClick={onClick}
-        onToggleSelect={onToggleSelect}
-        isSelectionMode={true}
-        isSelected={false}
-      />
+      <div onPointerDown={parentPointerDown} onKeyDown={parentKeyDown} onClick={parentClick}>
+        <KanbanCard
+          card={sampleCard}
+          onClick={onClick}
+          onToggleSelect={onToggleSelect}
+          isSelectionMode={true}
+          isSelected={false}
+        />
+      </div>
     );
 
     const checkbox = screen.getByRole("checkbox", { name: /Select NX-1/i });
+    fireEvent.pointerDown(checkbox);
     fireEvent.keyDown(checkbox, { key: "Enter" });
     fireEvent.keyDown(checkbox, { key: " " });
     fireEvent.click(checkbox);
 
+    expect(onToggleSelect).toHaveBeenCalledTimes(3);
     expect(onToggleSelect).toHaveBeenCalledWith(sampleCard, false);
     expect(onClick).not.toHaveBeenCalled();
+    expect(parentPointerDown).not.toHaveBeenCalled();
+    expect(parentKeyDown).not.toHaveBeenCalled();
+    expect(parentClick).not.toHaveBeenCalled();
   });
 
   it("toggles selection instead of opening when isSelectionMode is active", () => {
@@ -130,6 +140,9 @@ describe("KanbanCard selection behavior", () => {
     expect(checkbox.className).toContain("w-4");
     expect(checkbox.className).not.toContain("h-4.5");
     expect(checkbox.className).not.toContain("w-4.5");
+
+    rerender(<KanbanCard card={sampleCard} isSelected={false} isSelectionMode={false} onToggleSelect={vi.fn()} />);
+    expect(screen.getByRole("checkbox", { name: /Select NX-1/i }).className).toContain("w-0");
 
     rerender(<KanbanCard card={sampleCard} isSelected={false} />);
     expect(screen.queryByRole("checkbox")).toBeNull();

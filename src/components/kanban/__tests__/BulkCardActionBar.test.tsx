@@ -210,4 +210,27 @@ describe("BulkCardActionBar", () => {
     );
     expect(screen.queryByRole("dialog")).toBeNull();
   });
+
+  it("shows Max 50 badge, hides archived lists, and calls onCancel when clicking X", () => {
+    const onCancel = vi.fn();
+    const archivedList: KanbanList = { ...lists[0], id: "l-arch", name: "Old", status: "ARCHIVED" };
+    render(
+      <BulkCardActionBar
+        selectedCount={50}
+        lists={[...lists, archivedList]}
+        members={members}
+        unassignableMembers={[]}
+        isSubmitting={false}
+        onExecute={vi.fn()}
+        onCancel={onCancel}
+      />
+    );
+
+    expect(screen.getByText("Max 50")).toBeDefined();
+    const moveSelect = screen.getByLabelText(/Move selected cards/i);
+    expect(moveSelect.querySelector('option[value="l-arch"]')).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /Cancel selection/i }));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
 });

@@ -399,4 +399,61 @@ describe("BoardDetailPage bulk actions integration", () => {
       screen.getByRole("checkbox", { name: /Select B2-1/i }).getAttribute("aria-checked")
     ).toBe("true");
   });
+
+  it("handles all-failed reload, all-skipped info toast without reload, network error toast, and unavailable workspace context", async () => {
+    // 1. All-failed still reloads once
+    const reloadFail = vi.fn().mockResolvedValue(undefined);
+    vi.spyOn(hooksModule, "useBoardDetail").mockReturnValue(createHookReturn({ reload: reloadFail }));
+    vi.spyOn(cardApi, "bulkUpdateCards").mockResolvedValueOnce({
+      action: "PRIORITY",
+      succeeded: [],
+      failed: [{ cardId: "card-1", code: "CARD_CONFLICT", message: "Conflict" }],
+    });
+    const view1 = renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /^Select$/i }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Select NX-1/i }));
+    fireEvent.change(screen.getByLabelText(/Set priority for selected cards/i), {
+      target: { value: "HIGH" },
+    });
+    await waitFor(() => expect(reloadFail).toHaveBeenCalledTimes(1));
+    expect(toast.warning).toHaveBeenCalled();
+    view1.unmount();
+
+    // 2. All-skipped skips reload and fires toast.info
+    const reloadSkip = vi.fn().mockResolvedValue(undefined);
+    vi.spyOn(hooksModule, "useBoardDetail").mockReturnValue(createHookReturn({ reload: reloadSkip }));
+    vi.spyOn(cardApi, "bulkUpdateCards").mockResolvedValueOnce({
+      action: "PRIORITY",
+      succeeded: [{ cardId: "card-1", updatedAt: card1.updatedAt, skipped: true }],
+      failed: [],
+    });
+    const view2 = renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /^Select$/i }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Select NX-1/i }));
+    fireEvent.change(screen.getByLabelText(/Set priority for selected cards/i), {
+      target: { value: "LOW" },
+    });
+    await waitFor(() =>
+      expect(toast.info).toHaveBeenCalledWith("No changes needed (1 unchanged).")
+    );
+    expect(reloadSkip).not.toHaveBeenCalled();
+    view2.unmount();
+
+    // 3. Caught API error fires toast.error
+    vi.spyOn(cardApi, "bulkUpdateCards").mockRejectedValueOnce(new Error("Network down"));
+    const view3 = renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /^Select$/i }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Select NX-1/i }));
+    fireEvent.change(screen.getByLabelText(/Set priority for selected cards/i), {
+      target: { value: "HIGH" },
+    });
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    view3.unmount();
+
+    // 4. Unavailable workspace context hides Select button (fail-closed)
+    useWorkspaceStore.setState({ workspaces: [] });
+    renderPage();
+    expect(await screen.findByRole("heading", { name: "Sprint Bulk" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Select$/i })).toBeNull();
+  });
 });

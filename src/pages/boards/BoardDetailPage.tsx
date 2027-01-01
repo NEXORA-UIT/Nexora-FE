@@ -249,6 +249,7 @@ export const BoardDetailPage: React.FC = () => {
       board.status === "ACTIVE" &&
       !isWorkspaceArchivedVal &&
       !isWorkspaceFrozenVal &&
+      !isWorkspaceContextUnavailable &&
       currentUser &&
       (isWorkspaceOwner || currentUserRole === "PM" || currentUserRole === "MEMBER")
   );
@@ -267,6 +268,7 @@ export const BoardDetailPage: React.FC = () => {
     boardId: board?.id,
     lists: filteredLists,
     enabled: canBulkManage && activeView === "board",
+    isSubmitting: isBulkSubmitting,
   });
   const unassignableMembers = React.useMemo(() => {
     if (!board || bulkSelection.selectedIds.size === 0) return [];
