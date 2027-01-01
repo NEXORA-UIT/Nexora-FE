@@ -61,6 +61,13 @@ export interface KanbanBoardProps {
     payload?: { moveCardsToListId?: string; archiveCards?: boolean }
   ) => Promise<void> | void;
   backgroundPreset?: BoardBackgroundPreset;
+  isSelectionMode?: boolean;
+  selectedCardIds?: ReadonlySet<string>;
+  onToggleCard?: (
+    card: KanbanCardType,
+    listCards: KanbanCardType[],
+    opts?: { shiftKey?: boolean }
+  ) => void;
 }
 
 const SortableCardItem: React.FC<{
@@ -71,10 +78,13 @@ const SortableCardItem: React.FC<{
   isCheckingMove?: boolean;
   onDismissMoveError?: () => void;
   onCheckMove?: () => void;
-}> = ({ card, onClick, isMovePending, ...feedback }) => {
+  isSelectionMode?: boolean;
+  isSelected?: boolean;
+  onToggleSelect?: (card: KanbanCardType, shiftKey: boolean) => void;
+}> = ({ card, onClick, isMovePending, isSelectionMode, isSelected, onToggleSelect, ...feedback }) => {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: card.id,
-    disabled: isMovePending,
+    disabled: Boolean(isMovePending || isSelectionMode),
   });
 
   const style: React.CSSProperties = {
@@ -89,6 +99,9 @@ const SortableCardItem: React.FC<{
         onClick={onClick}
         isDragging={isDragging}
         isMovePending={isMovePending}
+        isSelectionMode={isSelectionMode}
+        isSelected={isSelected}
+        onToggleSelect={onToggleSelect}
         {...feedback}
       />
     </div>
@@ -109,6 +122,9 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   onMoveList,
   onArchiveList,
   backgroundPreset = DEFAULT_BOARD_BACKGROUND,
+  isSelectionMode = false,
+  selectedCardIds,
+  onToggleCard,
 }) => {
   const [addingCardListId, setAddingCardListId] = React.useState<string | null>(null);
   const [activeColumnId, setActiveColumnId] = React.useState<string | null>(lists[0]?.id || null);
@@ -294,6 +310,14 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                     onCheckMove={() => {
                       void checkMove(card.id);
                     }}
+                    isSelectionMode={isSelectionMode}
+                    isSelected={Boolean(selectedCardIds?.has(card.id))}
+                    onToggleSelect={
+                      onToggleCard
+                        ? (targetCard, shiftKey) =>
+                            onToggleCard(targetCard, list.cards, { shiftKey })
+                        : undefined
+                    }
                   />
                 ))}
               </SortableContext>

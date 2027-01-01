@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Calendar, CheckCircle2, Lock, MessageCircle, Paperclip } from "lucide-react";
+import { Calendar, Check, CheckCircle2, Lock, MessageCircle, Paperclip } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { CardPriorityBadge } from "./CardPriorityBadge";
 import { CardTagBadge } from "./CardTagBadge";
@@ -14,6 +14,9 @@ export interface KanbanCardProps {
   isCheckingMove?: boolean;
   onDismissMoveError?: () => void;
   onCheckMove?: () => void;
+  isSelectionMode?: boolean;
+  isSelected?: boolean;
+  onToggleSelect?: (card: KanbanCardType, shiftKey: boolean) => void;
 }
 
 export const KanbanCard: React.FC<KanbanCardProps> = ({
@@ -25,6 +28,9 @@ export const KanbanCard: React.FC<KanbanCardProps> = ({
   isCheckingMove,
   onDismissMoveError,
   onCheckMove,
+  isSelectionMode = false,
+  isSelected = false,
+  onToggleSelect,
 }) => {
   const primaryTag = card.labels[0]?.name;
   const primaryAssignee = card.assignees[0];
@@ -41,22 +47,34 @@ export const KanbanCard: React.FC<KanbanCardProps> = ({
   const hasChecklist = card.tasksCount > 0;
   const isChecklistComplete = hasChecklist && card.completedTasksCount === card.tasksCount;
 
+  const canSelect = Boolean(onToggleSelect && card.status === "ACTIVE");
+
+  const handleCardActivate = (e: { ctrlKey?: boolean; metaKey?: boolean; shiftKey?: boolean }) => {
+    if (canSelect && (isSelectionMode || e.ctrlKey || e.metaKey || e.shiftKey)) {
+      onToggleSelect?.(card, Boolean(e.shiftKey));
+      return;
+    }
+    onClick?.(card);
+  };
+
   return (
     <div
       role="button"
       tabIndex={0}
-      onClick={() => onClick?.(card)}
+      onClick={(e) => handleCardActivate(e)}
       onKeyDown={(e) => {
         if (e.target !== e.currentTarget) return;
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
-          onClick?.(card);
+          handleCardActivate(e);
         }
       }}
       className={`shadow-2xs focus-visible:outline-hidden group relative flex cursor-pointer select-none flex-col justify-between rounded-xl border bg-white p-3.5 transition-all focus-visible:ring-2 focus-visible:ring-primary-500 ${
         isDragging
           ? "border-primary-400 opacity-40 shadow-md"
-          : "hover:shadow-xs border-neutral-200/80 hover:border-neutral-300"
+          : isSelected
+            ? "border-primary-500 ring-2 ring-primary-500"
+            : "hover:shadow-xs border-neutral-200/80 hover:border-neutral-300"
       }`}
     >
       {isMovePending && (
@@ -95,11 +113,42 @@ export const KanbanCard: React.FC<KanbanCardProps> = ({
       <div className="space-y-2">
         {/* Top Tag & Priority Row */}
         <div className="flex items-center justify-between gap-2">
-          {primaryTag ? (
-            <CardTagBadge label={primaryTag} />
-          ) : (
-            <span className="font-mono text-[11px] text-neutral-400">{card.code}</span>
-          )}
+          <div className="flex min-w-0 items-center gap-1.5">
+            {canSelect && (
+              <button
+                type="button"
+                role="checkbox"
+                aria-checked={isSelected}
+                aria-label={`Select ${card.code}`}
+                onPointerDown={(e) => e.stopPropagation()}
+                onKeyDown={(e) => {
+                  e.stopPropagation();
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    onToggleSelect?.(card, e.shiftKey);
+                  }
+                }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggleSelect?.(card, e.shiftKey);
+                }}
+                className={`flex h-4.5 w-4.5 shrink-0 cursor-pointer items-center justify-center rounded border transition-all ${
+                  isSelected
+                    ? "border-primary-600 bg-primary-600 text-white opacity-100"
+                    : isSelectionMode
+                      ? "border-neutral-300 bg-white opacity-100 hover:border-primary-500"
+                      : "border-neutral-300 bg-white opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:border-primary-500"
+                }`}
+              >
+                {isSelected && <Check className="h-3 w-3 stroke-[3]" aria-hidden="true" />}
+              </button>
+            )}
+            {primaryTag ? (
+              <CardTagBadge label={primaryTag} />
+            ) : (
+              <span className="font-mono text-[11px] text-neutral-400">{card.code}</span>
+            )}
+          </div>
           <CardPriorityBadge priority={card.priority} />
         </div>
 
