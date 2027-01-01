@@ -14,6 +14,7 @@ import { GitHubIcon, GoogleIcon } from "@/components/common/Icons";
 import { authApi } from "@/apis/auth.api";
 import { profileApi } from "@/apis/profile.api";
 import { getUserFacingApiError } from "@/utils/api-error-message";
+import { captureAuthSession, isCurrentAuthSession } from "@/utils/auth-session-generation";
 import { saveGitHubConnectState } from "@/utils/oauth-state";
 import { ROUTES } from "@/constants/routes";
 import type { UserProfile } from "@/types";
@@ -64,11 +65,18 @@ export const ConnectedAccountsCard: React.FC<ConnectedAccountsCardProps> = ({
   };
 
   const handleConfirmDisconnect = async () => {
+    const session = captureAuthSession();
+    const actorUser = user;
+    const actorId = actorUser?.id ?? null;
     setErrorMessage(null);
     setIsDisconnecting(true);
     try {
       await authApi.unlinkGitHub();
     } catch (error) {
+      if (!isCurrentAuthSession(session)) {
+        setIsDisconnecting(false);
+        return;
+      }
       const message = getUserFacingApiError(
         error,
         "Could not disconnect your GitHub account."
@@ -79,17 +87,25 @@ export const ConnectedAccountsCard: React.FC<ConnectedAccountsCardProps> = ({
       return;
     }
 
+    if (!isCurrentAuthSession(session)) {
+      setIsDisconnecting(false);
+      return;
+    }
+
     setIsConfirmDisconnectOpen(false);
     toast.success("GitHub account disconnected.");
     try {
       const refreshed = await profileApi.getProfile();
+      if (!isCurrentAuthSession(session)) return;
+      if (actorId && refreshed.id !== actorId) return;
       onUserRefresh(refreshed);
     } catch {
-      if (user) {
+      if (!isCurrentAuthSession(session)) return;
+      if (actorUser && (!actorId || actorUser.id === actorId)) {
         onUserRefresh({
-          ...user,
+          ...actorUser,
           oauthAccounts: {
-            google: user.oauthAccounts?.google ?? { connected: false, email: null },
+            google: actorUser.oauthAccounts?.google ?? { connected: false, email: null },
             github: {
               connected: false,
               username: null,

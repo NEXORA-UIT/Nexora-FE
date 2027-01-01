@@ -4,6 +4,7 @@ import { ConnectedAccountsCard } from "../ConnectedAccountsCard";
 import { authApi } from "@/apis/auth.api";
 import { profileApi } from "@/apis/profile.api";
 import { ApiError } from "@/apis/client";
+import { useAuthStore } from "@/stores/auth.store";
 import {
   OAUTH_RETURN_TO_GITHUB_CONNECT,
   OAUTH_STATE_KEY_GITHUB_CONNECT,
@@ -250,5 +251,154 @@ describe("ConnectedAccountsCard", () => {
       expect(screen.queryByText(/Disconnect GitHub account\?/i)).toBeNull();
       expect(screen.queryByRole("alert")).toBeNull();
     });
+  });
+
+  it("ignores stale post-unlink profile refresh resolve after session changes to another user", async () => {
+    const userA: UserProfile = {
+      ...baseUser,
+      id: "u-a",
+      oauthAccounts: {
+        google: { connected: false, email: null },
+        github: {
+          connected: true,
+          username: "alice",
+          scopes: ["repo"],
+          hasRepoScope: true,
+        },
+      },
+    };
+    const userB: UserProfile = { ...baseUser, id: "u-b", email: "bob@nexora.dev" };
+    useAuthStore.setState({ user: userA, isAuthenticated: true, accessToken: "tok-a" });
+
+    let resolveProfile!: (val: UserProfile) => void;
+    const profilePromise = new Promise<UserProfile>((res) => {
+      resolveProfile = res;
+    });
+    vi.spyOn(authApi, "unlinkGitHub").mockResolvedValueOnce({
+      unlinked: true,
+      provider: "GITHUB",
+    });
+    vi.spyOn(profileApi, "getProfile").mockReturnValueOnce(profilePromise);
+
+    const onUserRefresh = vi.fn();
+    render(<ConnectedAccountsCard user={userA} onUserRefresh={onUserRefresh} />);
+    fireEvent.click(screen.getByRole("button", { name: /Disconnect/i }));
+    const buttons = await screen.findAllByRole("button", { name: "Disconnect" });
+    fireEvent.click(buttons[buttons.length - 1]!);
+
+    await waitFor(() => expect(profileApi.getProfile).toHaveBeenCalledTimes(1));
+
+    // Switch session to user B before getProfile resolves.
+    useAuthStore.getState().clearAuth();
+    useAuthStore.setState({ user: userB, isAuthenticated: true, accessToken: "tok-b" });
+
+    resolveProfile({ ...userA, oauthAccounts: baseUser.oauthAccounts });
+    await Promise.resolve();
+    await new Promise((r) => setTimeout(r, 10));
+
+    expect(onUserRefresh).not.toHaveBeenCalled();
+    useAuthStore.getState().clearAuth();
+  });
+
+  it("ignores stale post-unlink profile refresh reject after session changes to another user", async () => {
+    const userA: UserProfile = {
+      ...baseUser,
+      id: "u-a",
+      oauthAccounts: {
+        google: { connected: false, email: null },
+        github: {
+          connected: true,
+          username: "alice",
+          scopes: ["repo"],
+          hasRepoScope: true,
+        },
+      },
+    };
+    const userB: UserProfile = { ...baseUser, id: "u-b", email: "bob@nexora.dev" };
+    useAuthStore.setState({ user: userA, isAuthenticated: true, accessToken: "tok-a" });
+
+    let rejectProfile!: (err: unknown) => void;
+    const profilePromise = new Promise<UserProfile>((_, rej) => {
+      rejectProfile = rej;
+    });
+    vi.spyOn(authApi, "unlinkGitHub").mockResolvedValueOnce({
+      unlinked: true,
+      provider: "GITHUB",
+    });
+    vi.spyOn(profileApi, "getProfile").mockReturnValueOnce(profilePromise);
+
+    const onUserRefresh = vi.fn();
+    render(<ConnectedAccountsCard user={userA} onUserRefresh={onUserRefresh} />);
+    fireEvent.click(screen.getByRole("button", { name: /Disconnect/i }));
+    const buttons = await screen.findAllByRole("button", { name: "Disconnect" });
+    fireEvent.click(buttons[buttons.length - 1]!);
+
+    await waitFor(() => expect(profileApi.getProfile).toHaveBeenCalledTimes(1));
+
+    // Switch session to user B before getProfile rejects.
+    useAuthStore.getState().clearAuth();
+    useAuthStore.setState({ user: userB, isAuthenticated: true, accessToken: "tok-b" });
+
+    rejectProfile(new Error("network down"));
+    await Promise.resolve();
+    await new Promise((r) => setTimeout(r, 10));
+
+    expect(onUserRefresh).not.toHaveBeenCalled();
+    useAuthStore.getState().clearAuth();
+  });
+
+  it("ignores post-unlink profile response when returned user id does not match actor", async () => {
+    const userA: UserProfile = {
+      ...baseUser,
+      id: "u-a",
+      oauthAccounts: {
+        google: { connected: false, email: null },
+        github: {
+          connected: true,
+          username: "alice",
+          scopes: ["repo"],
+          hasRepoScope: true,
+        },
+      },
+    };
+    const wrongUser: UserProfile = { ...baseUser, id: "u-other" };
+    useAuthStore.setState({ user: userA, isAuthenticated: true, accessToken: "tok-a" });
+
+    vi.spyOn(authApi, "unlinkGitHub").mockResolvedValueOnce({
+      unlinked: true,
+      provider: "GITHUB",
+    });
+    vi.spyOn(profileApi, "getProfile").mockResolvedValueOnce(wrongUser);
+
+    const onUserRefresh = vi.fn();
+    render(<ConnectedAccountsCard user={userA} onUserRefresh={onUserRefresh} />);
+    fireEvent.click(screen.getByRole("button", { name: /Disconnect/i }));
+    const buttons = await screen.findAllByRole("button", { name: "Disconnect" });
+    fireEvent.click(buttons[buttons.length - 1]!);
+
+    await waitFor(() => expect(profileApi.getProfile).toHaveBeenCalledTimes(1));
+    await new Promise((r) => setTimeout(r, 10));
+
+    expect(onUserRefresh).not.toHaveBeenCalled();
+    useAuthStore.getState().clearAuth();
+  });
+
+  it("stacks Disconnect ConfirmDialog header vertically", async () => {
+    const connectedUser: UserProfile = {
+      ...baseUser,
+      oauthAccounts: {
+        google: { connected: false, email: null },
+        github: {
+          connected: true,
+          username: "octocat",
+          scopes: ["repo"],
+          hasRepoScope: true,
+        },
+      },
+    };
+    render(<ConnectedAccountsCard user={connectedUser} onUserRefresh={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: /Disconnect/i }));
+    const title = await screen.findByText(/Disconnect GitHub account\?/i);
+    expect(title.parentElement?.className).toContain("flex-col");
   });
 });
