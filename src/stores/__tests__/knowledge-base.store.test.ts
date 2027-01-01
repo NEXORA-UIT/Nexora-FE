@@ -343,4 +343,68 @@ describe("useKnowledgeBaseStore", () => {
       vi.useRealTimers();
     }
   });
+
+  it("stops polling immediately, clears stale documents, and sets accessDenied on 200 -> 403", async () => {
+    vi.useFakeTimers();
+    try {
+      const listSpy = vi
+        .spyOn(knowledgeBaseApi, "listDocuments")
+        .mockResolvedValueOnce([makeDoc({ id: "doc-1", fileName: "Release checklist.md", status: "PROCESSING" })])
+        .mockRejectedValueOnce(new ApiError("Forbidden", "FORBIDDEN", 403));
+
+      useKnowledgeBaseStore.setState({
+        activeBoardId: "b-1",
+        documents: [makeDoc({ id: "doc-1", fileName: "Release checklist.md", status: "PROCESSING" })],
+        accessDenied: false,
+      });
+      useKnowledgeBaseStore.getState().pollProcessingDocuments();
+
+      // First poll succeeds (200) -> keeps document and schedules next poll
+      await vi.advanceTimersByTimeAsync(2100);
+      expect(listSpy).toHaveBeenCalledTimes(1);
+      expect(useKnowledgeBaseStore.getState().documents).toHaveLength(1);
+      expect(useKnowledgeBaseStore.getState().accessDenied).toBe(false);
+
+      // Second poll returns 403 -> clears documents, sets accessDenied, stops polling
+      await vi.advanceTimersByTimeAsync(2100);
+      expect(listSpy).toHaveBeenCalledTimes(2);
+      expect(useKnowledgeBaseStore.getState().documents).toEqual([]);
+      expect(useKnowledgeBaseStore.getState().accessDenied).toBe(true);
+      expect(useKnowledgeBaseStore.getState().pollingError).toBeNull();
+
+      // No further polls after 403
+      await vi.advanceTimersByTimeAsync(20000);
+      expect(listSpy).toHaveBeenCalledTimes(2);
+    } finally {
+      useKnowledgeBaseStore.getState().stopPolling();
+      vi.useRealTimers();
+    }
+  });
+
+  it("stops polling, clears documents, and sets accessDenied on RESOURCE_ARCHIVED", async () => {
+    vi.useFakeTimers();
+    try {
+      const listSpy = vi
+        .spyOn(knowledgeBaseApi, "listDocuments")
+        .mockRejectedValueOnce(new ApiError("Board archived", "RESOURCE_ARCHIVED", 409));
+
+      useKnowledgeBaseStore.setState({
+        activeBoardId: "b-1",
+        documents: [makeDoc({ id: "doc-1", status: "PROCESSING" })],
+        accessDenied: false,
+      });
+      useKnowledgeBaseStore.getState().pollProcessingDocuments();
+
+      await vi.advanceTimersByTimeAsync(2100);
+      expect(listSpy).toHaveBeenCalledTimes(1);
+      expect(useKnowledgeBaseStore.getState().documents).toEqual([]);
+      expect(useKnowledgeBaseStore.getState().accessDenied).toBe(true);
+
+      await vi.advanceTimersByTimeAsync(20000);
+      expect(listSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      useKnowledgeBaseStore.getState().stopPolling();
+      vi.useRealTimers();
+    }
+  });
 });

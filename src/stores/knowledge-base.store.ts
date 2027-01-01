@@ -641,7 +641,7 @@ export const useKnowledgeBaseStore = create<KnowledgeBaseState>((set, get) => ({
             } else {
               clearPolling();
             }
-          } catch {
+          } catch (err) {
             if (
               token !== pollToken ||
               !isCurrentAuthSession(session) ||
@@ -651,6 +651,18 @@ export const useKnowledgeBaseStore = create<KnowledgeBaseState>((set, get) => ({
             }
             if (reqId !== documentsRequestSeq) {
               scheduleNext();
+              return;
+            }
+            const denied =
+              err instanceof ApiError && (err.status === 403 || err.code === "RESOURCE_ARCHIVED");
+            if (denied) {
+              clearPolling();
+              set({
+                documents: [],
+                accessDenied: true,
+                errorMessage: formatKbErrorMessage(err, "Failed to load documents."),
+                pollingError: null,
+              });
               return;
             }
             consecutiveErrors += 1;
