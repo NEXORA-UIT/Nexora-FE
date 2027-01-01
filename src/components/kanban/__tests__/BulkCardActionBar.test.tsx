@@ -64,7 +64,8 @@ describe("BulkCardActionBar", () => {
     );
 
     expect(screen.getByText(/3 selected/i)).toBeDefined();
-    expect((container.firstChild as HTMLElement).className).toContain("bottom-20");
+    expect((container.firstChild as HTMLElement).className).toContain("env(safe-area-inset-bottom)");
+    expect((container.firstChild as HTMLElement).className).toContain("md:flex-nowrap");
 
     const moveSelect = screen.getByLabelText(/Move selected cards/i) as HTMLSelectElement;
     fireEvent.change(moveSelect, { target: { value: "l-done" } });

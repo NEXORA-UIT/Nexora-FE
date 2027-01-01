@@ -223,6 +223,9 @@ describe("BoardDetailPage bulk actions integration", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: /Select NX-2/i }));
 
     expect(screen.getByText(/2 selected/i)).toBeTruthy();
+    expect(
+      screen.getByRole("checkbox", { name: /Select NX-1/i }).closest('[aria-disabled="true"]')
+    ).toBeNull();
 
     // Unassignable dropdown lists only Alice (assigned to card-1), not Bob
     const unassignSelect = screen.getByLabelText(/Unassign member from selected cards/i);

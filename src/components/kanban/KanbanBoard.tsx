@@ -92,8 +92,13 @@ const SortableCardItem: React.FC<{
     transition,
   };
 
+  const sortableAttributes = isSelectionMode
+    ? { ...attributes, "aria-disabled": undefined }
+    : attributes;
+  const sortableListeners = isSelectionMode ? undefined : listeners;
+
   return (
-    <div ref={setNodeRef} style={style} {...attributes} {...listeners}>
+    <div ref={setNodeRef} style={style} {...sortableAttributes} {...sortableListeners}>
       <KanbanCard
         card={card}
         onClick={onClick}

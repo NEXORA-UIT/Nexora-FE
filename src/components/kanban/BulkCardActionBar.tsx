@@ -54,16 +54,16 @@ export const BulkCardActionBar: React.FC<BulkCardActionBarProps> = ({
 
   const activeLists = lists.filter((list) => list.status === "ACTIVE");
   const selectClassName =
-    "h-8 rounded-lg border border-neutral-200 bg-white px-2 text-xs font-medium text-neutral-700 outline-none transition-colors hover:border-neutral-300 focus:border-primary-500 disabled:cursor-not-allowed disabled:opacity-50";
+    "h-8 min-w-0 max-w-[7.5rem] truncate rounded-lg border border-neutral-200 bg-white px-2 text-xs font-medium text-neutral-700 outline-none transition-colors hover:border-neutral-300 focus:border-primary-500 disabled:cursor-not-allowed disabled:opacity-50";
 
   return (
     <>
       <div
         role="toolbar"
         aria-label="Bulk card actions"
-        className="fixed bottom-20 left-1/2 z-40 flex max-w-[calc(100vw-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-2xl border border-neutral-200/90 bg-white/95 px-3 py-2.5 shadow-xl backdrop-blur md:bottom-6"
+        className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] left-1/2 z-40 flex w-[calc(100vw-1.5rem)] max-w-[calc(100vw-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-1.5 rounded-2xl border border-neutral-200/90 bg-white/95 px-2.5 py-2 shadow-xl backdrop-blur md:bottom-6 md:w-auto md:max-w-[calc(100vw-2rem)] md:flex-nowrap md:gap-2 md:px-3"
       >
-        <div className="flex items-center gap-1.5 pr-1 text-xs font-semibold text-neutral-900">
+        <div className="flex shrink-0 items-center gap-1.5 whitespace-nowrap pr-1 text-xs font-semibold text-neutral-900">
           {isSubmitting && <Loader2 className="h-3.5 w-3.5 animate-spin text-primary-600" />}
           <span className="tabular-nums">{selectedCount} selected</span>
           {selectedCount >= 50 && (
