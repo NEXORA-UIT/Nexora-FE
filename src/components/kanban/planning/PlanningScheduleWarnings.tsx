@@ -6,12 +6,14 @@ export interface PlanningScheduleWarningsProps {
   warnings: ScheduleWarning[];
   onCardClick: (cardId: string) => void;
   hasActiveFilter?: boolean;
+  incompleteDependencyCount?: number;
 }
 
 export const PlanningScheduleWarnings: React.FC<PlanningScheduleWarningsProps> = ({
   warnings,
   onCardClick,
   hasActiveFilter = false,
+  incompleteDependencyCount = 0,
 }) => {
   const [activeTab, setActiveTab] = React.useState<"ALL" | ScheduleWarningType>("ALL");
 
@@ -71,7 +73,22 @@ export const PlanningScheduleWarnings: React.FC<PlanningScheduleWarningsProps> =
       </div>
 
       {/* Warnings List or Empty State */}
-      {warnings.length === 0 ? (
+      {warnings.length === 0 && incompleteDependencyCount > 0 ? (
+        <div
+          role="status"
+          className="flex items-center gap-3 rounded-lg border border-amber-200 bg-amber-50/70 p-4 text-xs text-amber-900"
+        >
+          <AlertCircle className="h-5 w-5 shrink-0 text-amber-600" aria-hidden="true" />
+          <div>
+            <p className="font-semibold text-amber-950">Dependency status could not be verified</p>
+            <p className="text-amber-800">
+              Blocker checks are incomplete for {incompleteDependencyCount}{" "}
+              {incompleteDependencyCount === 1 ? "card" : "cards"}. Retry loading dependencies to
+              confirm schedule health.
+            </p>
+          </div>
+        </div>
+      ) : warnings.length === 0 ? (
         <div className="flex items-center gap-3 rounded-lg border border-emerald-200 bg-emerald-50/50 p-4 text-xs text-emerald-800">
           <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
           <div>

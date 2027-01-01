@@ -17,6 +17,8 @@ export interface UseBoardPlanningDependenciesResult {
   retry: () => void;
   refreshCardDependencies: (cardId: string) => Promise<void>;
   invalidateCardDependencies: (cardId: string) => void;
+  removeCardDependencyLocally: (cardId: string, dependencyId: string) => void;
+  recordPartialFailure: () => void;
 }
 
 /**
@@ -37,6 +39,7 @@ export function useBoardPlanningDependencies(
   const boardIdRef = React.useRef<string>(boardId);
   const prevBoardIdRef = React.useRef<string>(boardId);
   const requestIdRef = React.useRef<number>(0);
+  const activeBatchCountRef = React.useRef<number>(0);
   const seqRef = React.useRef<number>(0);
   const cardUpdateSeqRef = React.useRef<Map<string, number>>(new Map());
   const lastFullFetchKeyRef = React.useRef<string | null>(null);
@@ -62,6 +65,24 @@ export function useBoardPlanningDependencies(
       next.delete(cardId);
       return next;
     });
+  }, []);
+
+  const removeCardDependencyLocally = React.useCallback((cardId: string, dependencyId: string) => {
+    const seq = ++seqRef.current;
+    cardUpdateSeqRef.current.set(cardId, seq);
+    setDepsMap((prev) => {
+      const existing = prev.get(cardId);
+      if (!existing) return prev;
+      const filtered = existing.filter((dep) => dep.id !== dependencyId);
+      if (filtered.length === existing.length) return prev;
+      const next = new Map(prev);
+      next.set(cardId, filtered);
+      return next;
+    });
+  }, []);
+
+  const recordPartialFailure = React.useCallback(() => {
+    setPartialFailureCount((prev) => prev + 1);
   }, []);
 
   React.useEffect(() => {
@@ -113,6 +134,9 @@ export function useBoardPlanningDependencies(
         knownActiveIdsRef.current.add(id);
       }
       if (targetCardIds.length === 0) {
+        if (activeBatchCountRef.current === 0) {
+          setIsLoading(false);
+        }
         return;
       }
     } else {
@@ -132,6 +156,7 @@ export function useBoardPlanningDependencies(
       return;
     }
 
+    activeBatchCountRef.current += 1;
     setIsLoading(true);
     if (!isIncremental) {
       setPartialFailureCount(0);
@@ -180,7 +205,8 @@ export function useBoardPlanningDependencies(
         setPartialFailureCount((prev) => (isIncremental ? prev + failures : failures));
       })
       .finally(() => {
-        if (!shouldStop()) {
+        activeBatchCountRef.current = Math.max(0, activeBatchCountRef.current - 1);
+        if (!shouldStop() || activeBatchCountRef.current === 0) {
           setIsLoading(false);
         }
       });
@@ -230,6 +256,8 @@ export function useBoardPlanningDependencies(
     retry,
     refreshCardDependencies,
     invalidateCardDependencies,
+    removeCardDependencyLocally,
+    recordPartialFailure,
   };
 }
 

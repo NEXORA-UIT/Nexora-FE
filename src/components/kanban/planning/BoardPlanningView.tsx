@@ -53,7 +53,8 @@ export const BoardPlanningView: React.FC<BoardPlanningViewProps> = ({
     partialFailureCount,
     retry: retryDeps,
     refreshCardDependencies,
-    invalidateCardDependencies,
+    removeCardDependencyLocally,
+    recordPartialFailure,
   } = useBoardPlanningDependencies(boardId, effectiveAllLists, refreshKey, externalDependencySync);
 
   const hydratedAllLists = React.useMemo(
@@ -103,11 +104,11 @@ export const BoardPlanningView: React.FC<BoardPlanningViewProps> = ({
       try {
         await refreshCardDependencies(cardId);
       } catch {
-        // Mutation already succeeded; drop stale hydrated snapshot so updated board state shows through.
-        invalidateCardDependencies(cardId);
+        // Mutation succeeded; retain existing snapshot and surface incomplete state with Retry.
+        recordPartialFailure();
       }
     };
-  }, [onAddDependency, refreshCardDependencies, invalidateCardDependencies]);
+  }, [onAddDependency, refreshCardDependencies, recordPartialFailure]);
 
   const handleDeleteDependency = React.useMemo(() => {
     if (!onDeleteDependency) return undefined;
@@ -116,11 +117,17 @@ export const BoardPlanningView: React.FC<BoardPlanningViewProps> = ({
       try {
         await refreshCardDependencies(cardId);
       } catch {
-        // Mutation already succeeded; drop stale hydrated snapshot so updated board state shows through.
-        invalidateCardDependencies(cardId);
+        // Mutation succeeded; remove only the deleted link so remaining links stay intact until Retry.
+        removeCardDependencyLocally(cardId, dependencyId);
+        recordPartialFailure();
       }
     };
-  }, [onDeleteDependency, refreshCardDependencies, invalidateCardDependencies]);
+  }, [
+    onDeleteDependency,
+    refreshCardDependencies,
+    removeCardDependencyLocally,
+    recordPartialFailure,
+  ]);
 
   return (
     <div className="w-full space-y-6 pb-12 animate-in fade-in-50 duration-200">
@@ -170,6 +177,7 @@ export const BoardPlanningView: React.FC<BoardPlanningViewProps> = ({
           warnings={warnings}
           onCardClick={handleCardClickById}
           hasActiveFilter={hasActiveFilter}
+          incompleteDependencyCount={partialFailureCount}
         />
       </section>
 

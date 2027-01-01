@@ -368,4 +368,42 @@ describe("useBoardPlanningDependencies", () => {
     expect(result.current.dependenciesByCardId.get("c-1")?.[0].id).toBe("dep-strict");
     expect(result.current.dependenciesByCardId.get("c-2")).toEqual([]);
   });
+
+  it("resets isLoading when an added card is removed before its incremental hydration batch settles", async () => {
+    let resolveAdded!: (v: never[]) => void;
+    vi.spyOn(cardApi, "getCardDependencies").mockImplementation((cardId: string) =>
+      cardId === "c-3"
+        ? (new Promise((resolve) => {
+            resolveAdded = resolve;
+          }) as never)
+        : Promise.resolve([])
+    );
+
+    const baseLists = makeLists();
+    const { result, rerender } = renderHook(
+      ({ lists }) => useBoardPlanningDependencies("b-inc", lists, 0),
+      { initialProps: { lists: baseLists } }
+    );
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    // Add c-3 (triggers incremental loading batch), then remove c-3 before it finishes.
+    const withThird: KanbanList[] = [
+      {
+        ...baseLists[0],
+        cards: [
+          ...baseLists[0].cards,
+          { ...baseLists[0].cards[0], id: "c-3", code: "NX-3", title: "Card 3" },
+        ],
+      },
+    ];
+    rerender({ lists: withThird });
+    await waitFor(() => expect(result.current.isLoading).toBe(true));
+
+    rerender({ lists: baseLists });
+    await act(async () => {
+      resolveAdded([]);
+    });
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+  });
 });

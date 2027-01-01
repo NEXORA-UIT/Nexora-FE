@@ -235,9 +235,8 @@ describe("BoardPlanningView Integration Component", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByRole("status").textContent).toContain(
-        "Could not load dependencies for 1 card"
-      );
+    expect(screen.getByText(/Could not load dependencies for 1 card/i)).toBeDefined();
+    expect(screen.getByText(/Dependency status could not be verified/i)).toBeDefined();
     });
 
     fireEvent.click(screen.getByRole("button", { name: /Retry/i }));
@@ -247,7 +246,7 @@ describe("BoardPlanningView Integration Component", () => {
     expect(depsSpy).toHaveBeenCalledTimes(4);
   });
 
-  it("invalidates stale hydrated deps when refreshCardDependencies rejects after mutation", async () => {
+  it("keeps remaining dependency links on DELETE 200 -> GET refresh failure and recovers on Retry", async () => {
     vi.spyOn(boardApi, "getBoardDashboard").mockResolvedValue({
       totalCards: 2,
       completedCards: 1,
@@ -256,7 +255,8 @@ describe("BoardPlanningView Integration Component", () => {
       overdueCards: 0,
       completionRate: 50,
     });
-    vi.spyOn(cardApi, "getCardDependencies")
+    const depsSpy = vi
+      .spyOn(cardApi, "getCardDependencies")
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([
         {
@@ -268,11 +268,32 @@ describe("BoardPlanningView Integration Component", () => {
           prerequisiteStatus: "TODO",
           isCompleted: false,
         },
+        {
+          id: "dep-2",
+          cardId: "card-2",
+          prerequisiteCardId: "card-3",
+          prerequisiteCode: "CARD-3",
+          prerequisiteTitle: "Setup DB",
+          prerequisiteStatus: "TODO",
+          isCompleted: false,
+        },
       ])
-      .mockRejectedValueOnce(new Error("refresh failed"));
+      .mockRejectedValueOnce(new Error("refresh failed"))
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        {
+          id: "dep-2",
+          cardId: "card-2",
+          prerequisiteCardId: "card-3",
+          prerequisiteCode: "CARD-3",
+          prerequisiteTitle: "Setup DB",
+          prerequisiteStatus: "TODO",
+          isCompleted: false,
+        },
+      ]);
 
     const onDelete = vi.fn().mockResolvedValue(undefined);
-    const { rerender } = render(
+    render(
       <BoardPlanningView
         boardId="board-1"
         lists={mockLists}
@@ -284,7 +305,7 @@ describe("BoardPlanningView Integration Component", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText("Blocked by (1)")).toBeDefined();
+      expect(screen.getByText("Blocked by (2)")).toBeDefined();
     });
 
     fireEvent.click(
@@ -294,23 +315,19 @@ describe("BoardPlanningView Integration Component", () => {
 
     await waitFor(() => {
       expect(onDelete).toHaveBeenCalledWith("card-2", "dep-1");
+      // Only dep-1 was dropped locally; dep-2 MUST remain visible and partial failure banner shown.
+      expect(screen.getByText("Blocked by (1)")).toBeDefined();
+      expect(screen.getAllByText("Setup DB").length).toBeGreaterThanOrEqual(1);
+      expect(screen.getByText(/Could not load dependencies for 1 card/i)).toBeDefined();
+      expect(screen.queryByText("All scheduled cards are on track")).toBeNull();
     });
 
-    // Parent board state no longer has dep-1; stale hydrated map must be invalidated.
-    rerender(
-      <BoardPlanningView
-        boardId="board-1"
-        lists={mockLists}
-        allLists={mockLists}
-        canManageDependencies={true}
-        onCardClick={vi.fn()}
-        onDeleteDependency={onDelete}
-      />
-    );
-
+    fireEvent.click(screen.getByRole("button", { name: /Retry/i }));
     await waitFor(() => {
-      expect(screen.queryByText("Blocked by (1)")).toBeNull();
+      expect(screen.queryByText(/Could not load dependencies/i)).toBeNull();
+      expect(screen.getByText("Blocked by (1)")).toBeDefined();
     });
+    expect(depsSpy).toHaveBeenCalledTimes(5);
   });
 
   it("derives filtered warnings against allLists even when prerequisite card is filtered out", async () => {
