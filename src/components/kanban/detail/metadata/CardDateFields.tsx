@@ -11,6 +11,20 @@ export interface CardDateFieldsProps {
   onUpdate: (payload: UpdateCardInput) => Promise<void>;
 }
 
+function toLocalBoundaryIso(value: string, field: "startDate" | "dueDate"): string | null {
+  if (!value) return null;
+  const parts = value.split("-").map(Number);
+  if (parts.length !== 3 || parts.some((n) => Number.isNaN(n))) {
+    return new Date(value).toISOString();
+  }
+  const [year, month, day] = parts;
+  const date =
+    field === "dueDate"
+      ? new Date(year, month - 1, day, 23, 59, 59, 999)
+      : new Date(year, month - 1, day, 0, 0, 0, 0);
+  return date.toISOString();
+}
+
 export const CardDateFields: React.FC<CardDateFieldsProps> = ({
   startDate,
   dueDate,
@@ -24,21 +38,19 @@ export const CardDateFields: React.FC<CardDateFieldsProps> = ({
 
   const handleDateChange = async (field: "startDate" | "dueDate", value: string) => {
     if (inFlightRef.current) return;
-    const isoVal = value ? new Date(value).toISOString() : null;
+    const isoVal = toLocalBoundaryIso(value, field);
 
-    if (field === "dueDate" && isoVal && startDate) {
-      const selectedDueDate = new Date(isoVal);
-      const existingStartDate = new Date(startDate);
-      if (selectedDueDate < existingStartDate) {
+    if (field === "dueDate" && value && startDate) {
+      const existingStartDay = toInputDateValue(startDate);
+      if (existingStartDay && value < existingStartDay) {
         toast.error("Start date must be before or equal to due date.");
         return;
       }
     }
 
-    if (field === "startDate" && isoVal && dueDate) {
-      const selectedStartDate = new Date(isoVal);
-      const existingDueDate = new Date(dueDate);
-      if (selectedStartDate > existingDueDate) {
+    if (field === "startDate" && value && dueDate) {
+      const existingDueDay = toInputDateValue(dueDate);
+      if (existingDueDay && value > existingDueDay) {
         toast.error("Start date must be before or equal to due date.");
         return;
       }
