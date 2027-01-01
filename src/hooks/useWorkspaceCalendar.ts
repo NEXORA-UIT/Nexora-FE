@@ -61,7 +61,14 @@ export function useWorkspaceCalendar() {
   const [error, setError] = React.useState<string | null>(null);
   const [partialFailureCount, setPartialFailureCount] = React.useState(0);
   const loadRequestRef = React.useRef(0);
-  const mutationVersionRef = React.useRef(0);
+  const activeWorkspaceIdRef = React.useRef(activeWorkspaceId);
+  const mutationVersionByWorkspaceRef = React.useRef<Map<string, number>>(new Map());
+  activeWorkspaceIdRef.current = activeWorkspaceId;
+
+  const bumpMutationVersion = React.useCallback((workspaceId: string) => {
+    const prev = mutationVersionByWorkspaceRef.current.get(workspaceId) ?? 0;
+    mutationVersionByWorkspaceRef.current.set(workspaceId, prev + 1);
+  }, []);
 
   const patchCardDates = React.useCallback(
     (
@@ -85,8 +92,11 @@ export function useWorkspaceCalendar() {
 
   const reload = React.useCallback(async () => {
     const requestId = ++loadRequestRef.current;
-    const mutationVersionAtStart = mutationVersionRef.current;
-    if (!activeWorkspaceId) {
+    const workspaceIdAtStart = activeWorkspaceId;
+    const mutationVersionAtStart = workspaceIdAtStart
+      ? (mutationVersionByWorkspaceRef.current.get(workspaceIdAtStart) ?? 0)
+      : 0;
+    if (!workspaceIdAtStart) {
       setBoards([]);
       setLists([]);
       setError("Select a workspace to view its calendar.");
@@ -94,12 +104,20 @@ export function useWorkspaceCalendar() {
       return;
     }
 
+    // Clear previous workspace data immediately so stale lists never show under the new workspace.
+    setBoards([]);
+    setLists([]);
     setIsLoading(true);
     setError(null);
     setPartialFailureCount(0);
     try {
-      const workspaceBoards = await boardApi.getBoards(activeWorkspaceId);
-      if (requestId !== loadRequestRef.current) return;
+      const workspaceBoards = await boardApi.getBoards(workspaceIdAtStart);
+      if (
+        requestId !== loadRequestRef.current ||
+        activeWorkspaceIdRef.current !== workspaceIdAtStart
+      ) {
+        return;
+      }
       setBoards(workspaceBoards);
 
       let failures = 0;
@@ -126,9 +144,12 @@ export function useWorkspaceCalendar() {
           return toKanbanLists(listViewResult.value, blockedCardIds);
         }
       );
+      const currentMutationVersion =
+        mutationVersionByWorkspaceRef.current.get(workspaceIdAtStart) ?? 0;
       if (
         requestId !== loadRequestRef.current ||
-        mutationVersionAtStart !== mutationVersionRef.current
+        activeWorkspaceIdRef.current !== workspaceIdAtStart ||
+        mutationVersionAtStart !== currentMutationVersion
       ) {
         return;
       }
@@ -151,16 +172,19 @@ export function useWorkspaceCalendar() {
       cardId: string,
       dates: { startDate: string | null; dueDate: string | null }
     ): Promise<boolean> => {
+      const originWorkspaceId = activeWorkspaceIdRef.current;
       const fresh = await cardApi.getCardById(cardId);
       // Guard against silently clobbering concurrent schedules since list-view omits updatedAt.
       if (fresh.startDate || fresh.dueDate) {
-        mutationVersionRef.current += 1;
-        patchCardDates(cardId, {
-          startDate: fresh.startDate ?? null,
-          dueDate: fresh.dueDate ?? null,
-          updatedAt: fresh.updatedAt,
-        });
-        toast.warning("This card was already scheduled by someone else. Calendar updated.");
+        if (originWorkspaceId) bumpMutationVersion(originWorkspaceId);
+        if (activeWorkspaceIdRef.current === originWorkspaceId) {
+          patchCardDates(cardId, {
+            startDate: fresh.startDate ?? null,
+            dueDate: fresh.dueDate ?? null,
+            updatedAt: fresh.updatedAt,
+          });
+          toast.warning("This card was already scheduled by someone else. Calendar updated.");
+        }
         return false;
       }
       const updated = await cardApi.updateCard(cardId, {
@@ -168,15 +192,17 @@ export function useWorkspaceCalendar() {
         dueDate: dates.dueDate,
         updatedAt: fresh.updatedAt,
       });
-      mutationVersionRef.current += 1;
-      patchCardDates(cardId, {
-        startDate: updated.startDate ?? dates.startDate,
-        dueDate: updated.dueDate ?? dates.dueDate,
-        updatedAt: updated.updatedAt || fresh.updatedAt,
-      });
+      if (originWorkspaceId) bumpMutationVersion(originWorkspaceId);
+      if (activeWorkspaceIdRef.current === originWorkspaceId) {
+        patchCardDates(cardId, {
+          startDate: updated.startDate ?? dates.startDate,
+          dueDate: updated.dueDate ?? dates.dueDate,
+          updatedAt: updated.updatedAt || fresh.updatedAt,
+        });
+      }
       return true;
     },
-    [patchCardDates]
+    [bumpMutationVersion, patchCardDates]
   );
 
   React.useEffect(() => {
