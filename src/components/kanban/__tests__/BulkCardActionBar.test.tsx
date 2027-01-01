@@ -138,4 +138,75 @@ describe("BulkCardActionBar", () => {
     expect((screen.getByRole("button", { name: /Archive/i }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole("button", { name: /Cancel selection/i }) as HTMLButtonElement).disabled).toBe(true);
   });
+
+  it("closes ConfirmDialog after ARCHIVE transitions isSubmitting false -> true -> false (partial failure & re-selection)", async () => {
+    let resolveArchive!: () => void;
+    const onExecute = vi.fn().mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveArchive = resolve;
+        })
+    );
+
+    const { rerender: rerenderFn } = render(
+      <BulkCardActionBar
+        selectedCount={2}
+        lists={lists}
+        members={members}
+        unassignableMembers={[]}
+        isSubmitting={false}
+        onExecute={onExecute}
+        onCancel={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Archive/i }));
+    expect(await screen.findByText(/Archive 2 cards\?/i)).toBeDefined();
+
+    // Confirm -> simulate parent immediately setting isSubmitting=true
+    const confirmButtons = screen.getAllByRole("button", { name: "Archive" });
+    fireEvent.click(confirmButtons[confirmButtons.length - 1]!);
+    rerenderFn(
+      <BulkCardActionBar
+        selectedCount={2}
+        lists={lists}
+        members={members}
+        unassignableMembers={[]}
+        isSubmitting={true}
+        onExecute={onExecute}
+        onCancel={vi.fn()}
+      />
+    );
+
+    // Resolve while stale closure had isSubmitting=true (partial failure keeps selectedCount=1)
+    resolveArchive();
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    // Now simulate full success (0 selected) then re-selecting 1 card — dialog must stay closed
+    rerenderFn(
+      <BulkCardActionBar
+        selectedCount={0}
+        lists={lists}
+        members={members}
+        unassignableMembers={[]}
+        isSubmitting={false}
+        onExecute={onExecute}
+        onCancel={vi.fn()}
+      />
+    );
+    rerenderFn(
+      <BulkCardActionBar
+        selectedCount={1}
+        lists={lists}
+        members={members}
+        unassignableMembers={[]}
+        isSubmitting={false}
+        onExecute={onExecute}
+        onCancel={vi.fn()}
+      />
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
 });

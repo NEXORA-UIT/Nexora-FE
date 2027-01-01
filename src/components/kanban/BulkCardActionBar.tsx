@@ -44,6 +44,12 @@ export const BulkCardActionBar: React.FC<BulkCardActionBarProps> = ({
 }) => {
   const [isConfirmArchiveOpen, setIsConfirmArchiveOpen] = React.useState(false);
 
+  React.useEffect(() => {
+    if (selectedCount === 0) {
+      setIsConfirmArchiveOpen(false);
+    }
+  }, [selectedCount]);
+
   if (selectedCount === 0) return null;
 
   const activeLists = lists.filter((list) => list.status === "ACTIVE");
@@ -169,9 +175,7 @@ export const BulkCardActionBar: React.FC<BulkCardActionBarProps> = ({
 
       <ConfirmDialog
         open={isConfirmArchiveOpen}
-        onOpenChange={(open) => {
-          if (!isSubmitting) setIsConfirmArchiveOpen(open);
-        }}
+        onOpenChange={setIsConfirmArchiveOpen}
         title={`Archive ${selectedCount} ${selectedCount === 1 ? "card" : "cards"}?`}
         description="Selected cards will be hidden from the active board. You can restore individual cards later."
         confirmLabel="Archive"

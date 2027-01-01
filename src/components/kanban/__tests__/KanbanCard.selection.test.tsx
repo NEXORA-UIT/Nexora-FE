@@ -125,6 +125,12 @@ describe("KanbanCard selection behavior", () => {
     expect(cardEl.className).toContain("ring-2");
     expect(cardEl.className).toContain("ring-primary-500");
 
+    const checkbox = screen.getByRole("checkbox", { name: /Select NX-1/i });
+    expect(checkbox.className).toContain("h-4");
+    expect(checkbox.className).toContain("w-4");
+    expect(checkbox.className).not.toContain("h-4.5");
+    expect(checkbox.className).not.toContain("w-4.5");
+
     rerender(<KanbanCard card={sampleCard} isSelected={false} />);
     expect(screen.queryByRole("checkbox")).toBeNull();
   });

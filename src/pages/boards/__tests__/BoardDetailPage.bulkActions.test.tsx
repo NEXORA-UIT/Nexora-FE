@@ -304,4 +304,96 @@ describe("BoardDetailPage bulk actions integration", () => {
     expect(screen.queryByRole("button", { name: /^Select$/i })).toBeNull();
     expect(screen.queryByRole("toolbar", { name: /Bulk card actions/i })).toBeNull();
   });
+
+  it("ignores stale bulk action responses after switching boards", async () => {
+    const reloadA = vi.fn().mockResolvedValue(undefined);
+    const reloadB = vi.fn().mockResolvedValue(undefined);
+    const boardBCard: KanbanCard = {
+      ...card1,
+      id: "card-b1",
+      boardId: "board-202",
+      listId: "list-b-todo",
+      code: "B2-1",
+      title: "Board B card",
+    };
+    const boardB: BoardDetail = {
+      ...baseBoard,
+      id: "board-202",
+      name: "Board Two",
+      lists: [{ ...todoList, id: "list-b-todo", boardId: "board-202", cards: [boardBCard] }],
+    };
+
+    const hookSpy = vi.spyOn(hooksModule, "useBoardDetail").mockImplementation((id) =>
+      id === "board-202"
+        ? createHookReturn({
+            board: boardB,
+            filteredLists: boardB.lists,
+            allBoardCards: [boardBCard],
+            reload: reloadB,
+          })
+        : createHookReturn({ reload: reloadA })
+    );
+
+    let resolveBoardA!: (value: Awaited<ReturnType<typeof cardApi.bulkUpdateCards>>) => void;
+    vi.spyOn(cardApi, "bulkUpdateCards").mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveBoardA = resolve;
+        })
+    );
+
+    const { rerender } = render(
+      <MemoryRouter initialEntries={["/boards/board-101"]}>
+        <Routes>
+          <Route path="/boards/:boardId" element={<BoardDetailPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: /^Select$/i }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Select NX-1/i }));
+    fireEvent.change(screen.getByLabelText(/Set priority for selected cards/i), {
+      target: { value: "HIGH" },
+    });
+
+    // Swap hook return to board-202 on the same mounted BoardDetailPage instance
+    hookSpy.mockReturnValue(
+      createHookReturn({
+        board: boardB,
+        filteredLists: boardB.lists,
+        allBoardCards: [boardBCard],
+        reload: reloadB,
+      })
+    );
+    rerender(
+      <MemoryRouter initialEntries={["/boards/board-101"]}>
+        <Routes>
+          <Route path="/boards/:boardId" element={<BoardDetailPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+    expect(await screen.findByRole("heading", { name: "Board Two" })).toBeTruthy();
+
+    // On Board B, select B2-1 — controls must NOT be stuck disabled
+    fireEvent.click(screen.getByRole("button", { name: /^Select$/i }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Select B2-1/i }));
+    expect(
+      (screen.getByLabelText(/Set priority for selected cards/i) as HTMLSelectElement).disabled
+    ).toBe(false);
+
+    // Now Board A resolves with a partial failure — must NOT toast, reload, or overwrite Board B selection
+    resolveBoardA({
+      action: "PRIORITY",
+      succeeded: [],
+      failed: [{ cardId: "card-1", code: "CARD_CONFLICT", message: "Stale on Board A" }],
+    });
+
+    await new Promise((r) => setTimeout(r, 20));
+    expect(toast.warning).not.toHaveBeenCalled();
+    expect(reloadA).not.toHaveBeenCalled();
+    expect(reloadB).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole("checkbox", { name: /Select B2-1/i }).getAttribute("aria-checked")
+    ).toBe("true");
+  });
 });

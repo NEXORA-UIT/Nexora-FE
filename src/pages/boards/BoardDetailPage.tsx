@@ -252,7 +252,17 @@ export const BoardDetailPage: React.FC = () => {
       currentUser &&
       (isWorkspaceOwner || currentUserRole === "PM" || currentUserRole === "MEMBER")
   );
-  const [isBulkSubmitting, setIsBulkSubmitting] = React.useState(false);
+  const [submittingBoardId, setSubmittingBoardId] = React.useState<string | null>(null);
+  const boardIdRef = React.useRef<string | undefined>(board?.id);
+  const bulkInFlightRef = React.useRef(false);
+  const bulkRequestSeqRef = React.useRef(0);
+  boardIdRef.current = board?.id;
+  const isBulkSubmitting = Boolean(board?.id && submittingBoardId === board.id);
+  React.useEffect(() => {
+    bulkRequestSeqRef.current += 1;
+    bulkInFlightRef.current = false;
+    setSubmittingBoardId(null);
+  }, [board?.id]);
   const bulkSelection = useBulkCardSelection({
     boardId: board?.id,
     lists: filteredLists,
@@ -285,6 +295,11 @@ export const BoardDetailPage: React.FC = () => {
 
   const handleBulkAction = async (command: BulkActionCommand) => {
     if (!board || !canBulkManage || bulkSelection.selectedIds.size === 0) return;
+    if (bulkInFlightRef.current) return;
+    const requestBoardId = board.id;
+    const requestSeq = ++bulkRequestSeqRef.current;
+    const isCurrentBulkRequest = () =>
+      bulkRequestSeqRef.current === requestSeq && boardIdRef.current === requestBoardId;
     const items: Array<{ cardId: string; updatedAt: string }> = [];
     for (const list of board.lists) {
       for (const card of list.cards) {
@@ -294,13 +309,16 @@ export const BoardDetailPage: React.FC = () => {
       }
     }
     if (items.length === 0) return;
-    setIsBulkSubmitting(true);
+    bulkInFlightRef.current = true;
+    setSubmittingBoardId(requestBoardId);
     try {
-      const res = await cardApi.bulkUpdateCards(board.id, { ...command, items });
+      const res = await cardApi.bulkUpdateCards(requestBoardId, { ...command, items });
+      if (!isCurrentBulkRequest()) return;
       const changedCount = res.succeeded.filter((s) => !s.skipped).length;
       const skippedCount = res.succeeded.filter((s) => s.skipped).length;
       const failedCount = res.failed.length;
       if (changedCount > 0 || failedCount > 0) await reload();
+      if (!isCurrentBulkRequest()) return;
       if (failedCount > 0) {
         const parts: string[] = [];
         if (changedCount > 0) parts.push(`${changedCount} updated`);
@@ -319,9 +337,13 @@ export const BoardDetailPage: React.FC = () => {
         bulkSelection.clearSelection();
       }
     } catch (cause) {
+      if (!isCurrentBulkRequest()) return;
       toast.error(getUserFacingApiError(cause, "Could not complete bulk action."));
     } finally {
-      setIsBulkSubmitting(false);
+      if (isCurrentBulkRequest()) {
+        bulkInFlightRef.current = false;
+        setSubmittingBoardId(null);
+      }
     }
   };
 

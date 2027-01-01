@@ -132,7 +132,7 @@ export const KanbanCard: React.FC<KanbanCardProps> = ({
                   e.stopPropagation();
                   onToggleSelect?.(card, e.shiftKey);
                 }}
-                className={`flex h-4.5 w-4.5 shrink-0 cursor-pointer items-center justify-center rounded border transition-all ${
+                className={`flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded border transition-all ${
                   isSelected
                     ? "border-primary-600 bg-primary-600 text-white opacity-100"
                     : isSelectionMode
