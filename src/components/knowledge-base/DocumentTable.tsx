@@ -127,27 +127,73 @@ export const DocumentTable: React.FC<DocumentTableProps> = ({
         </div>
       )}
 
-      {/* Documents Table */}
+      {/* Documents List / Table */}
       <div className="overflow-hidden rounded-xl border border-neutral-200/80 bg-white shadow-2xs">
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-left">
+        {/* Mobile card list (< md): avoids horizontal scrolling and overlapping sticky actions */}
+        <div className="divide-y divide-neutral-100 md:hidden">
+          {isLoading ? (
+            <div className="py-10 text-center text-xs text-neutral-500">
+              Loading knowledge documents...
+            </div>
+          ) : accessDenied ? (
+            <div className="px-4 py-12 text-center">
+              <Lock className="mx-auto h-8 w-8 text-neutral-300" />
+              <p className="mt-2 text-xs font-semibold text-neutral-700">Access denied</p>
+              <p className="mt-0.5 text-[11px] text-neutral-500">
+                {errorMessage || "You do not have permission to view documents on this board."}
+              </p>
+            </div>
+          ) : filteredDocs.length === 0 ? (
+            <div className="px-4 py-12 text-center">
+              <FileText className="mx-auto h-8 w-8 text-neutral-300" />
+              <p className="mt-2 text-xs font-semibold text-neutral-700">No documents found</p>
+              <p className="mt-0.5 text-[11px] text-neutral-400">
+                {searchQuery || statusFilter !== "ALL"
+                  ? "Try clearing filters or search terms."
+                  : canManage
+                    ? "Upload project specifications or notes to enable AI RAG citations."
+                    : "No documents have been uploaded to this board yet."}
+              </p>
+            </div>
+          ) : (
+            filteredDocs.map((doc) => (
+              <DocumentTableRow
+                key={`mobile-${doc.id}`}
+                variant="card"
+                document={doc}
+                canManage={canManage}
+                isRetrying={retryingIds.includes(doc.id)}
+                onPreview={onPreview}
+                onDownload={onDownload}
+                onRetry={onRetry}
+                onDelete={() =>
+                  onRequestDelete ? onRequestDelete(doc) : setDeleteTarget(doc)
+                }
+              />
+            ))
+          )}
+        </div>
+
+        {/* Tablet & Desktop Table (md+) */}
+        <div className="hidden overflow-x-auto md:block">
+          <table className="w-full table-fixed border-collapse text-left lg:table-auto">
             <thead>
               <tr className="border-b border-neutral-200/80 bg-neutral-50/70 text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
                 <th scope="col" className="py-3 pl-4 pr-3">
                   Document Name
                 </th>
-                <th scope="col" className="px-3 py-3">
+                <th scope="col" className="hidden px-3 py-3 xl:table-cell">
                   Size
                 </th>
                 <th scope="col" className="hidden px-3 py-3 2xl:table-cell">
                   Uploaded
                 </th>
-                <th scope="col" className="whitespace-nowrap px-3 py-3">
-                  Ingestion Status
+                <th scope="col" className="w-[120px] whitespace-nowrap px-3 py-3 lg:w-auto">
+                  Status
                 </th>
                 <th
                   scope="col"
-                  className="sticky right-0 z-10 border-l border-neutral-200/80 bg-neutral-50 py-3 pl-2.5 pr-3 text-right"
+                  className="w-[132px] whitespace-nowrap py-3 pl-2.5 pr-3 text-right lg:w-auto"
                 >
                   Actions
                 </th>

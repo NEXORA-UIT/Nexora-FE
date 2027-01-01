@@ -483,10 +483,10 @@ export const AiAssistantPage: React.FC = () => {
   const isLocked = Boolean(aiDisabledMessage) || !currentBoardId;
 
   return (
-    <div className="mx-auto flex h-[calc(100dvh-4rem)] max-w-7xl flex-col px-4 py-3">
+    <div className="mx-auto flex h-[calc(100dvh-4rem-4.25rem-env(safe-area-inset-bottom))] max-w-7xl flex-col px-2 py-2 sm:px-4 sm:py-3 md:h-[calc(100dvh-4rem)]">
       {/* Header Bar */}
-      <header className="flex shrink-0 flex-col justify-between gap-3 rounded-2xl border border-neutral-200/90 bg-white p-3.5 shadow-xs sm:flex-row sm:items-center sm:p-4">
-        <div className="flex items-center gap-3">
+      <header className="flex shrink-0 flex-col justify-between gap-2 rounded-xl border border-neutral-200/80 bg-white p-2.5 shadow-xs sm:flex-row sm:items-center sm:gap-3 sm:rounded-2xl sm:p-4">
+        <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
           <button
             type="button"
             onClick={() => setIsMobileSidebarOpen(true)}
@@ -495,19 +495,21 @@ export const AiAssistantPage: React.FC = () => {
           >
             <Menu className="h-4 w-4" />
           </button>
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-tr from-primary-600 to-indigo-600 text-white shadow-xs">
-            <Sparkles className="h-5 w-5" />
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-tr from-primary-600 to-indigo-600 text-white shadow-xs sm:h-10 sm:w-10 sm:rounded-2xl">
+            <Sparkles className="h-4 w-4 sm:h-5 sm:w-5" />
           </div>
-          <div>
+          <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-base font-bold text-neutral-900">AI Assistant</h1>
+              <h1 className="truncate text-sm font-bold text-neutral-900 sm:text-base">
+                AI Assistant
+              </h1>
               {pendingProposalCount > 0 && (
                 <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
                   {pendingProposalCount} pending
                 </span>
               )}
             </div>
-            <p className="text-xs text-neutral-500">
+            <p className="hidden truncate text-xs text-neutral-500 sm:block">
               {activeWorkspace
                 ? `Workspace: ${activeWorkspace.name}`
                 : "Intelligent Project Assistant"}
@@ -516,15 +518,17 @@ export const AiAssistantPage: React.FC = () => {
         </div>
 
         {/* Board Context Selector & Actions */}
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-2 rounded-xl border border-neutral-200/90 bg-neutral-50 px-3 py-1.5">
-            <Kanban className="h-4 w-4 shrink-0 text-neutral-500" />
-            <span className="shrink-0 text-xs font-medium text-neutral-500">Board:</span>
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          <div className="flex min-w-0 items-center gap-1.5 rounded-xl border border-neutral-200/90 bg-neutral-50 px-2.5 py-1 sm:gap-2 sm:px-3 sm:py-1.5">
+            <Kanban className="h-3.5 w-3.5 shrink-0 text-neutral-500 sm:h-4 sm:w-4" />
+            <span className="hidden shrink-0 text-xs font-medium text-neutral-500 sm:inline">
+              Board:
+            </span>
             <select
               value={currentBoardId}
               onChange={(e) => handleBoardChange(e.target.value)}
               disabled={isLoadingBoards || activeBoards.length === 0}
-              className="cursor-pointer bg-transparent pr-2 text-xs font-semibold text-neutral-800 outline-none"
+              className="max-w-[140px] cursor-pointer truncate bg-transparent pr-1 text-xs font-semibold text-neutral-800 outline-none sm:max-w-none sm:pr-2"
               aria-label="Select board"
             >
               {activeBoards.length === 0 ? (
@@ -618,7 +622,7 @@ export const AiAssistantPage: React.FC = () => {
       </header>
 
       {/* Main Two-Column Body */}
-      <div className="mt-3 flex min-h-0 flex-1 gap-3">
+      <div className="mt-2 flex min-h-0 flex-1 gap-3 sm:mt-3">
         {/* Desktop Sidebar */}
         <div className="hidden w-72 shrink-0 lg:block">
           <ConversationSidebar
@@ -678,9 +682,9 @@ export const AiAssistantPage: React.FC = () => {
         )}
 
         {/* Chat Panel */}
-        <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-neutral-200/90 bg-white shadow-xs">
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-neutral-200/80 bg-white shadow-xs sm:rounded-2xl">
           {/* Messages Viewport */}
-          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4 sm:p-6">
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3 sm:p-6">
             {isLoadingMessages ? (
               <div className="flex h-full flex-col items-center justify-center gap-2 text-xs text-neutral-500">
                 <Loader2 className="h-6 w-6 animate-spin text-primary-600" />

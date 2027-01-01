@@ -15,6 +15,7 @@ import type { KnowledgeDocument } from "@/types/knowledge-base";
 
 export interface DocumentTableRowProps {
   document: KnowledgeDocument;
+  variant?: "table" | "card";
   canManage?: boolean;
   isRetrying?: boolean;
   onPreview?: (doc: KnowledgeDocument) => void;
@@ -43,6 +44,7 @@ function getFileIcon(ext: string) {
 
 export const DocumentTableRow: React.FC<DocumentTableRowProps> = ({
   document,
+  variant = "table",
   canManage = false,
   isRetrying = false,
   onPreview,
@@ -69,6 +71,102 @@ export const DocumentTableRow: React.FC<DocumentTableRowProps> = ({
           : "Pending indexing";
 
   const hasErrorDetail = document.status === "FAILED" && Boolean(document.errorMessage?.trim());
+  const sizeLabel = formatFileSize(document.fileSize);
+
+  const renderActions = (buttonSizeClass: string) => (
+    <div className="flex items-center justify-end gap-0.5">
+      {onPreview && (
+        <button
+          type="button"
+          onClick={() => onPreview(document)}
+          aria-label={`Preview ${document.fileName}`}
+          title="Preview document"
+          className={`flex ${buttonSizeClass} items-center justify-center rounded-lg text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-800`}
+        >
+          <Eye className="h-4 w-4" />
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={() => onDownload(document)}
+        aria-label={`Download ${document.fileName}`}
+        title="Download document"
+        className={`flex ${buttonSizeClass} items-center justify-center rounded-lg text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-800`}
+      >
+        <Download className="h-4 w-4" />
+      </button>
+      {canManage && document.status === "FAILED" && onRetry && (
+        <button
+          type="button"
+          disabled={isRetrying}
+          onClick={() => onRetry(document)}
+          aria-label={`Retry ${document.fileName}`}
+          title="Retry ingestion"
+          className={`flex ${buttonSizeClass} items-center justify-center rounded-lg text-amber-600 transition-colors hover:bg-amber-50 disabled:opacity-50`}
+        >
+          <RefreshCw className={`h-4 w-4 ${isRetrying ? "animate-spin" : ""}`} />
+        </button>
+      )}
+      {canManage && (
+        <button
+          type="button"
+          onClick={() => onDelete(document.id)}
+          aria-label={`Delete ${document.fileName}`}
+          title="Delete document"
+          className={`flex ${buttonSizeClass} items-center justify-center rounded-lg text-neutral-500 transition-colors hover:bg-rose-50 hover:text-rose-600`}
+        >
+          <Trash2 className="h-4 w-4" />
+        </button>
+      )}
+    </div>
+  );
+
+  if (variant === "card") {
+    return (
+      <div className="space-y-2.5 p-3.5">
+        <div className="flex items-start gap-3">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-neutral-200/80 bg-neutral-50">
+            {getFileIcon(document.fileExtension)}
+          </div>
+          <div className="min-w-0 flex-1">
+            {onPreview ? (
+              <button
+                type="button"
+                onClick={() => onPreview(document)}
+                className="block w-full break-words text-left text-sm font-semibold text-neutral-900 hover:text-primary-700"
+              >
+                {document.fileName}
+              </button>
+            ) : (
+              <p className="break-words text-sm font-semibold text-neutral-900">
+                {document.fileName}
+              </p>
+            )}
+            <p className="mt-0.5 break-words text-[11px] tabular-nums text-neutral-500">
+              {sizeLabel} · {chunkLabel} · {uploaderLabel} · {formattedDate}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <DocumentStatusBadge status={document.status} />
+          {renderActions("h-8 w-8")}
+        </div>
+
+        {hasErrorDetail && (
+          <div className="flex items-start gap-2 rounded-lg bg-rose-50/80 px-2.5 py-2 text-[11px] leading-4 text-rose-700">
+            <AlertCircle
+              className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-500"
+              aria-hidden="true"
+            />
+            <p className="min-w-0 flex-1 whitespace-normal break-words">
+              {document.errorMessage}
+            </p>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <>
@@ -83,7 +181,7 @@ export const DocumentTableRow: React.FC<DocumentTableRowProps> = ({
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-neutral-200/80 bg-neutral-50">
               {getFileIcon(document.fileExtension)}
             </div>
-            <div className="min-w-0 max-w-[160px] xl:max-w-[230px]">
+            <div className="min-w-0 flex-1">
               {onPreview ? (
                 <button
                   type="button"
@@ -98,7 +196,8 @@ export const DocumentTableRow: React.FC<DocumentTableRowProps> = ({
                   {document.fileName}
                 </p>
               )}
-              <p className="tabular-nums text-[11px] text-neutral-500">
+              <p className="break-words tabular-nums text-[11px] text-neutral-500">
+                <span className="xl:hidden">{sizeLabel} · </span>
                 {chunkLabel} · {uploaderLabel}
                 <span className="2xl:hidden"> · {formattedDate}</span>
               </p>
@@ -107,8 +206,8 @@ export const DocumentTableRow: React.FC<DocumentTableRowProps> = ({
         </td>
 
         {/* File Size */}
-        <td className="whitespace-nowrap px-3 py-3.5 text-xs tabular-nums text-neutral-600">
-          {formatFileSize(document.fileSize)}
+        <td className="hidden whitespace-nowrap px-3 py-3.5 text-xs tabular-nums text-neutral-600 xl:table-cell">
+          {sizeLabel}
         </td>
 
         {/* Upload Date */}
@@ -122,52 +221,8 @@ export const DocumentTableRow: React.FC<DocumentTableRowProps> = ({
         </td>
 
         {/* Actions */}
-        <td className="sticky right-0 z-10 whitespace-nowrap border-l border-neutral-100 bg-white py-3.5 pl-2.5 pr-3 text-right text-xs group-hover:bg-neutral-50">
-          <div className="flex items-center justify-end gap-0.5">
-            {onPreview && (
-              <button
-                type="button"
-                onClick={() => onPreview(document)}
-                aria-label={`Preview ${document.fileName}`}
-                title="Preview document"
-                className="flex h-7 w-7 items-center justify-center rounded-lg p-1.5 text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-700"
-              >
-                <Eye className="h-4 w-4" />
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => onDownload(document)}
-              aria-label={`Download ${document.fileName}`}
-              title="Download document"
-              className="flex h-7 w-7 items-center justify-center rounded-lg p-1.5 text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-700"
-            >
-              <Download className="h-4 w-4" />
-            </button>
-            {canManage && document.status === "FAILED" && onRetry && (
-              <button
-                type="button"
-                disabled={isRetrying}
-                onClick={() => onRetry(document)}
-                aria-label={`Retry ${document.fileName}`}
-                title="Retry ingestion"
-                className="flex h-7 w-7 items-center justify-center rounded-lg p-1.5 text-amber-600 transition-colors hover:bg-amber-50 disabled:opacity-50"
-              >
-                <RefreshCw className={`h-4 w-4 ${isRetrying ? "animate-spin" : ""}`} />
-              </button>
-            )}
-            {canManage && (
-              <button
-                type="button"
-                onClick={() => onDelete(document.id)}
-                aria-label={`Delete ${document.fileName}`}
-                title="Delete document"
-                className="flex h-7 w-7 items-center justify-center rounded-lg p-1.5 text-neutral-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
-              >
-                <Trash2 className="h-4 w-4" />
-              </button>
-            )}
-          </div>
+        <td className="whitespace-nowrap py-3.5 pl-2.5 pr-3 text-right text-xs">
+          {renderActions("h-7 w-7")}
         </td>
       </tr>
       {hasErrorDetail && (

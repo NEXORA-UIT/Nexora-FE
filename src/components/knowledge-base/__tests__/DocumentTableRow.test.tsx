@@ -125,7 +125,7 @@ describe("DocumentTableRow", () => {
     expect(onRetry).toHaveBeenCalledWith(failedDoc);
   });
 
-  it("pins Actions column sticky right and folds upload date below 2xl", () => {
+  it("folds size below xl and upload date below 2xl without overlapping sticky actions", () => {
     const { container } = render(
       <table>
         <tbody>
@@ -140,10 +140,11 @@ describe("DocumentTableRow", () => {
       </table>
     );
     const cells = container.querySelectorAll("td");
+    expect(cells[1].className).toContain("hidden");
+    expect(cells[1].className).toContain("xl:table-cell");
     expect(cells[2].className).toContain("hidden");
     expect(cells[2].className).toContain("2xl:table-cell");
-    expect(cells[4].className).toContain("sticky");
-    expect(cells[4].className).toContain("right-0");
+    expect(cells[4].className).not.toContain("sticky");
   });
 
   it("renders long FAILED error messages in a full-width wrapping sub-row without truncation", () => {
@@ -176,5 +177,30 @@ describe("DocumentTableRow", () => {
     const errorParagraph = screen.getByText(longError);
     expect(errorParagraph.className).not.toContain("truncate");
     expect(errorParagraph.className).toContain("break-words");
+  });
+
+  it("renders stacked mobile card layout with wrapped error detail and actions", () => {
+    const failedDoc: KnowledgeDocument = {
+      ...mockDoc,
+      status: "FAILED",
+      errorMessage: "Very long PDF extraction failure message that must wrap cleanly on mobile",
+    };
+    render(
+      <DocumentTableRow
+        variant="card"
+        document={failedDoc}
+        canManage={true}
+        onPreview={vi.fn()}
+        onDownload={vi.fn()}
+        onRetry={vi.fn()}
+        onDelete={vi.fn()}
+      />
+    );
+    expect(screen.getByText("Architecture_Spec.pdf")).toBeDefined();
+    expect(
+      screen.getByText(/Very long PDF extraction failure message that must wrap cleanly on mobile/i)
+    ).toBeDefined();
+    expect(screen.getByLabelText(/Retry Architecture_Spec\.pdf/i)).toBeDefined();
+    expect(screen.getByLabelText(/Delete Architecture_Spec\.pdf/i)).toBeDefined();
   });
 });

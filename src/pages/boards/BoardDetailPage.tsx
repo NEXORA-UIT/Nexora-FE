@@ -196,18 +196,12 @@ export const BoardDetailPage: React.FC = () => {
     return member?.role;
   }, [board, currentUser]);
 
-  // Authoritative role-based permission for card dependencies (PM & Owner only)
+  // Match backend requireBoardWriteAccessInTransaction strictly by verified user ID (never fullName)
   const canManageDependencies = React.useMemo(() => {
-    if (!board) return false;
+    if (!board || !currentUser) return false;
     if (isWorkspaceOwner) return true;
-    const member = (board.members || []).find(
-      (m) =>
-        (currentUser && m.id === currentUser.id) ||
-        (currentUser && m.name === currentUser.fullName)
-    );
-    const role = member?.role;
-    return canUserManageDependencies(role);
-  }, [board, currentUser, isWorkspaceOwner]);
+    return canUserManageDependencies(currentUserRole);
+  }, [board, currentUser, currentUserRole, isWorkspaceOwner]);
 
   const canManageBoard = Boolean(isWorkspaceOwner || currentUserRole === "PM");
 
