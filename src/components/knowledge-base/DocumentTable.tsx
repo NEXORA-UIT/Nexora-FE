@@ -129,8 +129,8 @@ export const DocumentTable: React.FC<DocumentTableProps> = ({
 
       {/* Documents List / Table */}
       <div className="overflow-hidden rounded-xl border border-neutral-200/80 bg-white shadow-2xs">
-        {/* Mobile & Tablet card list (< lg): avoids crushed columns next to the sidebar at 768px */}
-        <div className="divide-y divide-neutral-100 lg:hidden">
+        {/* Mobile, Tablet & Compact Split-Pane card list (< xl): avoids clipped columns beside Ask RAG */}
+        <div className="divide-y divide-neutral-100 xl:hidden">
           {isLoading ? (
             <div className="py-10 text-center text-xs text-neutral-500">
               Loading knowledge documents...
@@ -174,26 +174,26 @@ export const DocumentTable: React.FC<DocumentTableProps> = ({
           )}
         </div>
 
-        {/* Desktop Table (lg+) */}
-        <div className="hidden overflow-x-auto lg:block">
-          <table className="w-full border-collapse text-left">
+        {/* Desktop Table (xl+) with fixed column widths so Document Name truncates instead of overflowing */}
+        <div className="hidden overflow-x-auto xl:block">
+          <table className="w-full table-fixed border-collapse text-left">
             <thead>
               <tr className="border-b border-neutral-200/80 bg-neutral-50/70 text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
                 <th scope="col" className="py-3 pl-4 pr-3">
                   Document Name
                 </th>
-                <th scope="col" className="hidden px-3 py-3 xl:table-cell">
+                <th scope="col" className="hidden w-[84px] px-3 py-3 xl:table-cell">
                   Size
                 </th>
-                <th scope="col" className="hidden px-3 py-3 2xl:table-cell">
+                <th scope="col" className="hidden w-[112px] px-3 py-3 2xl:table-cell">
                   Uploaded
                 </th>
-                <th scope="col" className="w-[120px] whitespace-nowrap px-3 py-3 lg:w-auto">
+                <th scope="col" className="w-[108px] whitespace-nowrap px-3 py-3">
                   Status
                 </th>
                 <th
                   scope="col"
-                  className="w-[132px] whitespace-nowrap py-3 pl-2.5 pr-3 text-right lg:w-auto"
+                  className="w-[136px] whitespace-nowrap py-3 pl-2.5 pr-3 text-right"
                 >
                   Actions
                 </th>
