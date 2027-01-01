@@ -129,8 +129,8 @@ export const DocumentTable: React.FC<DocumentTableProps> = ({
 
       {/* Documents List / Table */}
       <div className="overflow-hidden rounded-xl border border-neutral-200/80 bg-white shadow-2xs">
-        {/* Mobile card list (< md): avoids horizontal scrolling and overlapping sticky actions */}
-        <div className="divide-y divide-neutral-100 md:hidden">
+        {/* Mobile & Tablet card list (< lg): avoids crushed columns next to the sidebar at 768px */}
+        <div className="divide-y divide-neutral-100 lg:hidden">
           {isLoading ? (
             <div className="py-10 text-center text-xs text-neutral-500">
               Loading knowledge documents...
@@ -174,9 +174,9 @@ export const DocumentTable: React.FC<DocumentTableProps> = ({
           )}
         </div>
 
-        {/* Tablet & Desktop Table (md+) */}
-        <div className="hidden overflow-x-auto md:block">
-          <table className="w-full table-fixed border-collapse text-left lg:table-auto">
+        {/* Desktop Table (lg+) */}
+        <div className="hidden overflow-x-auto lg:block">
+          <table className="w-full border-collapse text-left">
             <thead>
               <tr className="border-b border-neutral-200/80 bg-neutral-50/70 text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
                 <th scope="col" className="py-3 pl-4 pr-3">

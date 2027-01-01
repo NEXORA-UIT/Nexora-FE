@@ -706,11 +706,11 @@ export const AiAssistantPage: React.FC = () => {
                 )}
               </div>
             ) : messages.length === 0 ? (
-              <div className="mx-auto flex h-full max-w-xl flex-col items-center justify-center p-6 text-center">
-                <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-3xl bg-primary-50 text-primary-600 shadow-xs">
-                  <Bot className="h-7 w-7" />
+              <div className="mx-auto flex min-h-full max-w-xl flex-col items-center justify-center p-3 text-center sm:p-6">
+                <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-primary-50 text-primary-600 shadow-xs sm:mb-4 sm:h-14 sm:w-14 sm:rounded-3xl">
+                  <Bot className="h-5 w-5 sm:h-7 sm:w-7" />
                 </div>
-                <h2 className="text-lg font-bold text-neutral-800">
+                <h2 className="text-base font-bold text-neutral-800 sm:text-lg">
                   {currentBoard ? `AI Assistant for ${currentBoard.name}` : "AI Assistant"}
                 </h2>
                 <p className="mt-1.5 text-xs leading-relaxed text-neutral-500">
