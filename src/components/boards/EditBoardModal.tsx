@@ -43,12 +43,17 @@ export const EditBoardModal: React.FC<EditBoardModalProps> = ({
     if (isOpen) {
       setName(initialName);
       setDescription(initialDescription || "");
-      setCoverUrl(initialCoverUrl ?? null);
       setCoverError("");
       setCoverImgFailed(false);
       setError("");
     }
-  }, [isOpen, initialName, initialDescription, initialCoverUrl]);
+  }, [isOpen, initialName, initialDescription]);
+
+  React.useEffect(() => {
+    if (isOpen) {
+      setCoverUrl(initialCoverUrl ?? null);
+    }
+  }, [isOpen, initialCoverUrl]);
 
   React.useEffect(() => {
     setCoverImgFailed(false);
@@ -205,9 +210,11 @@ export const EditBoardModal: React.FC<EditBoardModalProps> = ({
                     <div className="absolute -right-7 -top-12 h-36 w-36 rounded-full border border-white/40" />
                     <div className="absolute -right-1 -top-6 h-24 w-24 rounded-full border border-white/40" />
                     <div className="absolute bottom-0 left-0 h-1 w-full bg-primary-500" />
-                    <div className="relative z-10 flex h-full items-center justify-center gap-1.5 text-xs font-medium text-neutral-600/90">
-                      <ImageIcon className="h-4 w-4" aria-hidden="true" />
-                      <span>{initialCoverColor ? "Using color cover" : "Default cover"}</span>
+                    <div className="relative z-10 flex h-full items-center justify-center">
+                      <span className="inline-flex items-center gap-1.5 rounded-lg border border-white/70 bg-white/85 px-2.5 py-1 text-xs font-medium text-neutral-700 shadow-2xs backdrop-blur-xs">
+                        <ImageIcon className="h-4 w-4" aria-hidden="true" />
+                        <span>{initialCoverColor ? "Using color cover" : "Default cover"}</span>
+                      </span>
                     </div>
                   </>
                 )}

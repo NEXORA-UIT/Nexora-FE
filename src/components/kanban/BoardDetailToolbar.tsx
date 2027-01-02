@@ -11,6 +11,7 @@ import {
   Sparkles,
   CheckSquare,
   Upload,
+  Trash2,
   Loader2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -155,7 +156,10 @@ export const BoardDetailToolbar: React.FC<BoardDetailToolbarProps> = ({
             <span aria-hidden="true" className="hidden sm:inline">Background</span>
             <span
               aria-hidden="true"
-              className="h-4 w-5 rounded border border-black/10"
+              title={backgroundUrl ? "Fallback preset (custom image active)" : undefined}
+              className={`h-4 w-5 rounded border border-black/10 transition-opacity ${
+                backgroundUrl ? "opacity-50" : ""
+              }`}
               style={{ background: (BOARD_BACKGROUNDS[backgroundPreset] ?? BOARD_BACKGROUNDS.aurora).swatch }}
             />
             <select
@@ -193,7 +197,7 @@ export const BoardDetailToolbar: React.FC<BoardDetailToolbarProps> = ({
                 className="h-8 gap-1.5 rounded-lg border-neutral-200/90 bg-white px-2.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50"
               >
                 <Upload className="h-3.5 w-3.5 text-neutral-500" aria-hidden="true" />
-                <span className="hidden sm:inline">{backgroundUrl ? "Replace bg" : "Upload bg"}</span>
+                <span className="hidden sm:inline">{backgroundUrl ? "Replace" : "Upload"}</span>
               </Button>
             </>
           )}
@@ -211,7 +215,7 @@ export const BoardDetailToolbar: React.FC<BoardDetailToolbarProps> = ({
               title="Remove custom background image"
               className="h-8 gap-1 rounded-lg border-neutral-200/90 bg-white px-2 text-xs font-medium text-error-600 hover:bg-error-50 hover:text-error-700"
             >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
+              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
               <span className="hidden md:inline">Remove</span>
             </Button>
           )}

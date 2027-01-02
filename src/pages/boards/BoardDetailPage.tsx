@@ -434,6 +434,34 @@ export const BoardDetailPage: React.FC = () => {
     }
   };
 
+  const handleUploadCoverFile = async (file: File): Promise<string | null> => {
+    if (!board || !canManageBoard || isEditDisabled) {
+      throw new Error("You do not have permission to edit the board cover.");
+    }
+    if (!workspace || !assertWorkspaceIsOperable(workspace, "modify")) {
+      throw new Error(
+        isWorkspaceArchivedVal
+          ? "Cannot modify boards in an archived workspace."
+          : "This workspace is frozen and cannot be modified."
+      );
+    }
+    return handleUploadBoardCover(file);
+  };
+
+  const handleDeleteCoverImage = async (): Promise<void> => {
+    if (!board || !canManageBoard || isEditDisabled) {
+      throw new Error("You do not have permission to edit the board cover.");
+    }
+    if (!workspace || !assertWorkspaceIsOperable(workspace, "modify")) {
+      throw new Error(
+        isWorkspaceArchivedVal
+          ? "Cannot modify boards in an archived workspace."
+          : "This workspace is frozen and cannot be modified."
+      );
+    }
+    await handleDeleteBoardCover();
+  };
+
   const handleArchiveOrRestoreBoard = () => {
     if (!board || !canManageBoard || !workspace || !assertWorkspaceIsOperable(workspace)) return;
     setConfirmBoardAction(board.status === "ARCHIVED" ? "restore" : "archive");
@@ -841,8 +869,8 @@ export const BoardDetailPage: React.FC = () => {
               initialDescription={board.description}
               initialCoverColor={board.coverColor}
               initialCoverUrl={board.coverUrl}
-              onUploadCover={handleUploadBoardCover}
-              onDeleteCover={handleDeleteBoardCover}
+              onUploadCover={handleUploadCoverFile}
+              onDeleteCover={handleDeleteCoverImage}
               isCoverDisabled={!canManageBoard || isEditDisabled}
               coverDisabledReason={
                 !canManageBoard

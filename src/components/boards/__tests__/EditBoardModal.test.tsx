@@ -279,4 +279,42 @@ describe("EditBoardModal", () => {
       expect(onDeleteCover).toHaveBeenCalled();
     });
   });
+
+  it("preserves unsaved name and description edits when initialCoverUrl updates while open", () => {
+    const { rerender } = render(
+      <EditBoardModal
+        isOpen={true}
+        onClose={vi.fn()}
+        onSubmit={vi.fn()}
+        initialName="Original Name"
+        initialDescription="Original Description"
+        initialCoverUrl={null}
+        onUploadCover={vi.fn()}
+        onDeleteCover={vi.fn()}
+      />
+    );
+
+    const nameInput = screen.getByLabelText(/Board Name/i) as HTMLInputElement;
+    const descInput = screen.getByLabelText(/Description/i) as HTMLTextAreaElement;
+
+    fireEvent.change(nameInput, { target: { value: "Unsaved Name" } });
+    fireEvent.change(descInput, { target: { value: "Unsaved Description" } });
+
+    rerender(
+      <EditBoardModal
+        isOpen={true}
+        onClose={vi.fn()}
+        onSubmit={vi.fn()}
+        initialName="Original Name"
+        initialDescription="Original Description"
+        initialCoverUrl="https://cdn.example.com/new-cover.png"
+        onUploadCover={vi.fn()}
+        onDeleteCover={vi.fn()}
+      />
+    );
+
+    expect(nameInput.value).toBe("Unsaved Name");
+    expect(descInput.value).toBe("Unsaved Description");
+    expect(screen.getByRole("button", { name: /Remove Cover/i })).toBeTruthy();
+  });
 });
