@@ -114,11 +114,19 @@ export const WikiHomeView: React.FC<WikiHomeViewProps> = ({
     .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())
     .slice(0, 6);
 
-  const pinnedPages = visiblePages.filter((p) => pinnedIds.has(p.id) || p.isPinned);
+  const pinnedPages = visiblePages.filter((p) => pinnedIds.has(p.id));
   const stalePages = visiblePages.filter((p) => Boolean(p.isPotentiallyStale));
 
   const scopeLabelFor = (page: WikiPageSummary) =>
     page.boardId ? scopeByBoardId.get(page.boardId) || "Board" : "Workspace";
+
+  if (normalizedQuery && visiblePages.length === 0) {
+    return (
+      <div className="rounded-lg border border-slate-200/80 bg-white px-6 py-10 text-center text-sm text-slate-500">
+        No pages match &ldquo;{searchQuery.trim()}&rdquo;.
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-8">
@@ -127,7 +135,7 @@ export const WikiHomeView: React.FC<WikiHomeViewProps> = ({
         <h2 className="text-sm font-medium text-slate-900">Continue reading</h2>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {recentPages.map((page) => {
-            const isPinned = pinnedIds.has(page.id) || page.isPinned;
+            const isPinned = pinnedIds.has(page.id);
             return (
               <article
                 key={page.id}
