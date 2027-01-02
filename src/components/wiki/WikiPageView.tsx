@@ -126,7 +126,7 @@ export const WikiPageView: React.FC<WikiPageViewProps> = ({
       </header>
 
       {/* Body */}
-      <div className="prose prose-sm mt-6 max-w-none text-neutral-800">
+      <div className="mt-6 space-y-3 text-sm leading-6 max-w-none text-neutral-800">
         {page.contentMarkdown.trim() ? (
           <SafeMarkdown content={page.contentMarkdown} />
         ) : (
