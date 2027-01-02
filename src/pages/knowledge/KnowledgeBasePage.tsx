@@ -801,7 +801,7 @@ export const KnowledgeBasePage: React.FC = () => {
     if (!document) {
       await loadDocuments(targetBoardId);
       const state = useKnowledgeBaseStore.getState();
-      if (state.activeBoardId !== activeBoardId) return;
+      if (state.activeBoardId !== targetBoardId) return;
       document = state.documents.find(d => d.id === id);
     }
     if (document) setPreviewTarget({ document, initialPage: null });
