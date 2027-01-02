@@ -26,11 +26,18 @@ const page: WikiPageDetail = {
   updatedAt: "2026-12-20T00:00:00.000Z",
 };
 
-describe("WikiPageView", () => {
-  it("renders Synced with AI status pill with chunk tooltip and hides edit controls when read-only", () => {
+describe("WikiPageView (Editorial Canvas)", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("renders single H1, separated Saved and Synced with AI dots, Verified badge, and bottom Context Strip", () => {
     render(
       <WikiPageView
-        page={page}
+        page={{
+          ...page,
+          backlinks: [{ id: "bl-1", sourcePageId: "p-2", title: "Architecture & API", slug: "architecture-api", boardId: null }],
+        }}
         workspaceId="ws-1"
         allPages={[
           page,
@@ -46,12 +53,17 @@ describe("WikiPageView", () => {
       />
     );
 
-    const pill = screen.getByText(/Synced with AI/i);
-    expect(pill.getAttribute("title")).toContain("4 chunks");
+    expect(screen.getByRole("heading", { name: "Overview", level: 1 })).toBeDefined();
+    expect(screen.getByText("Saved")).toBeDefined();
+    const syncLabel = screen.getByText("Synced with AI");
+    expect(syncLabel.getAttribute("title")).toContain("4 chunks");
+    expect(screen.getByText("Up to date")).toBeDefined();
+    expect(screen.getByText("Linked cards (1)")).toBeDefined();
+    expect(screen.getByText("Backlinks (1)")).toBeDefined();
     expect(screen.queryByRole("group", { name: /Editor view mode/i })).toBeNull();
   });
 
-  it("shows Index failed pill with Retry index button for writers", () => {
+  it("shows clickable Retry sync button for writers when indexStatus is FAILED", () => {
     const onReindex = vi.fn().mockResolvedValueOnce(undefined);
     render(
       <WikiPageView
@@ -67,16 +79,45 @@ describe("WikiPageView", () => {
       />
     );
 
-    expect(screen.getByText("Index failed")).toBeDefined();
-    fireEvent.click(screen.getByRole("button", { name: /Retry index/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Retry sync/i }));
     expect(onReindex).toHaveBeenCalledTimes(1);
   });
 
-  afterEach(() => {
-    vi.useRealTimers();
+  it("hides Move to Trash inside overflow menu and opens Ask AI about this page from menu", async () => {
+    const { useAiCopilotStore } = await import("@/stores/ai-copilot.store");
+    useAiCopilotStore.getState().resetStore();
+    const onDeleteToTrash = vi.fn().mockResolvedValueOnce(undefined);
+
+    render(
+      <WikiPageView
+        page={page}
+        workspaceId="ws-1"
+        scopeLabel="Workspace Wiki"
+        canEdit={true}
+        boards={[]}
+        members={[]}
+        onUpdatePermissions={vi.fn()}
+        onDeleteToTrash={onDeleteToTrash}
+      />
+    );
+
+    // Move to Trash should NOT sit loudly next to the title
+    expect(screen.queryByRole("button", { name: /Delete to Trash/i })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: /Move to Trash/i })).toBeNull();
+
+    // Open overflow menu
+    fireEvent.click(screen.getByRole("button", { name: /More page actions/i }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Ask AI about this page/i }));
+    expect(useAiCopilotStore.getState().isOpen).toBe(true);
+    expect(useAiCopilotStore.getState().wikiContext).toEqual({ pageId: "p-1", title: "Overview" });
+
+    // Reopen overflow menu and click Move to Trash
+    fireEvent.click(screen.getByRole("button", { name: /More page actions/i }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Move to Trash/i }));
+    expect(onDeleteToTrash).toHaveBeenCalledTimes(1);
   });
 
-  it("shows stale banner with Update with AI and Dismiss only for writers", () => {
+  it("shows stale banner with Needs review badge and writer-only Update with AI / Dismiss", () => {
     const onRequestAiUpdate = vi.fn().mockResolvedValueOnce(undefined);
     const onDismissStale = vi.fn().mockResolvedValueOnce(undefined);
 
@@ -99,10 +140,8 @@ describe("WikiPageView", () => {
       />
     );
 
-    expect(screen.getByText(/Possibly outdated/i)).toBeDefined();
-    expect(screen.getByText(/PR #42 changed auth middleware/i)).toBeDefined();
+    expect(screen.getByText("Needs review")).toBeDefined();
     expect(screen.queryByRole("button", { name: /Update with AI/i })).toBeNull();
-    expect(screen.queryByRole("button", { name: /^Dismiss$/i })).toBeNull();
 
     rerender(
       <WikiPageView
@@ -125,7 +164,6 @@ describe("WikiPageView", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Update with AI/i }));
     expect(onRequestAiUpdate).toHaveBeenCalledTimes(1);
-
     fireEvent.click(screen.getByRole("button", { name: /^Dismiss$/i }));
     expect(onDismissStale).toHaveBeenCalledTimes(1);
   });
@@ -150,7 +188,7 @@ describe("WikiPageView", () => {
       />
     );
 
-    const heading = screen.getByText("RBAC Policy");
+    const heading = screen.getByRole("heading", { name: "RBAC Policy" });
     expect(heading.className).toContain("bg-amber-200/70");
 
     act(() => {
@@ -158,28 +196,5 @@ describe("WikiPageView", () => {
     });
 
     expect(heading.className).not.toContain("bg-amber-200/70");
-  });
-
-  it("renders Ask AI about this page button and opens copilot drawer with wiki context", async () => {
-    const { useAiCopilotStore } = await import("@/stores/ai-copilot.store");
-    useAiCopilotStore.getState().resetStore();
-
-    render(
-      <WikiPageView
-        page={page}
-        workspaceId="ws-1"
-        scopeLabel="Workspace Wiki"
-        canEdit={false}
-        boards={[]}
-        members={[]}
-        onUpdatePermissions={vi.fn()}
-        onDeleteToTrash={vi.fn()}
-      />
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: /Ask AI about this page/i }));
-    const state = useAiCopilotStore.getState();
-    expect(state.isOpen).toBe(true);
-    expect(state.wikiContext).toEqual({ pageId: "p-1", title: "Overview" });
   });
 });

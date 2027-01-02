@@ -987,6 +987,15 @@ export const KnowledgeBasePage: React.FC = () => {
               void loadWikiTree(resolvedWorkspaceId);
               toast.success(`Restored to v${updated.version}.`);
             }}
+            onFetchLatest={async () => {
+              const targetWorkspaceId = resolvedWorkspaceId;
+              const targetPageId = activeWikiPage.id;
+              try {
+                return await wikiApi.getPage(targetWorkspaceId, targetPageId);
+              } catch {
+                return null;
+              }
+            }}
             onReloadLatest={async () => {
               const targetWorkspaceId = resolvedWorkspaceId;
               const targetPageId = activeWikiPage.id;

@@ -160,7 +160,7 @@ describe("KnowledgeBasePage (Horizontal Wiki Shell)", () => {
       parentId: null,
       slug: "arch-spec",
       title: "Architecture Spec",
-      contentMarkdown: "# Architecture Spec\nClean design.",
+      contentMarkdown: "Clean design.",
       visibility: "WORKSPACE",
       allowedUserIds: [],
       allowedFunctionalRoles: [],
@@ -181,7 +181,7 @@ describe("KnowledgeBasePage (Horizontal Wiki Shell)", () => {
     renderPage("/knowledge/pages/page-123");
 
     expect(
-      await screen.findByRole("heading", { name: "Architecture Spec", level: 2 })
+      await screen.findByRole("heading", { name: "Architecture Spec", level: 1 })
     ).toBeDefined();
   });
 
