@@ -105,6 +105,7 @@ export const KnowledgeBasePage: React.FC = () => {
   const [isWikiTreeLoading, setIsWikiTreeLoading] = React.useState(false);
   const [isSeedingWiki, setIsSeedingWiki] = React.useState(false);
   const [isCreatingWikiPage, setIsCreatingWikiPage] = React.useState(false);
+  const wikiTreeRequestRef = React.useRef(0);
 
   // Playbook states (static guides)
   const [query, setQuery] = React.useState("");
@@ -195,24 +196,27 @@ export const KnowledgeBasePage: React.FC = () => {
   );
   const resolvedWorkspaceId = activeBoard?.workspaceId || workspace?.id || "";
 
-  // Resolve RBAC: Workspace OWNER or Board PM (only when activeBoard matches activeBoardId)
+  // Resolve workspace membership even when there are no active boards. Board PM
+  // permissions remain scoped to the selected active board.
   React.useEffect(() => {
-    if (!activeBoard || !currentUserId) {
+    if (!resolvedWorkspaceId || !currentUserId) {
+      setIsWorkspaceOwner(false);
+      setWorkspaceMembers([]);
       setCanManageDocuments(false);
       return;
     }
 
-    const boardIdForCheck = activeBoard.id;
-    const workspaceIdForCheck = activeBoard.workspaceId || resolvedWorkspaceId;
+    const workspaceIdForCheck = resolvedWorkspaceId;
+    const boardIdForCheck = activeBoard?.id;
     let cancelled = false;
+    setIsWorkspaceOwner(false);
+    setWorkspaceMembers([]);
     setCanManageDocuments(false);
 
     void (async () => {
       const [boardMembersResult, wsMembersResult] = await Promise.allSettled([
-        boardApi.getBoardMembers(boardIdForCheck),
-        workspaceIdForCheck
-          ? workspaceApi.listWorkspaceMembers(workspaceIdForCheck, { bypassCache: true })
-          : Promise.resolve({ items: [] }),
+        boardIdForCheck ? boardApi.getBoardMembers(boardIdForCheck) : Promise.resolve([]),
+        workspaceApi.listWorkspaceMembers(workspaceIdForCheck, { bypassCache: true }),
       ]);
       if (cancelled) return;
 
@@ -246,9 +250,10 @@ export const KnowledgeBasePage: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [activeBoard, resolvedWorkspaceId, currentUserId]);
+  }, [activeBoard?.id, resolvedWorkspaceId, currentUserId]);
 
   const loadWikiTree = React.useCallback(async (wsId: string) => {
+    const requestId = ++wikiTreeRequestRef.current;
     if (!wsId) {
       setWorkspacePages([]);
       setBoardSpaces([]);
@@ -257,19 +262,22 @@ export const KnowledgeBasePage: React.FC = () => {
     setIsWikiTreeLoading(true);
     try {
       const tree = await wikiApi.getTree(wsId);
+      if (requestId !== wikiTreeRequestRef.current) return;
       setWorkspacePages(tree.workspacePages ?? []);
       setBoardSpaces(tree.boardSpaces ?? []);
     } catch {
+      if (requestId !== wikiTreeRequestRef.current) return;
       // Keep shell usable even if wiki backend endpoint isn't live yet
       setWorkspacePages([]);
       setBoardSpaces([]);
     } finally {
-      setIsWikiTreeLoading(false);
+      if (requestId === wikiTreeRequestRef.current) setIsWikiTreeLoading(false);
     }
   }, []);
 
   React.useEffect(() => {
     if (!resolvedWorkspaceId) {
+      wikiTreeRequestRef.current += 1;
       setWorkspacePages([]);
       setBoardSpaces([]);
       setTrashPages([]);
@@ -277,6 +285,10 @@ export const KnowledgeBasePage: React.FC = () => {
       setActiveWikiPage(null);
       return;
     }
+    setWikiView({ kind: "home" });
+    setActiveWikiPage(null);
+    setTrashPages([]);
+    setGraphData(null);
     void loadWikiTree(resolvedWorkspaceId);
   }, [resolvedWorkspaceId, loadWikiTree]);
 
@@ -367,7 +379,8 @@ export const KnowledgeBasePage: React.FC = () => {
   const handleUpdateWikiPermissions = async (payload: UpdateWikiPageInput) => {
     if (!resolvedWorkspaceId || !activeWikiPage) return;
     const updated = await wikiApi.updatePage(resolvedWorkspaceId, activeWikiPage.id, payload);
-    setActiveWikiPage((prev) => (prev ? { ...prev, ...updated } : updated));
+    const targetPageId = activeWikiPage.id;
+    setActiveWikiPage((prev) => (prev?.id === targetPageId ? { ...prev, ...updated } : prev));
     await loadWikiTree(resolvedWorkspaceId);
     toast.success("Page permissions updated.");
   };
@@ -404,7 +417,7 @@ export const KnowledgeBasePage: React.FC = () => {
     activeWikiPage &&
       (isWorkspaceOwner ||
         activeWikiPage.createdBy === currentUserId ||
-        (activeWikiPage.boardId === activeBoardId && canManageDocuments))
+        (activeWikiPage.boardId === activeBoard?.id && canManageDocuments))
   );
 
   const activeWikiScopeLabel = React.useMemo(() => {
@@ -720,7 +733,7 @@ export const KnowledgeBasePage: React.FC = () => {
                       </div>
                       <div className="text-xs text-neutral-400">{page.slug}</div>
                     </div>
-                    <Button
+                    {(isWorkspaceOwner || (page.boardId === activeBoard?.id && canManageDocuments)) && <Button
                       type="button"
                       variant="outline"
                       size="sm"
@@ -729,7 +742,7 @@ export const KnowledgeBasePage: React.FC = () => {
                     >
                       <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                       Restore
-                    </Button>
+                    </Button>}
                   </li>
                 ))}
               </ul>

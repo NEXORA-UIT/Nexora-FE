@@ -77,7 +77,14 @@ export const WikiPermissionPicker: React.FC<WikiPermissionPickerProps> = ({
       setAllowedRoles(page.allowedFunctionalRoles ?? []);
       setError("");
     }
-  }, [isOpen, page, boards]);
+  }, [
+    isOpen,
+    page.id,
+    page.visibility,
+    page.boardId,
+    page.allowedUserIds,
+    page.allowedFunctionalRoles,
+  ]);
 
   if (!canEdit) {
     return <WikiVisibilityBadge visibility={page.visibility} />;
@@ -107,7 +114,7 @@ export const WikiPermissionPicker: React.FC<WikiPermissionPickerProps> = ({
       await onSave({
         version: page.version,
         visibility,
-        boardId: visibility === "BOARD" ? boardId : page.boardId,
+        boardId: visibility === "BOARD" ? boardId : null,
         allowedUserIds: visibility === "RESTRICTED" ? allowedUserIds : [],
         allowedFunctionalRoles: visibility === "RESTRICTED" ? allowedRoles : [],
       });
