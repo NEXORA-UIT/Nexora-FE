@@ -108,8 +108,13 @@ export const ProfileInformationCard: React.FC<ProfileInformationCardProps> = ({
         bio: data.bio.trim() || null,
       });
 
-      setUser(updatedUser);
-      onUpdateSuccess?.(updatedUser);
+      const latestUser = useAuthStore.getState().user;
+      const mergedUser = {
+        ...updatedUser,
+        oauthAccounts: updatedUser.oauthAccounts ?? latestUser?.oauthAccounts,
+      };
+      setUser(mergedUser);
+      onUpdateSuccess?.(mergedUser);
       setSuccessMessage("Profile information updated successfully.");
       reset({
         fullName: updatedUser.fullName,

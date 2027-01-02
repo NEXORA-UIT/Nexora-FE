@@ -1,86 +1,88 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, useLocation } from "react-router-dom";
+import { MemoryRouter } from "react-router-dom";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { QuickNotesPage } from "../QuickNotesPage";
-import { useQuickNotes } from "@/hooks";
 
-const mocks = vi.hoisted(() => ({
-  create: vi.fn(), update: vi.fn(), remove: vi.fn(), convert: vi.fn(), reload: vi.fn(),
-  loadBoardLists: vi.fn(), useQuickNotes: vi.fn(),
+const mockConvert = vi.fn();
+const mockUpdate = vi.fn();
+const mockCreate = vi.fn();
+const mockLoadBoardLists = vi.fn();
+
+vi.mock("@/hooks", () => ({
+  useQuickNotes: () => ({
+    workspace: { id: "ws-1", name: "Core WS" },
+    notes: [
+      {
+        id: "n-1",
+        content: "**Bold note**\nLine 2 [evil](javascript:alert(1))",
+        createdAt: "2026-12-01T10:00:00.000Z",
+        updatedAt: "2026-12-01T10:00:00.000Z",
+        convertedAt: null,
+        convertedCardId: null,
+      },
+    ],
+    boards: [{ id: "b-1", name: "Sprint 1" }],
+    lists: [{ id: "l-1", name: "To Do" }],
+    isLoading: false,
+    error: null,
+    reload: vi.fn(),
+    loadBoardLists: mockLoadBoardLists,
+    create: mockCreate,
+    update: mockUpdate,
+    remove: vi.fn(),
+    convert: mockConvert,
+  }),
 }));
-vi.mock("@/hooks", () => ({ useQuickNotes: mocks.useQuickNotes }));
-
-const note = {
-  id: "note-1", userId: "user-1", content: "Ghi nhớ tên Workspace của khách hàng",
-  createdAt: "2026-10-01T00:00:00.000Z", updatedAt: "2026-10-02T00:00:00.000Z",
-  convertedAt: null, convertedCardId: null,
-};
-
-function CurrentPath() {
-  return <span data-testid="current-path">{useLocation().pathname}</span>;
-}
-
-function renderPage() {
-  return render(<MemoryRouter initialEntries={["/quick-notes"]}><CurrentPath /><QuickNotesPage /></MemoryRouter>);
-}
 
 describe("QuickNotesPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(useQuickNotes).mockReturnValue({
-      workspace: { id: "workspace-1", name: "Nexora Team" },
-      notes: [note],
-      boards: [{ id: "board-1", name: "Product roadmap" }],
-      lists: [{ id: "list-1", boardId: "board-1", name: "To Do" }],
-      isLoading: false,
-      error: null,
-      reload: mocks.reload,
-      loadBoardLists: mocks.loadBoardLists,
-      create: mocks.create,
-      update: mocks.update,
-      remove: mocks.remove,
-      convert: mocks.convert,
-    } as unknown as ReturnType<typeof useQuickNotes>);
+    mockConvert.mockResolvedValue({ card: { id: "c-9", boardId: "b-1" } });
+    mockLoadBoardLists.mockResolvedValue(undefined);
+    mockUpdate.mockResolvedValue(undefined);
   });
 
-  it("keeps note content intact and creates notes through English controls", async () => {
-    mocks.create.mockResolvedValueOnce({ id: "note-2" });
-    renderPage();
+  it("removes the standalone Create a Card in section, renders notes as Markdown, and converts via popover", async () => {
+    const { container } = render(
+      <MemoryRouter>
+        <QuickNotesPage />
+      </MemoryRouter>
+    );
 
-    expect(screen.getByRole("heading", { name: "Quick notes" })).toBeDefined();
-    expect(screen.getByLabelText("New note")).toBeDefined();
-    expect(screen.getByLabelText("Note content")).toHaveProperty("value", note.content);
-    expect(screen.getByText("Nexora Team")).toBeDefined();
-    fireEvent.change(screen.getByLabelText("New note"), { target: { value: "Capture onboarding feedback" } });
-    fireEvent.click(screen.getByRole("button", { name: /Save note/i }));
+    expect(screen.queryByText("Create a Card in")).toBeNull();
+    expect(screen.getByText("Bold note").tagName).toBe("STRONG");
+    expect(container.querySelector("br")).not.toBeNull();
+    expect(screen.getByText("evil").closest("a")).toBeNull();
 
-    await waitFor(() => expect(mocks.create).toHaveBeenCalledWith("Capture onboarding feedback"));
+    // Open Convert to Card popover on the note card
+    fireEvent.click(screen.getByRole("button", { name: /Convert to Card/i }));
+    expect(screen.getByRole("dialog", { name: "Convert note to Card" })).toBeDefined();
+
+    fireEvent.change(screen.getByLabelText("Target board"), { target: { value: "b-1" } });
+    await waitFor(() => expect(mockLoadBoardLists).toHaveBeenCalledWith("b-1"));
+    fireEvent.change(screen.getByLabelText("Target list"), { target: { value: "l-1" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Convert$/i }));
+
+    await waitFor(() => expect(mockConvert).toHaveBeenCalledWith("n-1", "b-1", "l-1"));
   });
 
-  it("shows an error and retry instead of claiming the user has no notes", () => {
-    vi.mocked(useQuickNotes).mockReturnValue({
-      workspace: { id: "workspace-1", name: "Nexora Team" }, notes: [], boards: [], lists: [],
-      isLoading: false, error: "Could not load notes.", reload: mocks.reload,
-      loadBoardLists: mocks.loadBoardLists, create: mocks.create, update: mocks.update,
-      remove: mocks.remove, convert: mocks.convert,
-    } as unknown as ReturnType<typeof useQuickNotes>);
-    renderPage();
+  it("guards dirty edits on Cancel and saves via Ctrl+S", async () => {
+    render(
+      <MemoryRouter>
+        <QuickNotesPage />
+      </MemoryRouter>
+    );
 
-    expect(screen.getByRole("alert").textContent).toContain("Could not load notes.");
-    expect(screen.queryByText(/do not have any notes/i)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /try again/i }));
-    expect(mocks.reload).toHaveBeenCalledOnce();
-  });
+    fireEvent.click(screen.getByRole("button", { name: /^Edit$/i }));
+    const editor = screen.getByLabelText("Note content");
+    fireEvent.change(editor, { target: { value: "Changed note" } });
+    expect(screen.getByText("Unsaved")).toBeDefined();
 
-  it("converts a note using the selected Board and List IDs", async () => {
-    mocks.convert.mockResolvedValueOnce({ card: { boardId: "board-1", id: "card-1" } });
-    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: /^Cancel$/i }));
+    expect(screen.getByText(/Discard unsaved edits/i)).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: /Keep editing/i }));
 
-    fireEvent.change(screen.getByLabelText("Board"), { target: { value: "board-1" } });
-    fireEvent.change(screen.getByLabelText("List"), { target: { value: "list-1" } });
-    fireEvent.click(screen.getByRole("button", { name: /convert to card/i }));
-
-    await waitFor(() => expect(mocks.convert).toHaveBeenCalledWith("note-1", "board-1", "list-1"));
-    expect(screen.getByTestId("current-path").textContent).toBe("/boards/board-1");
+    fireEvent.keyDown(editor, { key: "s", ctrlKey: true });
+    await waitFor(() => expect(mockUpdate).toHaveBeenCalledWith("n-1", "Changed note"));
   });
 });

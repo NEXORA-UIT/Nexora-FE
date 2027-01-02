@@ -124,4 +124,81 @@ describe("DocumentTableRow", () => {
     fireEvent.click(screen.getByLabelText(/Retry Architecture_Spec\.pdf/i));
     expect(onRetry).toHaveBeenCalledWith(failedDoc);
   });
+
+  it("renders a clean 4-column table with folded upload date and non-sticky Actions", () => {
+    const { container } = render(
+      <table>
+        <tbody>
+          <DocumentTableRow
+            document={mockDoc}
+            canManage={true}
+            onPreview={vi.fn()}
+            onDownload={vi.fn()}
+            onDelete={vi.fn()}
+          />
+        </tbody>
+      </table>
+    );
+    const cells = container.querySelectorAll("td");
+    expect(cells).toHaveLength(4);
+    expect(cells[0].textContent).toMatch(/Nov 15, 2026/i);
+    expect(cells[3].className).not.toContain("sticky");
+  });
+
+  it("renders long FAILED error messages in a full-width wrapping sub-row without truncation", () => {
+    const longError =
+      "Uploaded document is already being processed by another worker; please retry shortly.";
+    const failedDoc: KnowledgeDocument = {
+      ...mockDoc,
+      status: "FAILED",
+      errorMessage: longError,
+    };
+    const { container } = render(
+      <table>
+        <tbody>
+          <DocumentTableRow
+            document={failedDoc}
+            canManage={true}
+            onPreview={vi.fn()}
+            onDownload={vi.fn()}
+            onRetry={vi.fn()}
+            onDelete={vi.fn()}
+          />
+        </tbody>
+      </table>
+    );
+
+    const rows = container.querySelectorAll("tr");
+    expect(rows).toHaveLength(2);
+    const errorCell = rows[1].querySelector("td");
+    expect(errorCell?.getAttribute("colspan")).toBe("4");
+    const errorParagraph = screen.getByText(longError);
+    expect(errorParagraph.className).not.toContain("truncate");
+    expect(errorParagraph.className).toContain("break-words");
+  });
+
+  it("renders stacked mobile card layout with wrapped error detail and actions", () => {
+    const failedDoc: KnowledgeDocument = {
+      ...mockDoc,
+      status: "FAILED",
+      errorMessage: "Very long PDF extraction failure message that must wrap cleanly on mobile",
+    };
+    render(
+      <DocumentTableRow
+        variant="card"
+        document={failedDoc}
+        canManage={true}
+        onPreview={vi.fn()}
+        onDownload={vi.fn()}
+        onRetry={vi.fn()}
+        onDelete={vi.fn()}
+      />
+    );
+    expect(screen.getByText("Architecture_Spec.pdf")).toBeDefined();
+    expect(
+      screen.getByText(/Very long PDF extraction failure message that must wrap cleanly on mobile/i)
+    ).toBeDefined();
+    expect(screen.getByLabelText(/Retry Architecture_Spec\.pdf/i)).toBeDefined();
+    expect(screen.getByLabelText(/Delete Architecture_Spec\.pdf/i)).toBeDefined();
+  });
 });

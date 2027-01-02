@@ -28,8 +28,11 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { authApi } from "@/apis/auth.api";
-import { GITHUB_WEBHOOK_URL, githubApi } from "@/apis/github.api";
+import { githubApi } from "@/apis/github.api";
+import { profileApi } from "@/apis/profile.api";
+import { useAuthStore } from "@/stores/auth.store";
 import { getUserFacingApiError } from "@/utils/api-error-message";
+import { getFullWebhookUrl, saveGitHubConnectState } from "@/utils/oauth-state";
 import type { BoardDetail, GitHubConnection, GitHubWebhookStatus } from "@/types";
 
 interface GitHubConfigModalProps {
@@ -88,6 +91,8 @@ export const GitHubConfigModal: React.FC<GitHubConfigModalProps> = ({
   isOpen,
   onClose,
 }) => {
+  const user = useAuthStore((state) => state.user);
+  const setUser = useAuthStore((state) => state.setUser);
   const [connections, setConnections] = React.useState<GitHubConnection[]>([]);
   const [repoFullName, setRepoFullName] = React.useState("");
   const [usePatFallback, setUsePatFallback] = React.useState(false);
@@ -100,6 +105,11 @@ export const GitHubConfigModal: React.FC<GitHubConfigModalProps> = ({
   const [isDisconnecting, setIsDisconnecting] = React.useState(false);
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
 
+  const hasOAuthSummaryLoaded = Boolean(user?.oauthAccounts);
+  const githubAccount = user?.oauthAccounts?.github;
+  const isGitHubConnected = Boolean(githubAccount?.connected);
+  const hasRepoScope = Boolean(githubAccount?.connected && githubAccount.hasRepoScope);
+  const isAttachBlockedByScope = hasOAuthSummaryLoaded && !hasRepoScope && !usePatFallback;
   const isBusy = isConnectingRepo || isStartingOAuth || isDisconnecting || syncingId !== null;
 
   const loadConnections = React.useCallback(async () => {
@@ -124,21 +134,44 @@ export const GitHubConfigModal: React.FC<GitHubConfigModalProps> = ({
       return;
     }
     void loadConnections();
-  }, [isOpen, loadConnections]);
+    let active = true;
+    const { user: initialUser, accessToken: requestAccessToken } = useAuthStore.getState();
+    const requestUserId = initialUser?.id;
+    void profileApi
+      .getProfile()
+      .then((freshProfile) => {
+        const current = useAuthStore.getState();
+        if (
+          active &&
+          current.isAuthenticated &&
+          current.user?.id === requestUserId &&
+          current.accessToken === requestAccessToken
+        ) {
+          setUser(freshProfile);
+        }
+      })
+      .catch(() => {
+        // Keep cached auth store state when offline or unavailable.
+      });
+    return () => {
+      active = false;
+    };
+  }, [isOpen, loadConnections, setUser]);
 
   const handleStartGitHubOAuth = async () => {
     setErrorMessage(null);
     setIsStartingOAuth(true);
     try {
+      const returnTo = `/boards/${board.id}`;
       const { authorizationUrl, loginToken } = await authApi.startGitHubOAuth({
         mode: "connect_repo",
         boardId: board.id,
-        returnTo: `/boards/${board.id}`,
+        returnTo,
       });
       if (!authorizationUrl.startsWith("https://github.com/")) {
         throw new Error("Invalid GitHub authorization URL returned by the server.");
       }
-      sessionStorage.setItem("nexora_oauth_state_github", loginToken);
+      saveGitHubConnectState(loginToken, returnTo);
       window.location.assign(authorizationUrl);
     } catch (cause) {
       setIsStartingOAuth(false);
@@ -150,6 +183,12 @@ export const GitHubConfigModal: React.FC<GitHubConfigModalProps> = ({
 
   const handleAttachRepository = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (isAttachBlockedByScope) {
+      setErrorMessage(
+        "Connect/Reconnect GitHub with repo access or use a Fine-grained PAT below."
+      );
+      return;
+    }
     const trimmedRepo = repoFullName.trim();
     if (!REPO_PATTERN.test(trimmedRepo)) {
       setErrorMessage("Enter a valid repository in owner/repo format (for example, nexora/backend).");
@@ -232,15 +271,10 @@ export const GitHubConfigModal: React.FC<GitHubConfigModalProps> = ({
     }
   };
 
-  const rawWebhookUrl =
-    connections.find((item) => item.webhookUrl)?.webhookUrl ||
-    GITHUB_WEBHOOK_URL ||
-    "/api/v1/github/webhooks";
-  const webhookUrlToDisplay = rawWebhookUrl.startsWith("http")
-    ? rawWebhookUrl
-    : `${typeof window !== "undefined" ? window.location.origin : ""}${
-        rawWebhookUrl.startsWith("/") ? rawWebhookUrl : `/${rawWebhookUrl}`
-      }`;
+  const webhook = getFullWebhookUrl(
+    connections.find((item) => item.webhookUrl)?.webhookUrl
+  );
+  const webhookUrlToDisplay = webhook.url;
 
   const handleCopyWebhookUrl = async () => {
     try {
@@ -389,25 +423,6 @@ export const GitHubConfigModal: React.FC<GitHubConfigModalProps> = ({
                               {formatSyncTimestamp(connection.lastSyncedAt)}
                               {connection.authMode ? ` · Auth: ${connection.authMode}` : ""}
                             </p>
-                            {(connection.webhookStatus.toUpperCase() === "FAILED" ||
-                              connection.webhookStatus.toUpperCase() === "REVOKED" ||
-                              connection.hasToken === false) && (
-                              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-rose-200 bg-rose-50/70 px-2.5 py-1.5 text-[11px] text-rose-800">
-                                <span>
-                                  Webhook/auth needs attention. Check that your GitHub token has
-                                  not expired and includes{" "}
-                                  <code className="font-mono">admin:repo_hook</code> access.
-                                </span>
-                                <button
-                                  type="button"
-                                  disabled={isBusy}
-                                  onClick={() => void handleStartGitHubOAuth()}
-                                  className="font-semibold text-rose-900 underline underline-offset-2 hover:text-rose-700 disabled:opacity-50"
-                                >
-                                  Reconnect OAuth
-                                </button>
-                              </div>
-                            )}
                           </div>
 
                           <div className="flex shrink-0 items-center gap-2">
@@ -455,12 +470,41 @@ export const GitHubConfigModal: React.FC<GitHubConfigModalProps> = ({
               className="space-y-3.5 rounded-xl border border-neutral-200 bg-neutral-50/60 p-4"
             >
               <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-                <div>
+                <div className="space-y-1">
                   <h3 className="text-xs font-semibold text-neutral-900">Attach a Repository</h3>
-                  <p className="mt-0.5 text-[11px] text-neutral-500">
+                  <p className="text-[11px] text-neutral-500">
                     Connect via GitHub OAuth for automatic access, or provide a Fine-grained PAT as
                     a fallback.
                   </p>
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                    {isGitHubConnected ? (
+                      <>
+                        <span className="inline-flex items-center gap-1 rounded-full border border-neutral-200 bg-white px-2 py-0.5 font-mono text-[11px] font-medium text-neutral-800">
+                          <Github className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          <span>
+                            {githubAccount?.username
+                              ? `@${githubAccount.username}`
+                              : "Username unavailable"}
+                          </span>
+                        </span>
+                        {hasRepoScope ? (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+                            <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                            <span>Connected</span>
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800">
+                            <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
+                            <span>Scope missing</span>
+                          </span>
+                        )}
+                      </>
+                    ) : (
+                      <span className="text-[11px] text-neutral-500">
+                        No GitHub account linked
+                      </span>
+                    )}
+                  </div>
                 </div>
                 <Button
                   type="button"
@@ -476,7 +520,11 @@ export const GitHubConfigModal: React.FC<GitHubConfigModalProps> = ({
                     <Github className="h-3.5 w-3.5" aria-hidden="true" />
                   )}
                   <span>
-                    {isStartingOAuth ? "Redirecting..." : "Connect GitHub Account"}
+                    {isStartingOAuth
+                      ? "Redirecting..."
+                      : isGitHubConnected
+                        ? "Reconnect GitHub"
+                        : "Connect GitHub Account"}
                   </span>
                 </Button>
               </div>
@@ -488,7 +536,7 @@ export const GitHubConfigModal: React.FC<GitHubConfigModalProps> = ({
                     aria-label="Repository (owner/repo)"
                     required
                     pattern="[^/\s]+/[^/\s]+"
-                    placeholder="org/repo"
+                    placeholder="NEXORA-UIT/be"
                     value={repoFullName}
                     onChange={(event) => setRepoFullName(event.target.value)}
                     disabled={isBusy}
@@ -532,7 +580,18 @@ export const GitHubConfigModal: React.FC<GitHubConfigModalProps> = ({
                   )}
                 </div>
 
-                <Button type="submit" size="sm" disabled={isBusy} className="gap-1.5">
+                {isAttachBlockedByScope && (
+                  <p className="text-[11px] font-medium text-amber-800">
+                    Connect/Reconnect GitHub with repo access or use a Fine-grained PAT below.
+                  </p>
+                )}
+
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={isBusy || isAttachBlockedByScope}
+                  className="gap-1.5"
+                >
                   {isConnectingRepo ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
                   ) : (
@@ -569,6 +628,12 @@ export const GitHubConfigModal: React.FC<GitHubConfigModalProps> = ({
                   Copy URL
                 </Button>
               </div>
+              {webhook.isLocal && (
+                <p className="text-[11px] text-amber-800">
+                  Local URL detected — GitHub cannot deliver live webhooks to localhost. Use Sync
+                  Now or expose the server over HTTPS.
+                </p>
+              )}
             </div>
 
             {errorMessage && (

@@ -164,6 +164,7 @@ const CardDetailDrawerContent: React.FC<CardDetailDrawerContentProps> = ({
           {/* Activity & Comments: Radix tabs + Lazy-loaded activity audit stream */}
           <CardDetailActivity
             card={card}
+            members={metadata.members}
             onAddComment={activity.onAddComment}
             onFetchActivities={activity.onFetchActivities}
             onFetchGitActivity={activity.onFetchGitActivity}

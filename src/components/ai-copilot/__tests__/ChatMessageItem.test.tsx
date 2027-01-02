@@ -125,4 +125,84 @@ describe("ChatMessageItem", () => {
     expect(screen.getAllByRole("button", { name: /\[C1\] Auth API/i }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole("button", { name: /\[S1\] Spec\.pdf page 2/i }).length).toBeGreaterThan(0);
   });
+
+  it("renders clickable [G1] GitHub links only for https://github.com/ and disables unsafe/missing refs", () => {
+    const msg: ChatMessage = {
+      id: "m-gh",
+      sender: "assistant",
+      text: "Check [G1], [G2], and [G9].",
+      timestamp: "10:10",
+      githubReferences: [
+        {
+          label: "[G1]",
+          repo: "NEXORA-UIT/ai",
+          kind: "file",
+          path: "src/agent/runner.py",
+          url: "https://github.com/NEXORA-UIT/ai/blob/main/src/agent/runner.py",
+          title: "runner.py",
+        },
+        {
+          label: "[G2]",
+          repo: "NEXORA-UIT/ai",
+          kind: "repo",
+          url: "javascript:alert(1)",
+          title: "bad link",
+        },
+      ],
+    };
+
+    const { container } = render(<ChatMessageItem message={msg} />);
+    const ghLinks = container.querySelectorAll(
+      'a[href="https://github.com/NEXORA-UIT/ai/blob/main/src/agent/runner.py"]'
+    );
+    expect(ghLinks.length).toBeGreaterThanOrEqual(1);
+    expect(ghLinks[0].getAttribute("target")).toBe("_blank");
+    expect(ghLinks[0].getAttribute("rel")).toBe("noopener noreferrer");
+    expect(container.querySelector('a[href^="javascript:"]')).toBeNull();
+    expect(screen.getByText(/GitHub References \(2\)/i)).toBeDefined();
+    expect(screen.getByTitle("GitHub reference unavailable")).toBeDefined();
+  });
+
+  it("renders 1-line ProposalResolvedChip for resolved proposals and full slot only for PENDING", () => {
+    const onOpenProposalPanel = vi.fn();
+    const approved: AiProposalSummary = {
+      ...sampleProposal,
+      id: "prop-ok",
+      status: "APPROVED",
+      summary: "Create 4 backlog cards",
+      decisionResultJson: { createdCount: 4 },
+    };
+    const rejected: AiProposalSummary = {
+      ...sampleProposal,
+      id: "prop-no",
+      status: "REJECTED",
+      summary: "Archive old task",
+    };
+    const expired: AiProposalSummary = {
+      ...sampleProposal,
+      id: "prop-exp",
+      status: "EXPIRED",
+      summary: "Old move card",
+    };
+
+    render(
+      <ChatMessageItem
+        message={{ id: "m-p", sender: "assistant", text: "Done", timestamp: "10:15" }}
+        proposals={[sampleProposal, approved, rejected, expired]}
+        renderProposals={(items) => (
+          <div data-testid="pending-only">{items.map((p) => p.id).join(",")}</div>
+        )}
+        onOpenProposalPanel={onOpenProposalPanel}
+      />
+    );
+
+    expect(screen.getByTestId("pending-only").textContent).toBe("prop-1");
+    expect(screen.getAllByTestId("proposal-resolved-chip")).toHaveLength(3);
+    expect(screen.getByText(/Approved/i)).toBeDefined();
+    expect(screen.getByText(/Rejected/i)).toBeDefined();
+    expect(screen.getByText(/Expired/i)).toBeDefined();
+
+    fireEvent.click(screen.getAllByRole("button", { name: /View/i })[0]);
+    expect(onOpenProposalPanel).toHaveBeenCalledWith(approved);
+  });
 });

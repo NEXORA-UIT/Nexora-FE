@@ -357,4 +357,41 @@ describe("useCardEditConflict", () => {
     expect(result.current.latestSnapshot.title).toBe("Other card");
     expect(result.current.isConflict).toBe(false);
   });
+
+  it("does not trigger a false conflict when typing continues during auto-save or its own realtime echo arrives", async () => {
+    let resolveSave!: (saved: KanbanCard) => void;
+    const initialCard: KanbanCard = {
+      ...card,
+      description: "Old desc",
+      updatedAt: "2026-12-30T13:28:50.000Z",
+    };
+    const savedV1: KanbanCard = {
+      ...initialCard,
+      description: "**In đậm đúng không",
+      updatedAt: "2026-12-30T13:28:58.972Z",
+    };
+    const onUpdate = vi.fn(() => new Promise<KanbanCard>((resolve) => (resolveSave = resolve)));
+    const { result, rerender } = renderHook(
+      ({ currentCard }) => useCardEditConflict(currentCard, onUpdate),
+      { initialProps: { currentCard: initialCard } }
+    );
+
+    act(() => result.current.setDescription("**In đậm đúng không"));
+    let save!: Promise<void>;
+    act(() => {
+      save = result.current.saveDescription();
+    });
+    // User keeps typing closing "**" while save is in flight
+    act(() => result.current.setDescription("**In đậm đúng không**"));
+    // Realtime echo of our own save arrives before promise resolves
+    rerender({ currentCard: savedV1 });
+    await act(async () => {
+      resolveSave(savedV1);
+      await save;
+    });
+
+    expect(result.current.isConflict).toBe(false);
+    expect(result.current.draft.description).toBe("**In đậm đúng không**");
+    expect(result.current.latestSnapshot.description).toBe("**In đậm đúng không");
+  });
 });

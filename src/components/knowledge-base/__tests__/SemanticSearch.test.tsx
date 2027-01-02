@@ -16,7 +16,7 @@ describe("SemanticSearchBox & SemanticAnswerCard", () => {
   it("submits search question on button click", () => {
     const onSearch = vi.fn();
     render(<SemanticSearchBox onSearch={onSearch} isLoading={false} />);
-    const input = screen.getByPlaceholderText(/Ask any question against your project knowledge/i);
+    const input = screen.getByPlaceholderText(/Ask about board documents/i);
     fireEvent.change(input, { target: { value: "What is the sprint deadline?" } });
     fireEvent.click(screen.getByRole("button", { name: /Ask RAG/i }));
     expect(onSearch).toHaveBeenCalledWith("What is the sprint deadline?");

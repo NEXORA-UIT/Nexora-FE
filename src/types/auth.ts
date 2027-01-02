@@ -94,6 +94,23 @@ export interface ResetPasswordSuccessProps {
 // API Contract Types (from OpenAPI Spec)
 // ==========================================
 
+export interface GoogleOAuthAccountSummary {
+  connected: boolean;
+  email: string | null;
+}
+
+export interface GitHubOAuthAccountSummary {
+  connected: boolean;
+  username: string | null;
+  scopes: string[];
+  hasRepoScope: boolean;
+}
+
+export interface OAuthAccountsSummary {
+  google: GoogleOAuthAccountSummary;
+  github: GitHubOAuthAccountSummary;
+}
+
 export interface UserProfile {
   id: string;
   email: string;
@@ -104,6 +121,7 @@ export interface UserProfile {
   skills?: string[];
   bio?: string | null;
   status: "ACTIVE" | "LOCKED" | string;
+  oauthAccounts?: OAuthAccountsSummary;
   createdAt: string;
   updatedAt: string;
 }
@@ -151,22 +169,27 @@ export interface ResetPasswordRequest {
 export interface OAuthStartResponse {
   authorizationUrl: string;
   loginToken: string;
-  mode?: "login" | "connect_repo";
+  mode?: "login" | "connect_repo" | "link_account";
 }
 
 export interface GitHubOAuthStartRequest {
-  mode?: "login" | "connect_repo";
+  mode?: "login" | "connect_repo" | "link_account";
   boardId?: string;
   returnTo?: string;
 }
 
 export interface GitHubConnectRepoResponse {
-  mode: "connect_repo";
+  mode: "connect_repo" | "link_account";
   connected: boolean;
   providerUsername: string;
   scopes: string[];
   boardId: string | null;
   returnTo: string | null;
+}
+
+export interface UnlinkOAuthResponse {
+  unlinked: boolean;
+  provider: "GITHUB";
 }
 
 export type GitHubOAuthCallbackResponse =

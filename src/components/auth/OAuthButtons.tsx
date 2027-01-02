@@ -5,6 +5,10 @@ import { GoogleIcon, GitHubIcon } from "@/components/common/Icons";
 import { authApi } from "@/apis/auth.api";
 import { ApiError } from "@/apis/client";
 import { getUserFacingApiError } from "@/utils/api-error-message";
+import {
+  OAUTH_STATE_KEY_GITHUB_LOGIN,
+  OAUTH_STATE_KEY_GOOGLE,
+} from "@/utils/oauth-state";
 import type { OAuthButtonsProps } from "@/types";
 
 export const OAuthButtons: React.FC<OAuthButtonsProps> = ({
@@ -25,7 +29,7 @@ export const OAuthButtons: React.FC<OAuthButtonsProps> = ({
     setLoadingProvider("google");
     try {
       const { authorizationUrl, loginToken } = await authApi.startGoogleOAuth();
-      sessionStorage.setItem("nexora_oauth_state_google", loginToken);
+      sessionStorage.setItem(OAUTH_STATE_KEY_GOOGLE, loginToken);
       window.location.assign(authorizationUrl);
     } catch (err: unknown) {
       setLoadingProvider(null);
@@ -52,7 +56,7 @@ export const OAuthButtons: React.FC<OAuthButtonsProps> = ({
     setLoadingProvider("github");
     try {
       const { authorizationUrl, loginToken } = await authApi.startGitHubOAuth();
-      sessionStorage.setItem("nexora_oauth_state_github", loginToken);
+      sessionStorage.setItem(OAUTH_STATE_KEY_GITHUB_LOGIN, loginToken);
       window.location.assign(authorizationUrl);
     } catch (err: unknown) {
       setLoadingProvider(null);

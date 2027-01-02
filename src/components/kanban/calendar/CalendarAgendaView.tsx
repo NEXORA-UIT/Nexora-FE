@@ -21,11 +21,11 @@ export const CalendarAgendaView: React.FC<CalendarAgendaViewProps> = ({
   if (groups.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-neutral-200 bg-neutral-50/60 p-10 text-center select-none">
-        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-neutral-100 text-neutral-400 mb-2.5">
+        <div className="mb-2.5 flex h-10 w-10 items-center justify-center rounded-full bg-neutral-100 text-neutral-400">
           <CalendarDays className="h-5 w-5" />
         </div>
         <h3 className="text-sm font-semibold text-neutral-800">No scheduled work</h3>
-        <p className="mt-1 text-xs text-neutral-500 max-w-xs">
+        <p className="mt-1 max-w-xs text-xs text-neutral-500">
           There are no cards with dates in this period.
         </p>
       </div>
@@ -33,31 +33,31 @@ export const CalendarAgendaView: React.FC<CalendarAgendaViewProps> = ({
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       {groups.map((group) => {
         const today = isToday(group.date);
         return (
           <div
             key={group.dateString}
-            className="rounded-xl border border-neutral-200/80 bg-white p-3 shadow-2xs space-y-2.5"
+            className="space-y-2 rounded-xl border border-neutral-200/80 bg-white p-3 shadow-2xs"
           >
             {/* Group Header */}
-            <div className="flex items-center justify-between pb-1.5 border-b border-neutral-100">
+            <div className="flex items-center justify-between border-b border-neutral-100 pb-1.5">
               <div className="flex items-center gap-2">
                 <span
                   className={`text-xs font-semibold ${
-                    today ? "text-primary-600 font-bold" : "text-neutral-800"
+                    today ? "font-bold text-primary-600" : "text-neutral-800"
                   }`}
                 >
                   {format(group.date, "EEEE, MMM d")}
                 </span>
                 {today && (
-                  <span className="rounded-full bg-primary-100 px-2 py-0.2 text-[10px] font-semibold text-primary-700">
+                  <span className="rounded-full bg-primary-100 px-2 py-0.5 text-[10px] font-semibold text-primary-700">
                     Today
                   </span>
                 )}
               </div>
-              <span className="text-[11px] font-medium text-neutral-400">
+              <span className="text-[11px] font-medium tabular-nums text-neutral-400">
                 {group.cards.length} {group.cards.length === 1 ? "task" : "tasks"}
               </span>
             </div>
@@ -65,9 +65,12 @@ export const CalendarAgendaView: React.FC<CalendarAgendaViewProps> = ({
             {/* Cards List */}
             <div className="space-y-1.5">
               {group.cards.map((card) => (
-                <div key={card.id} className="min-h-[40px] flex items-center">
-                  <CalendarCardChip card={card} onClick={onCardClick} />
-                </div>
+                <CalendarCardChip
+                  key={card.id}
+                  card={card}
+                  onClick={onCardClick}
+                  spanLabel={group.spanLabels[card.id] || undefined}
+                />
               ))}
             </div>
           </div>

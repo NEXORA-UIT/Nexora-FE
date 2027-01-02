@@ -124,4 +124,25 @@ describe("CardDetailDependencies Component", () => {
 
     expect(screen.getByText("No dependencies configured.")).toBeDefined();
   });
+
+  it("displays To Do badge instead of In Progress for TODO prerequisites", () => {
+    const todoCard: KanbanCard = {
+      ...card101,
+      dependencies: [
+        {
+          id: "dep-todo",
+          cardId: card101.id,
+          prerequisiteCardId: "prereq-todo",
+          prerequisiteCode: "NEX-900",
+          prerequisiteTitle: "Wait task",
+          prerequisiteStatus: "TODO",
+          isCompleted: false,
+        },
+      ],
+    };
+
+    render(<CardDetailDependencies card={todoCard} boardCards={allCards} />);
+    expect(screen.getByText("To Do")).toBeDefined();
+    expect(screen.queryByText("In Progress")).toBeNull();
+  });
 });

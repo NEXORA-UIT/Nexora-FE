@@ -6,6 +6,7 @@ import {
   Bot,
   ExternalLink,
   Kanban,
+  Link2,
   Loader2,
   Menu,
   Share2,
@@ -26,6 +27,8 @@ import {
   PromptSuggestionsGrid,
   ProposalReviewCard,
 } from "@/components/ai-copilot";
+import { ProposalResolvedChip } from "@/components/ai-copilot/ProposalResolvedChip";
+import { partitionConversationProposals } from "@/components/ai-copilot/proposal-utils";
 import { useAiProposalRealtime } from "@/components/ai-copilot/useAiProposalRealtime";
 import { Button } from "@/components/ui/button";
 import {
@@ -42,6 +45,7 @@ import { useWorkspaceOwnership } from "@/hooks/useWorkspaceOwnership";
 import { formatAiErrorMessage, useAiCopilotStore } from "@/stores/ai-copilot.store";
 import { useAuthStore } from "@/stores/auth.store";
 import { useWorkspaceStore } from "@/stores/workspace.store";
+import { buildAssistantShareUrl, copyTextToClipboard } from "@/utils/clipboard";
 import type { Board } from "@/types";
 import type {
   AiAssistantSeedContext,
@@ -82,6 +86,8 @@ export const AiAssistantPage: React.FC = () => {
   const recordedTtftSeqRef = useRef<number | null>(null);
 
   const urlBoardId = searchParams.get("boardId");
+  const urlConversationId = searchParams.get("conversationId");
+  const consumedDeepLinkConvRef = useRef<string | null>(null);
 
   const {
     activeBoardId: storeBoardId,
@@ -214,7 +220,7 @@ export const AiAssistantPage: React.FC = () => {
     return urlBoardId || storeBoardId || "";
   }, [boardsLoadedForWorkspace, urlBoardId, storeBoardId, activeBoards]);
 
-  // Sync resolved boardId to store and URL
+  // Sync resolved boardId to store and URL (preserving conversationId for the same board)
   useEffect(() => {
     if (!currentBoardId) return;
     if (storeBoardId !== currentBoardId) {
@@ -224,6 +230,27 @@ export const AiAssistantPage: React.FC = () => {
       setSearchParams({ boardId: currentBoardId }, { replace: true });
     }
   }, [currentBoardId, storeBoardId, urlBoardId, setActiveBoardId, setSearchParams]);
+
+  // Auto-select conversation referenced by ?conversationId= once conversations load
+  useEffect(() => {
+    if (!currentBoardId || !urlConversationId || isLoadingConversations) return;
+    const key = `${currentBoardId}:${urlConversationId}`;
+    if (consumedDeepLinkConvRef.current === key) return;
+    if (urlBoardId && urlBoardId !== currentBoardId) return;
+    if (!conversations.some((conv) => conv.id === urlConversationId)) return;
+    consumedDeepLinkConvRef.current = key;
+    if (activeConversationId !== urlConversationId) {
+      void selectConversation(urlConversationId, currentBoardId);
+    }
+  }, [
+    activeConversationId,
+    conversations,
+    currentBoardId,
+    isLoadingConversations,
+    selectConversation,
+    urlBoardId,
+    urlConversationId,
+  ]);
 
   const currentBoard = activeBoards.find((b) => b.id === currentBoardId);
   const currentBoardMeta = currentBoardId ? boardMetaByBoard[currentBoardId] : undefined;
@@ -460,10 +487,10 @@ export const AiAssistantPage: React.FC = () => {
   const isLocked = Boolean(aiDisabledMessage) || !currentBoardId;
 
   return (
-    <div className="mx-auto flex h-[calc(100dvh-8.5rem-env(safe-area-inset-bottom))] max-w-7xl flex-col px-1 py-2 sm:px-4 sm:py-3 md:h-[calc(100dvh-4rem)]">
+    <div className="mx-auto flex h-[calc(100dvh-4rem-4.25rem-env(safe-area-inset-bottom))] max-w-7xl flex-col px-2 py-2 sm:px-4 sm:py-3 md:h-[calc(100dvh-4rem)]">
       {/* Header Bar */}
-      <header className="flex shrink-0 flex-col justify-between gap-3 rounded-2xl border border-neutral-200/90 bg-white p-3.5 shadow-xs sm:flex-row sm:items-center sm:p-4">
-        <div className="flex items-center gap-3">
+      <header className="flex shrink-0 flex-col justify-between gap-2 rounded-xl border border-neutral-200/80 bg-white p-2.5 shadow-xs sm:flex-row sm:items-center sm:gap-3 sm:rounded-2xl sm:p-4">
+        <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
           <button
             type="button"
             onClick={() => setIsMobileSidebarOpen(true)}
@@ -472,19 +499,21 @@ export const AiAssistantPage: React.FC = () => {
           >
             <Menu className="h-4 w-4" />
           </button>
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-600 text-white shadow-xs">
-            <Sparkles className="h-5 w-5" />
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-primary-600 text-white shadow-xs sm:h-10 sm:w-10">
+            <Sparkles className="h-4 w-4 sm:h-5 sm:w-5" />
           </div>
-          <div>
+          <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-base font-bold text-neutral-900">AI Assistant</h1>
+              <h1 className="truncate text-sm font-bold text-neutral-900 sm:text-base">
+                AI Assistant
+              </h1>
               {pendingProposalCount > 0 && (
                 <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
                   {pendingProposalCount} pending
                 </span>
               )}
             </div>
-            <p className="text-xs text-neutral-500">
+            <p className="hidden truncate text-xs text-neutral-500 sm:block">
               {activeWorkspace
                 ? `Workspace: ${activeWorkspace.name}`
                 : "Intelligent Project Assistant"}
@@ -493,15 +522,17 @@ export const AiAssistantPage: React.FC = () => {
         </div>
 
         {/* Board Context Selector & Actions */}
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-2 rounded-xl border border-neutral-200/90 bg-neutral-50 px-3 py-1.5">
-            <Kanban className="h-4 w-4 shrink-0 text-neutral-500" />
-            <span className="shrink-0 text-xs font-medium text-neutral-500">Board:</span>
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          <div className="flex min-w-0 items-center gap-1.5 rounded-xl border border-neutral-200/90 bg-neutral-50 px-2.5 py-1 sm:gap-2 sm:px-3 sm:py-1.5">
+            <Kanban className="h-3.5 w-3.5 shrink-0 text-neutral-500 sm:h-4 sm:w-4" />
+            <span className="hidden shrink-0 text-xs font-medium text-neutral-500 sm:inline">
+              Board:
+            </span>
             <select
               value={currentBoardId}
               onChange={(e) => handleBoardChange(e.target.value)}
               disabled={isLoadingBoards || activeBoards.length === 0}
-              className="cursor-pointer bg-transparent pr-2 text-xs font-semibold text-neutral-800 outline-none"
+              className="max-w-[140px] cursor-pointer truncate bg-transparent pr-1 text-xs font-semibold text-neutral-800 outline-none sm:max-w-none sm:pr-2"
               aria-label="Select board"
             >
               {activeBoards.length === 0 ? (
@@ -546,6 +577,27 @@ export const AiAssistantPage: React.FC = () => {
             </Link>
           )}
 
+          {currentBoardId && (
+            <button
+              type="button"
+              onClick={async () => {
+                const copied = await copyTextToClipboard(
+                  buildAssistantShareUrl(currentBoardId, activeConversationId)
+                );
+                if (copied) {
+                  toast.success("Link copied to clipboard");
+                } else {
+                  toast.error("Failed to copy link");
+                }
+              }}
+              className="cursor-pointer rounded-xl p-2 text-neutral-600 transition-colors hover:bg-neutral-100 hover:text-neutral-900"
+              title="Copy link"
+              aria-label="Copy link"
+            >
+              <Link2 className="h-4 w-4" />
+            </button>
+          )}
+
           {messages.length > 0 && (
             <button
               type="button"
@@ -574,7 +626,7 @@ export const AiAssistantPage: React.FC = () => {
       </header>
 
       {/* Main Two-Column Body */}
-      <div className="mt-3 flex min-h-0 flex-1 gap-3">
+      <div className="mt-2 flex min-h-0 flex-1 gap-3 sm:mt-3">
         {/* Desktop Sidebar */}
         <div className="hidden w-72 shrink-0 lg:block">
           <ConversationSidebar
@@ -634,9 +686,9 @@ export const AiAssistantPage: React.FC = () => {
         )}
 
         {/* Chat Panel */}
-        <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-neutral-200/90 bg-white shadow-xs">
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-neutral-200/80 bg-white shadow-xs sm:rounded-2xl">
           {/* Messages Viewport */}
-          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4 sm:p-6">
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3 sm:p-6">
             {isLoadingMessages ? (
               <div className="flex h-full flex-col items-center justify-center gap-2 text-xs text-neutral-500">
                 <Loader2 className="h-6 w-6 animate-spin text-primary-600" />
@@ -658,11 +710,11 @@ export const AiAssistantPage: React.FC = () => {
                 )}
               </div>
             ) : messages.length === 0 ? (
-              <div className="mx-auto flex h-full max-w-xl flex-col items-center justify-center p-6 text-center">
-                <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-3xl bg-primary-50 text-primary-600 shadow-xs">
-                  <Bot className="h-7 w-7" />
+              <div className="mx-auto flex min-h-full max-w-xl flex-col items-center justify-center p-3 text-center sm:p-6">
+                <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-primary-50 text-primary-600 shadow-xs sm:mb-4 sm:h-14 sm:w-14 sm:rounded-3xl">
+                  <Bot className="h-5 w-5 sm:h-7 sm:w-7" />
                 </div>
-                <h2 className="text-lg font-bold text-neutral-800">
+                <h2 className="text-base font-bold text-neutral-800 sm:text-lg">
                   {currentBoard ? `AI Assistant for ${currentBoard.name}` : "AI Assistant"}
                 </h2>
                 <p className="mt-1.5 text-xs leading-relaxed text-neutral-500">
@@ -673,32 +725,52 @@ export const AiAssistantPage: React.FC = () => {
                 {!isLocked && <PromptSuggestionsGrid onSelectPrompt={handleSend} className="mt-6" />}
               </div>
             ) : (
-              <>
-                {messages.map((msg) => {
-                  const msgProposals = (msg.proposalIds ?? [])
-                    .map((id) => proposalsById.get(id))
-                    .filter((p): p is AiProposalSummary => Boolean(p));
-                  return (
-                    <ChatMessageItem
-                      key={msg.id}
-                      message={msg}
-                      proposals={msgProposals}
-                      renderProposals={renderProposalCards}
-                      onSelectCard={handleSelectCard}
-                      onSelectDoc={handleSelectDoc}
-                    />
-                  );
-                })}
+              (() => {
+                const partitioned = partitionConversationProposals(
+                  messages,
+                  conversationProposals,
+                  proposalsById
+                );
+                const handleOpenProposalPanelFromChip = () => {
+                  setProposalFilter("ALL");
+                  setIsProposalsPanelOpen(true);
+                  if (currentBoardId) {
+                    void loadBoardProposals(currentBoardId, "ALL");
+                  }
+                };
+                return (
+                  <>
+                    {messages.map((msg) => (
+                      <ChatMessageItem
+                        key={msg.id}
+                        message={msg}
+                        proposals={partitioned.byMessageId.get(msg.id) ?? []}
+                        renderProposals={renderProposalCards}
+                        onOpenProposalPanel={handleOpenProposalPanelFromChip}
+                        onSelectCard={handleSelectCard}
+                        onSelectDoc={handleSelectDoc}
+                      />
+                    ))}
 
-                {/* Conversation-level proposals loaded from GET /conversations/:id (since BE does not link messageId) */}
-                {conversationProposals.length > 0 &&
-                  !messages.some((m) => (m.proposalIds?.length ?? 0) > 0) && (
-                    <div className="rounded-2xl border border-neutral-200/80 bg-white px-4 pb-3 pt-1 shadow-xs">
-                      {renderProposalCards(conversationProposals)}
-                    </div>
-                  )}
+                    {partitioned.unassignedPending.length > 0 && (
+                      <div className="rounded-xl border border-neutral-200/80 bg-white px-4 pb-3 pt-1 shadow-xs">
+                        {renderProposalCards(partitioned.unassignedPending)}
+                      </div>
+                    )}
 
-                {isThinking && (thinkingStep || activeStreamingMsg) && (
+                    {partitioned.unassignedResolved.length > 0 && (
+                      <div className="space-y-1.5">
+                        {partitioned.unassignedResolved.map((proposal) => (
+                          <ProposalResolvedChip
+                            key={proposal.id}
+                            proposal={proposal}
+                            onOpenProposalPanel={handleOpenProposalPanelFromChip}
+                          />
+                        ))}
+                      </div>
+                    )}
+
+                    {isThinking && (thinkingStep || activeStreamingMsg) && (
                   <div
                     role="status"
                     aria-live="polite"
@@ -719,8 +791,10 @@ export const AiAssistantPage: React.FC = () => {
                   </div>
                 )}
 
-                <div ref={messagesEndRef} />
-              </>
+                    <div ref={messagesEndRef} />
+                  </>
+                );
+              })()
             )}
           </div>
 

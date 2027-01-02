@@ -9,6 +9,7 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { SafeMarkdown } from "@/components/ui/SafeMarkdown";
 import type { RAGAnswer, RAGCitation } from "@/types/knowledge-base";
 import { CitationsList } from "./CitationsList";
 
@@ -120,10 +121,12 @@ export const SemanticAnswerCard: React.FC<SemanticAnswerCardProps> = ({
               "Insufficient evidence found in the current documents to reliably answer this question."}
           </span>
         </div>
+      ) : displayText ? (
+        <SafeMarkdown content={displayText} className="text-xs sm:text-sm" />
       ) : (
-        <div className="whitespace-pre-wrap text-xs leading-relaxed text-neutral-800 sm:text-sm">
-          {displayText || (isStreaming ? "Searching indexed documents..." : "")}
-        </div>
+        <p className="text-xs italic text-neutral-500">
+          {isStreaming ? "Searching indexed documents..." : ""}
+        </p>
       )}
 
       {/* Source Citations */}

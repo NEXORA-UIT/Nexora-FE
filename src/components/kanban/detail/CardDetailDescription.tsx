@@ -1,18 +1,7 @@
 import * as React from "react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
-import {
-  Check,
-  Loader2,
-  AlertCircle,
-  Bold,
-  Italic,
-  Code,
-  ListChecks,
-  Heading2,
-  Eye,
-  Pencil,
-} from "lucide-react";
+import { Check, Loader2, AlertCircle, Pencil } from "lucide-react";
+import { MarkdownEditor } from "@/components/ui/MarkdownEditor";
+import { SafeMarkdown } from "@/components/ui/SafeMarkdown";
 import type { KanbanCard } from "@/types";
 import type { CardEditConflictModel } from "@/hooks/board/useCardEditConflict";
 
@@ -26,11 +15,10 @@ export const CardDetailDescription: React.FC<CardDetailDescriptionProps> = ({
   editModel,
 }) => {
   const { draft, latestSnapshot, isConflict, isSaving, saveDescription } = editModel;
+  const [isEditing, setIsEditing] = React.useState(false);
   const [saveStatus, setSaveStatus] = React.useState<
     "idle" | "unsaved" | "saving" | "saved" | "error"
   >("idle");
-  const [mode, setMode] = React.useState<"write" | "preview">("write");
-  const textareaRef = React.useRef<HTMLTextAreaElement>(null);
   const debounceTimerRef = React.useRef<NodeJS.Timeout | null>(null);
   const savedTimerRef = React.useRef<NodeJS.Timeout | null>(null);
 
@@ -78,6 +66,7 @@ export const CardDetailDescription: React.FC<CardDetailDescriptionProps> = ({
   ]);
 
   React.useEffect(() => {
+    setIsEditing(false);
     setSaveStatus("idle");
     if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
     if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
@@ -91,8 +80,7 @@ export const CardDetailDescription: React.FC<CardDetailDescriptionProps> = ({
     []
   );
 
-  const handleChange = (event: React.ChangeEvent<HTMLTextAreaElement>) => {
-    const nextValue = event.target.value;
+  const handleChange = (nextValue: string) => {
     editModel.setDescription(nextValue);
     if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
     if (nextValue === editModel.latestSnapshot.description) {
@@ -103,7 +91,7 @@ export const CardDetailDescription: React.FC<CardDetailDescriptionProps> = ({
     }
   };
 
-  const handleBlur = () => {
+  const flushAndSave = () => {
     if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
     if (editModel.isConflict || editModel.isSaving) return;
     if (editModel.draft.description !== editModel.latestSnapshot.description) {
@@ -111,26 +99,9 @@ export const CardDetailDescription: React.FC<CardDetailDescriptionProps> = ({
     }
   };
 
-  const insertMarkdown = (prefix: string, suffix = "", placeholder = "text") => {
-    const textarea = textareaRef.current;
-    const current = editModel.draft.description;
-    if (!textarea) {
-      editModel.setDescription(`${current}${prefix}${placeholder}${suffix}`);
-      setSaveStatus("unsaved");
-      return;
-    }
-    const start = textarea.selectionStart ?? current.length;
-    const end = textarea.selectionEnd ?? current.length;
-    const selected = current.slice(start, end) || placeholder;
-    const nextValue = `${current.slice(0, start)}${prefix}${selected}${suffix}${current.slice(end)}`;
-    editModel.setDescription(nextValue);
-    setSaveStatus("unsaved");
-    setMode("write");
-    requestAnimationFrame(() => {
-      textarea.focus();
-      const cursorStart = start + prefix.length;
-      textarea.setSelectionRange(cursorStart, cursorStart + selected.length);
-    });
+  const handleDoneEditing = () => {
+    flushAndSave();
+    setIsEditing(false);
   };
 
   return (
@@ -140,7 +111,7 @@ export const CardDetailDescription: React.FC<CardDetailDescriptionProps> = ({
           Description
         </h3>
 
-        <div className="flex items-center gap-1.5 text-[11px]" aria-live="polite">
+        <div className="flex items-center gap-2 text-[11px]" aria-live="polite">
           {saveStatus === "unsaved" && <span className="text-neutral-400">Unsaved changes...</span>}
           {saveStatus === "saving" && (
             <span className="text-primary-600 inline-flex items-center gap-1 font-medium">
@@ -155,122 +126,65 @@ export const CardDetailDescription: React.FC<CardDetailDescriptionProps> = ({
             </span>
           )}
           {saveStatus === "error" && (
-            <span className="inline-flex items-center gap-1.5 font-medium text-error-600">
+            <span className="inline-flex items-center gap-1.5 font-medium text-rose-600">
               <AlertCircle className="h-3.5 w-3.5" />
-              <span>Unable to save changes.</span>
-              <button
-                type="button"
-                onClick={() => void commitSave()}
-                className="rounded px-1.5 py-0.5 text-[11px] font-semibold text-error-700 underline underline-offset-2 hover:bg-error-50"
-              >
-                Retry
-              </button>
+              <span>Unable to save changes. Review the latest version below.</span>
             </span>
+          )}
+
+          {isEditing ? (
+            <button
+              type="button"
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={handleDoneEditing}
+              className="rounded-md border border-neutral-200 bg-white px-2 py-0.5 text-[11px] font-medium text-neutral-700 transition-[background-color,color] duration-150 ease-out hover:bg-neutral-100"
+            >
+              Done
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setIsEditing(true)}
+              aria-label="Edit description"
+              className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium text-neutral-500 transition-[background-color,color] duration-150 ease-out hover:bg-neutral-100 hover:text-neutral-800"
+            >
+              <Pencil className="h-3 w-3" />
+              <span>Edit</span>
+            </button>
           )}
         </div>
       </div>
 
-      {/* Minimal Markdown Toolbar + Write/Preview Toggle */}
-      <div className="overflow-hidden rounded-lg border border-neutral-200 bg-white focus-within:border-primary-500 focus-within:ring-2 focus-within:ring-primary-500/20">
-        <div className="flex items-center justify-between border-b border-neutral-100 bg-neutral-50/70 px-2 py-1">
-          <div className="flex items-center gap-0.5">
-            <button
-              type="button"
-              onClick={() => insertMarkdown("**", "**", "bold")}
-              aria-label="Bold"
-              title="Bold"
-              className="rounded p-1 text-neutral-500 hover:bg-neutral-200/70 hover:text-neutral-900"
-            >
-              <Bold className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => insertMarkdown("*", "*", "italic")}
-              aria-label="Italic"
-              title="Italic"
-              className="rounded p-1 text-neutral-500 hover:bg-neutral-200/70 hover:text-neutral-900"
-            >
-              <Italic className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => insertMarkdown("`", "`", "code")}
-              aria-label="Inline code"
-              title="Inline code"
-              className="rounded p-1 text-neutral-500 hover:bg-neutral-200/70 hover:text-neutral-900"
-            >
-              <Code className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => insertMarkdown("## ", "", "Heading")}
-              aria-label="Heading"
-              title="Heading"
-              className="rounded p-1 text-neutral-500 hover:bg-neutral-200/70 hover:text-neutral-900"
-            >
-              <Heading2 className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => insertMarkdown("- [ ] ", "", "Task item")}
-              aria-label="Checklist item"
-              title="Checklist item"
-              className="rounded p-1 text-neutral-500 hover:bg-neutral-200/70 hover:text-neutral-900"
-            >
-              <ListChecks className="h-3.5 w-3.5" />
-            </button>
-          </div>
-          <div className="flex items-center gap-0.5 rounded-md bg-neutral-200/60 p-0.5 text-[11px]">
-            <button
-              type="button"
-              onClick={() => setMode("write")}
-              className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-medium transition-colors ${
-                mode === "write"
-                  ? "bg-white text-neutral-900 shadow-2xs"
-                  : "text-neutral-500 hover:text-neutral-800"
-              }`}
-            >
-              <Pencil className="h-3 w-3" />
-              <span>Write</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode("preview")}
-              className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-medium transition-colors ${
-                mode === "preview"
-                  ? "bg-white text-neutral-900 shadow-2xs"
-                  : "text-neutral-500 hover:text-neutral-800"
-              }`}
-            >
-              <Eye className="h-3 w-3" />
-              <span>Preview</span>
-            </button>
-          </div>
+      {isEditing ? (
+        <MarkdownEditor
+          value={editModel.draft.description}
+          onChange={handleChange}
+          ariaLabel="Card description"
+          placeholder="Add a detailed description for this task... (Markdown supported)"
+          rows={5}
+          maxLength={20000}
+          autoFocus
+          onSwitchToPreview={flushAndSave}
+          onSaveShortcut={flushAndSave}
+          onContainerBlur={flushAndSave}
+        />
+      ) : editModel.draft.description.trim() ? (
+        <div
+          onDoubleClick={() => setIsEditing(true)}
+          title="Double-click or click Edit to modify"
+          className="cursor-text rounded-lg border border-transparent bg-neutral-50/60 p-3 transition-[border-color,background-color] duration-150 ease-out hover:border-neutral-200 hover:bg-neutral-50"
+        >
+          <SafeMarkdown content={editModel.draft.description} />
         </div>
-
-        {mode === "write" ? (
-          <textarea
-            ref={textareaRef}
-            value={editModel.draft.description}
-            onChange={handleChange}
-            onBlur={handleBlur}
-            aria-label="Card description"
-            placeholder="Add a detailed description for this task..."
-            rows={4}
-            className="w-full resize-y border-0 bg-transparent p-3 text-xs leading-relaxed text-neutral-800 placeholder:text-neutral-400 focus:outline-none focus:ring-0"
-          />
-        ) : (
-          <div className="prose prose-xs max-w-none p-3 text-xs leading-relaxed text-neutral-800">
-            {editModel.draft.description.trim() ? (
-              <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                {editModel.draft.description}
-              </ReactMarkdown>
-            ) : (
-              <p className="italic text-neutral-400">Nothing to preview yet.</p>
-            )}
-          </div>
-        )}
-      </div>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setIsEditing(true)}
+          className="w-full rounded-lg border border-dashed border-neutral-200 bg-neutral-50/40 p-3 text-left text-xs text-neutral-400 transition-[border-color,background-color,color] duration-150 ease-out hover:border-neutral-300 hover:bg-neutral-50 hover:text-neutral-600"
+        >
+          Add a detailed description for this task… (Markdown supported)
+        </button>
+      )}
     </div>
   );
 };

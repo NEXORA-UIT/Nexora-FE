@@ -100,7 +100,7 @@ export const CreateBoardModal: React.FC<CreateBoardModalProps> = ({
                   Create New Board
                 </DialogTitle>
                 <DialogDescription className="mt-1 text-xs text-neutral-500">
-                  Add a new project board to Core Platform.
+                  Add a new project board to this workspace.
                 </DialogDescription>
               </div>
             </div>

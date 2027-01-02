@@ -2,6 +2,7 @@ import * as React from "react";
 import {
   AlertTriangle,
   CheckCircle2,
+  Circle,
   Clock,
   Trash2,
   Plus,
@@ -9,6 +10,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 import type { KanbanCard } from "@/types";
+import { getPrerequisiteStatusInfo } from "@/utils";
 import { AddDependencyDialog } from "../planning/AddDependencyDialog";
 
 export interface CardDetailDependenciesProps {
@@ -126,17 +128,34 @@ export const CardDetailDependencies: React.FC<CardDetailDependenciesProps> = ({
               </div>
 
               <div className="flex items-center gap-2">
-                {dep.isCompleted || dep.prerequisiteStatus === "DONE" ? (
-                  <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
-                    <CheckCircle2 className="h-3 w-3" />
-                    <span>Done</span>
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700">
-                    <Clock className="h-3 w-3" />
-                    <span>In Progress</span>
-                  </span>
-                )}
+                {(() => {
+                  const statusInfo = getPrerequisiteStatusInfo(
+                    dep.prerequisiteStatus,
+                    dep.isCompleted
+                  );
+                  if (statusInfo.key === "DONE") {
+                    return (
+                      <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                        <CheckCircle2 className="h-3 w-3" />
+                        <span>{statusInfo.label}</span>
+                      </span>
+                    );
+                  }
+                  if (statusInfo.key === "IN_PROGRESS") {
+                    return (
+                      <span className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700">
+                        <Clock className="h-3 w-3" />
+                        <span>{statusInfo.label}</span>
+                      </span>
+                    );
+                  }
+                  return (
+                    <span className="inline-flex items-center gap-1 rounded-md border border-neutral-200 bg-neutral-100 px-2 py-0.5 text-[11px] font-semibold text-neutral-600">
+                      <Circle className="h-3 w-3" />
+                      <span>{statusInfo.label}</span>
+                    </span>
+                  );
+                })()}
 
                 {/* Delete action for PM / Owner */}
                 {canManage && onDeleteDependency && (

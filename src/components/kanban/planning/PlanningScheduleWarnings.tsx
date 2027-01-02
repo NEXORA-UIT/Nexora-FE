@@ -5,11 +5,15 @@ import type { ScheduleWarning, ScheduleWarningType } from "@/types";
 export interface PlanningScheduleWarningsProps {
   warnings: ScheduleWarning[];
   onCardClick: (cardId: string) => void;
+  hasActiveFilter?: boolean;
+  incompleteDependencyCount?: number;
 }
 
 export const PlanningScheduleWarnings: React.FC<PlanningScheduleWarningsProps> = ({
   warnings,
   onCardClick,
+  hasActiveFilter = false,
+  incompleteDependencyCount = 0,
 }) => {
   const [activeTab, setActiveTab] = React.useState<"ALL" | ScheduleWarningType>("ALL");
 
@@ -23,78 +27,81 @@ export const PlanningScheduleWarnings: React.FC<PlanningScheduleWarningsProps> =
   });
 
   return (
-    <div className="rounded-xl border border-neutral-200/80 bg-white p-4 shadow-2xs select-none space-y-4">
+    <div className="space-y-4 rounded-xl border border-neutral-200/80 bg-white p-4 shadow-2xs select-none">
       {/* Header and Filter Tabs */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-neutral-100 pb-3">
+      <div className="flex flex-col justify-between gap-3 border-b border-neutral-100 pb-3 lg:flex-row lg:items-center">
         <div>
-          <h3 className="text-sm font-semibold text-neutral-900">
-            Schedule & Blocker Warnings
-          </h3>
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="text-sm font-semibold text-neutral-900">
+              Schedule & Blocker Warnings
+            </h3>
+            {hasActiveFilter && (
+              <span className="rounded-md border border-primary-200 bg-primary-50 px-1.5 py-0.5 text-[10px] font-semibold text-primary-700">
+                Filtered view
+              </span>
+            )}
+          </div>
           <p className="text-xs text-neutral-500">
             Automated alerts for deadlines, blocked dependencies, and schedule conflicts.
           </p>
         </div>
 
         {/* Category Tabs */}
-        <div className="flex items-center gap-1 rounded-lg bg-neutral-100 p-1 border border-neutral-200/60 self-start sm:self-auto overflow-x-auto">
-          <button
-            type="button"
-            onClick={() => setActiveTab("ALL")}
-            className={`rounded-md px-2.5 py-1 text-xs font-medium transition-all ${
-              activeTab === "ALL"
-                ? "bg-white text-neutral-900 shadow-2xs font-semibold"
-                : "text-neutral-500 hover:text-neutral-900"
-            }`}
-          >
-            All ({warnings.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("BLOCKER")}
-            className={`rounded-md px-2.5 py-1 text-xs font-medium transition-all ${
-              activeTab === "BLOCKER"
-                ? "bg-white text-neutral-900 shadow-2xs font-semibold"
-                : "text-neutral-500 hover:text-neutral-900"
-            }`}
-          >
-            Blockers ({blockersCount})
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("OVERDUE")}
-            className={`rounded-md px-2.5 py-1 text-xs font-medium transition-all ${
-              activeTab === "OVERDUE"
-                ? "bg-white text-neutral-900 shadow-2xs font-semibold"
-                : "text-neutral-500 hover:text-neutral-900"
-            }`}
-          >
-            Overdue ({overdueCount})
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("CONFLICT")}
-            className={`rounded-md px-2.5 py-1 text-xs font-medium transition-all ${
-              activeTab === "CONFLICT"
-                ? "bg-white text-neutral-900 shadow-2xs font-semibold"
-                : "text-neutral-500 hover:text-neutral-900"
-            }`}
-          >
-            Date Conflicts ({conflictsCount})
-          </button>
+        <div className="flex max-w-full flex-wrap items-center gap-1 self-start rounded-lg border border-neutral-200/60 bg-neutral-100 p-1 lg:self-auto">
+          {(
+            [
+              { key: "ALL", label: `All (${warnings.length})` },
+              { key: "BLOCKER", label: `Blockers (${blockersCount})` },
+              { key: "OVERDUE", label: `Overdue (${overdueCount})` },
+              { key: "CONFLICT", label: `Date Conflicts (${conflictsCount})` },
+            ] as const
+          ).map(({ key, label }) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setActiveTab(key)}
+              className={`shrink-0 cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium tabular-nums transition-[background-color,color] duration-150 ease-out ${
+                activeTab === key
+                  ? "bg-white font-semibold text-neutral-900 shadow-2xs"
+                  : "text-neutral-500 hover:text-neutral-900"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
         </div>
       </div>
 
       {/* Warnings List or Empty State */}
-      {warnings.length === 0 ? (
+      {warnings.length === 0 && incompleteDependencyCount > 0 ? (
+        <div
+          role="status"
+          className="flex items-center gap-3 rounded-lg border border-amber-200 bg-amber-50/70 p-4 text-xs text-amber-900"
+        >
+          <AlertCircle className="h-5 w-5 shrink-0 text-amber-600" aria-hidden="true" />
+          <div>
+            <p className="font-semibold text-amber-950">Dependency status could not be verified</p>
+            <p className="text-amber-800">
+              Blocker checks are incomplete for {incompleteDependencyCount}{" "}
+              {incompleteDependencyCount === 1 ? "card" : "cards"}. Retry loading dependencies to
+              confirm schedule health.
+            </p>
+          </div>
+        </div>
+      ) : warnings.length === 0 ? (
         <div className="flex items-center gap-3 rounded-lg border border-emerald-200 bg-emerald-50/50 p-4 text-xs text-emerald-800">
-          <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
+          <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
           <div>
             <p className="font-semibold text-emerald-900">All scheduled cards are on track</p>
-            <p className="text-emerald-700">No blockers or date conflicts detected across the board.</p>
+            <p className="text-emerald-700">
+              {hasActiveFilter
+                ? "No blockers or date conflicts detected among filtered cards."
+                : "No blockers or date conflicts detected across the board."}
+            </p>
           </div>
         </div>
       ) : filteredWarnings.length === 0 ? (
-        <p className="py-6 text-center text-xs text-neutral-400 italic">
+        <p className="py-6 text-center text-xs italic text-neutral-400">
           No warnings in this category.
         </p>
       ) : (
@@ -108,9 +115,9 @@ export const PlanningScheduleWarnings: React.FC<PlanningScheduleWarningsProps> =
                 key={warning.id}
                 type="button"
                 onClick={() => onCardClick(warning.cardId)}
-                className="w-full flex items-center justify-between p-3 rounded-lg border border-neutral-200/80 bg-neutral-50/50 hover:bg-neutral-100/60 hover:border-neutral-300 text-left transition-all group"
+                className="group flex w-full cursor-pointer items-center justify-between rounded-lg border border-neutral-200/80 bg-neutral-50/50 p-3 text-left transition-[background-color,border-color] duration-150 ease-out hover:border-neutral-300 hover:bg-neutral-100/60"
               >
-                <div className="flex items-start gap-3 min-w-0 pr-3">
+                <div className="flex min-w-0 items-start gap-3 pr-3">
                   <div className="mt-0.5 shrink-0">
                     {isOverdue ? (
                       <AlertCircle className="h-4 w-4 text-error-600" />
@@ -121,40 +128,39 @@ export const PlanningScheduleWarnings: React.FC<PlanningScheduleWarningsProps> =
                     )}
                   </div>
 
-                  <div className="space-y-1 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-mono text-[11px] font-semibold text-neutral-600 rounded bg-white px-1.5 py-0.5 border border-neutral-200">
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded border border-neutral-200 bg-white px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-neutral-600">
                         {warning.cardCode}
                       </span>
-                      <span className="text-xs font-semibold text-neutral-900 truncate">
+                      <span className="truncate text-xs font-semibold text-neutral-900">
                         {warning.cardTitle}
                       </span>
 
-                      {/* Warning Type Badge */}
                       {isOverdue && (
-                        <span className="text-[10px] font-semibold text-error-700 bg-error-50 border border-error-200 rounded px-1.5 py-0.5">
+                        <span className="rounded border border-error-200 bg-error-50 px-1.5 py-0.5 text-[10px] font-semibold text-error-700">
                           Overdue
                         </span>
                       )}
                       {isBlocker && (
-                        <span className="text-[10px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded px-1.5 py-0.5">
+                        <span className="rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700">
                           Blocked
                         </span>
                       )}
                       {warning.type === "CONFLICT" && (
-                        <span className="text-[10px] font-semibold text-purple-700 bg-purple-50 border border-purple-200 rounded px-1.5 py-0.5">
+                        <span className="rounded border border-purple-200 bg-purple-50 px-1.5 py-0.5 text-[10px] font-semibold text-purple-700">
                           Date Conflict
                         </span>
                       )}
                     </div>
 
-                    <p className="text-xs text-neutral-600 line-clamp-1">
+                    <p className="line-clamp-1 text-xs text-neutral-600">
                       {warning.message}
                     </p>
                   </div>
                 </div>
 
-                <div className="shrink-0 flex items-center text-neutral-400 group-hover:text-neutral-700 transition-colors">
+                <div className="flex shrink-0 items-center text-neutral-400 transition-colors group-hover:text-neutral-700">
                   <ChevronRight className="h-4 w-4" />
                 </div>
               </button>

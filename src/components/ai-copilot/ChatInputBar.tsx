@@ -93,7 +93,7 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
       onSubmit={handleSubmit}
       className={cn("border-t border-neutral-200 bg-white p-3", className)}
     >
-      <div className="flex items-end gap-2 rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 transition-all focus-within:border-primary-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-primary-500/20">
+      <div className="flex items-end gap-2 rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 transition-[background-color,border-color,box-shadow] duration-150 ease-out focus-within:border-primary-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-primary-500/20">
         <textarea
           ref={textareaRef}
           value={value}
@@ -112,7 +112,7 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
             onClick={onCancel}
             aria-label="Stop generating"
             title="Stop generating"
-            className="shrink-0 cursor-pointer rounded-lg bg-rose-600 p-2 text-white shadow-xs transition-all hover:bg-rose-700"
+            className="shrink-0 cursor-pointer rounded-lg bg-rose-600 p-2 text-white shadow-xs transition-[background-color,transform] duration-150 ease-out hover:bg-rose-700 active:scale-[0.98]"
           >
             <Square className="h-4 w-4 fill-current" />
           </button>
@@ -122,7 +122,7 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
             disabled={!value.trim() || isThinking || disabled}
             aria-label="Send"
             className={cn(
-              "shrink-0 rounded-lg p-2 transition-all",
+              "shrink-0 rounded-lg p-2 transition-[background-color,color,transform] duration-150 ease-out",
               value.trim() && !isThinking && !disabled
                 ? "cursor-pointer bg-primary-600 text-white shadow-xs hover:bg-primary-700 active:scale-95"
                 : "cursor-not-allowed bg-neutral-200 text-neutral-400"

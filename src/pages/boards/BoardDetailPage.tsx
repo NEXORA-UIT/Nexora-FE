@@ -11,6 +11,7 @@ import {
   BoardListView,
   BoardRealtimeStatus,
   BoardMembersDialog,
+  BulkCardActionBar,
   GitHubConfigModal,
   KanbanBoard,
   KanbanColumnSkeleton,
@@ -18,12 +19,15 @@ import {
   BoardCalendar,
   BoardPlanningView,
 } from "@/components/kanban";
+import type { BulkActionCommand } from "@/components/kanban/BulkCardActionBar";
 import { BoardPlaybookModal } from "@/components/kanban/BoardPlaybookModal";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 
 import { Button } from "@/components/ui/button";
 import { boardApi } from "@/apis/board.api";
+import { cardApi } from "@/apis/card.api";
 import { listApi } from "@/apis/list.api";
+import { useBulkCardSelection } from "@/hooks/board/useBulkCardSelection";
 import { EditBoardModal } from "@/components/boards";
 import { AiCopilotDrawer } from "@/components/ai-copilot";
 import { useAuthStore } from "@/stores/auth.store";
@@ -66,6 +70,7 @@ export const BoardDetailPage: React.FC = () => {
     realtime,
     refreshError,
     boardRefreshVersion,
+    dependenciesSync,
     searchQuery,
     setSearchQuery,
     cardFilters,
@@ -197,19 +202,12 @@ export const BoardDetailPage: React.FC = () => {
     return member?.role;
   }, [board, currentUser]);
 
-  // Authoritative role-based permission for card dependencies (PM & Owner only)
+  // Match backend requireBoardWriteAccessInTransaction strictly by verified user ID (never fullName)
   const canManageDependencies = React.useMemo(() => {
-    if (!board) return false;
+    if (!board || !currentUser) return false;
     if (isWorkspaceOwner) return true;
-    const member = (board.members || []).find(
-      (m) =>
-        (currentUser && m.id === currentUser.id) ||
-        (currentUser && m.name === currentUser.fullName) ||
-        m.name === "Phan Gia Đạt" // Primary authenticated workspace user
-    );
-    const role = member?.role;
-    return canUserManageDependencies(role);
-  }, [board, currentUser, isWorkspaceOwner]);
+    return canUserManageDependencies(currentUserRole);
+  }, [board, currentUser, currentUserRole, isWorkspaceOwner]);
 
   const canManageBoard = Boolean(isWorkspaceOwner || currentUserRole === "PM");
 
@@ -240,6 +238,112 @@ export const BoardDetailPage: React.FC = () => {
   const isWorkspaceArchivedVal = isWorkspaceArchived(workspace);
   const isWorkspaceFrozenVal = isWorkspaceFrozen(workspace);
   const isWorkspaceContextUnavailable = Boolean(board?.workspaceId && !workspace);
+
+  const canBulkManage = Boolean(
+    board &&
+      board.status === "ACTIVE" &&
+      !isWorkspaceArchivedVal &&
+      !isWorkspaceFrozenVal &&
+      !isWorkspaceContextUnavailable &&
+      currentUser &&
+      (isWorkspaceOwner || currentUserRole === "PM" || currentUserRole === "MEMBER")
+  );
+  const [submittingBoardId, setSubmittingBoardId] = React.useState<string | null>(null);
+  const boardIdRef = React.useRef<string | undefined>(board?.id);
+  const bulkInFlightRef = React.useRef(false);
+  const bulkRequestSeqRef = React.useRef(0);
+  boardIdRef.current = board?.id;
+  const isBulkSubmitting = Boolean(board?.id && submittingBoardId === board.id);
+  React.useEffect(() => {
+    bulkRequestSeqRef.current += 1;
+    bulkInFlightRef.current = false;
+    setSubmittingBoardId(null);
+  }, [board?.id]);
+  const bulkSelection = useBulkCardSelection({
+    boardId: board?.id,
+    lists: filteredLists,
+    enabled: canBulkManage && activeView === "board",
+    isSubmitting: isBulkSubmitting,
+  });
+  const unassignableMembers = React.useMemo(() => {
+    if (!board || bulkSelection.selectedIds.size === 0) return [];
+    const byId = new Map<string, (typeof board.members)[number]>();
+    const memberMap = new Map(board.members.map((m) => [m.id, m]));
+    for (const list of board.lists) {
+      for (const card of list.cards) {
+        if (!bulkSelection.selectedIds.has(card.id)) continue;
+        for (const assignee of card.assignees) {
+          if (!byId.has(assignee.id)) {
+            byId.set(
+              assignee.id,
+              memberMap.get(assignee.id) ?? {
+                id: assignee.id,
+                name: assignee.name,
+                initials: assignee.initials,
+                role: "MEMBER",
+              }
+            );
+          }
+        }
+      }
+    }
+    return Array.from(byId.values());
+  }, [board, bulkSelection.selectedIds]);
+
+  const handleBulkAction = async (command: BulkActionCommand) => {
+    if (!board || !canBulkManage || bulkSelection.selectedIds.size === 0) return;
+    if (bulkInFlightRef.current) return;
+    const requestBoardId = board.id;
+    const requestSeq = ++bulkRequestSeqRef.current;
+    const isCurrentBulkRequest = () =>
+      bulkRequestSeqRef.current === requestSeq && boardIdRef.current === requestBoardId;
+    const items: Array<{ cardId: string; updatedAt: string }> = [];
+    for (const list of board.lists) {
+      for (const card of list.cards) {
+        if (card.status === "ACTIVE" && bulkSelection.selectedIds.has(card.id)) {
+          items.push({ cardId: card.id, updatedAt: card.updatedAt });
+        }
+      }
+    }
+    if (items.length === 0) return;
+    const submittedIds = items.map((item) => item.cardId);
+    bulkInFlightRef.current = true;
+    setSubmittingBoardId(requestBoardId);
+    try {
+      const res = await cardApi.bulkUpdateCards(requestBoardId, { ...command, items });
+      if (!isCurrentBulkRequest()) return;
+      const changedCount = res.succeeded.filter((s) => !s.skipped).length;
+      const skippedCount = res.succeeded.filter((s) => s.skipped).length;
+      const failedCount = res.failed.length;
+      if (changedCount > 0 || failedCount > 0) await reload();
+      if (!isCurrentBulkRequest()) return;
+      if (failedCount > 0) {
+        const parts: string[] = [];
+        if (changedCount > 0) parts.push(`${changedCount} updated`);
+        if (skippedCount > 0) parts.push(`${skippedCount} unchanged`);
+        parts.push(`${failedCount} failed`);
+        toast.warning(`${parts.join(", ")}. ${res.failed[0]?.message ?? ""}`.trim());
+      } else if (changedCount > 0 && skippedCount > 0) {
+        toast.success(`Updated ${changedCount} card(s), ${skippedCount} unchanged.`);
+      } else if (changedCount > 0) {
+        toast.success(`Updated ${changedCount} card(s).`);
+      } else {
+        toast.info(`No changes needed (${skippedCount} unchanged).`);
+      }
+      bulkSelection.reconcileSubmitted(
+        submittedIds,
+        res.failed.map((f) => f.cardId)
+      );
+    } catch (cause) {
+      if (!isCurrentBulkRequest()) return;
+      toast.error(getUserFacingApiError(cause, "Could not complete bulk action."));
+    } finally {
+      if (isCurrentBulkRequest()) {
+        bulkInFlightRef.current = false;
+        setSubmittingBoardId(null);
+      }
+    }
+  };
 
   const isEditDisabled =
     isBoardArchived ||
@@ -350,7 +454,9 @@ export const BoardDetailPage: React.FC = () => {
                 ? "Archived Boards cannot be left."
                 : undefined;
 
-  const handleFilterClick = () => {};
+  const handleFilterClick = () => {
+    // Filter state is managed inline inside the board toolbar.
+  };
 
   const handleArchivedListsClick = () => {
     setIsArchivedListsOpen(true);
@@ -484,6 +590,12 @@ export const BoardDetailPage: React.FC = () => {
               onArchivedListsClick={handleArchivedListsClick}
               onFilterClick={handleFilterClick}
               onToggleAiCopilot={() => toggleAiCopilot(board.id)}
+              canBulkSelect={canBulkManage}
+              isSelectionMode={bulkSelection.isSelectionMode}
+              onToggleSelectionMode={() => {
+                if (bulkSelection.isSelectionMode) bulkSelection.clearSelection();
+                else bulkSelection.enterSelectionMode();
+              }}
             />
 
             {/* Canvas Views */}
@@ -530,14 +642,45 @@ export const BoardDetailPage: React.FC = () => {
               </div>
             ) : activeView === "calendar" ? (
               <div className="min-h-0 flex-1">
-                <BoardCalendar lists={filteredLists} onCardClick={handleSelectCard} />
+                <BoardCalendar
+                  lists={filteredLists}
+                  onCardClick={handleSelectCard}
+                  onScheduleCard={
+                    !isEditDisabled
+                      ? async (cardId, dates) => {
+                          const target = allBoardCards.find((candidate) => candidate.id === cardId);
+                          if (!target) {
+                            toast.error("Card could not be found. Please refresh and try again.");
+                            return false;
+                          }
+                          await handleUpdateCard(cardId, {
+                            ...dates,
+                            updatedAt: target.updatedAt,
+                          });
+                          return true;
+                        }
+                      : undefined
+                  }
+                />
               </div>
             ) : activeView === "planning" ? (
               <div className="min-h-0 flex-1">
                 <BoardPlanningView
                   boardId={board.id}
                   lists={filteredLists}
+                  allLists={board.lists}
+                  refreshKey={boardRefreshVersion}
+                  externalDependencySync={dependenciesSync}
+                  hasActiveFilter={Boolean(
+                    searchQuery.trim() ||
+                      Object.values(cardFilters).some((value) =>
+                        Array.isArray(value) ? value.length > 0 : value !== "ALL"
+                      )
+                  )}
+                  canManageDependencies={canManageDependencies && !isEditDisabled}
                   onCardClick={handleSelectCard}
+                  onAddDependency={handleAddDependency}
+                  onDeleteDependency={handleDeleteDependency}
                 />
               </div>
             ) : (
@@ -556,6 +699,9 @@ export const BoardDetailPage: React.FC = () => {
                   onUpdateList={canManageBoard && board.status === "ACTIVE" ? handleUpdateList : undefined}
                   onMoveList={canManageBoard && board.status === "ACTIVE" ? handleMoveList : undefined}
                   onArchiveList={canManageBoard && board.status === "ACTIVE" ? handleArchiveList : undefined}
+                  isSelectionMode={bulkSelection.isSelectionMode}
+                  selectedCardIds={bulkSelection.selectedIds}
+                  onToggleCard={canBulkManage ? bulkSelection.toggleCard : undefined}
                 />
               </div>
             )}
@@ -600,7 +746,11 @@ export const BoardDetailPage: React.FC = () => {
             }}
             dependencies={{
               boardCards: allBoardCards,
-              canManage: canManageDependencies,
+              canManage:
+                canManageDependencies &&
+                !isBoardArchived &&
+                !isWorkspaceArchivedVal &&
+                !isWorkspaceFrozenVal,
               isLoading: isDependenciesLoading,
               error: dependenciesError,
               onRetry: handleRetryDependencies,
@@ -685,6 +835,19 @@ export const BoardDetailPage: React.FC = () => {
               boardId={board.id}
               boardTitle={board.name}
               onSelectCard={handleSelectCard}
+            />
+          )}
+
+          {/* Floating Bulk Card Action Bar */}
+          {canBulkManage && activeView === "board" && (
+            <BulkCardActionBar
+              selectedCount={bulkSelection.selectedCount}
+              lists={board.lists}
+              members={board.members}
+              unassignableMembers={unassignableMembers}
+              isSubmitting={isBulkSubmitting}
+              onExecute={handleBulkAction}
+              onCancel={bulkSelection.clearSelection}
             />
           )}
 

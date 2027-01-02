@@ -378,4 +378,91 @@ describe("aiApi", () => {
       { headers: { "Idempotency-Key": "idem-key-456" } }
     );
   });
+
+  it("parses github_references with URL safety and handles SSE replace resets", async () => {
+    const stream = makeSseStream([
+      'event: delta\ndata: {"text":"bad draft [S99]"}\n\n',
+      'event: replace\ndata: {"request_id":"req-1","text":""}\n\n',
+      'event: delta\ndata: {"text":"clean [G1] [G2]"}\n\n',
+      'event: done\ndata: {"answer":"clean [G1] [G2]","status":"answered","github_references":[{"label":"[G1]","repository":"NEXORA-UIT/ai","kind":"file","path":"src/a.py","url":"https://github.com/NEXORA-UIT/ai/blob/main/src/a.py"},{"label":"[G2]","repo":"NEXORA-UIT/ai","kind":"repo","url":"https://evil.example/steal"},{"label":"[G3]","repo":"NEXORA-UIT/ai","kind":"commit","url":"javascript:alert(1)"},{"label":"[G4]","repo":"NEXORA-UIT/ai","kind":"pull_request","url":"https://user:pass@github.com/NEXORA-UIT/ai/pull/1"}]}\n\n',
+    ]);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValueOnce(
+        new Response(stream, {
+          status: 200,
+          headers: { "Content-Type": "text/event-stream" },
+        })
+      )
+    );
+
+    const onReplace = vi.fn();
+    const onDone = vi.fn();
+    await aiApi.streamAgentChat(BOARD_ID, { question: "repo?" }, { onReplace, onDone });
+    expect(onReplace).toHaveBeenCalledWith({ requestId: "req-1", text: "" });
+    expect(onDone).toHaveBeenCalledWith(
+      expect.objectContaining({
+        answer: "clean [G1] [G2]",
+        githubReferences: [
+          expect.objectContaining({
+            label: "[G1]",
+            repo: "NEXORA-UIT/ai",
+            kind: "file",
+            url: "https://github.com/NEXORA-UIT/ai/blob/main/src/a.py",
+          }),
+          expect.objectContaining({ label: "[G2]", url: null }),
+          expect.objectContaining({ label: "[G3]", url: null }),
+          expect.objectContaining({ label: "[G4]", url: null }),
+        ],
+      })
+    );
+  });
+
+  it("defaults githubReferences to [] when old BE omits it", async () => {
+    const stream = makeSseStream([
+      'event: done\ndata: {"answer":"ok","status":"answered"}\n\n',
+    ]);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValueOnce(
+        new Response(stream, {
+          status: 200,
+          headers: { "Content-Type": "text/event-stream" },
+        })
+      )
+    );
+    const onDone = vi.fn();
+    await aiApi.streamAgentChat(BOARD_ID, { question: "hi" }, { onDone });
+    expect(onDone).toHaveBeenCalledWith(expect.objectContaining({ githubReferences: [] }));
+  });
+
+  it("resets accumulated text on empty, non-JSON, and JSON-null SSE replace frames", async () => {
+    const stream = makeSseStream([
+      'event: delta\ndata: {"text":"stale draft [S99]"}\n\n',
+      "event: replace\ndata: \n\n",
+      'event: delta\ndata: {"text":"stale 2"}\n\n',
+      "event: replace\ndata: not-json\n\n",
+      'event: delta\ndata: {"text":"stale 3"}\n\n',
+      "event: replace\ndata: null\n\n",
+      'event: delta\ndata: {"text":"clean"}\n\n',
+      'event: done\ndata: {"status":"answered"}\n\n',
+    ]);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValueOnce(
+        new Response(stream, {
+          status: 200,
+          headers: { "Content-Type": "text/event-stream" },
+        })
+      )
+    );
+    const onReplace = vi.fn();
+    const onDone = vi.fn();
+    await aiApi.streamAgentChat(BOARD_ID, { question: "hi" }, { onReplace, onDone });
+    expect(onReplace).toHaveBeenCalledTimes(3);
+    expect(onReplace).toHaveBeenNthCalledWith(1, { requestId: "", text: "" });
+    expect(onReplace).toHaveBeenNthCalledWith(2, { requestId: "", text: "" });
+    expect(onReplace).toHaveBeenNthCalledWith(3, { requestId: "", text: "" });
+    expect(onDone).toHaveBeenCalledWith(expect.objectContaining({ answer: "clean" }));
+  });
 });

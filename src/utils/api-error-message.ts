@@ -63,6 +63,12 @@ const ERROR_MESSAGES_BY_CODE: Record<string, string> = {
   EMAIL_TAKEN: "An account with this email already exists.",
   VERIFIED_EMAIL_REQUIRED: "Verify your email before continuing.",
   ACCOUNT_LINK_REQUIRED: "Sign in to the existing account to link this provider.",
+  CANNOT_UNLINK_LAST_AUTH_METHOD:
+    "Cannot unlink your last sign-in method. Set a password or link another provider first.",
+  OAUTH_ACCOUNT_CONFLICT: "This OAuth account is already linked to another Nexora user.",
+  OAUTH_ACCOUNT_NOT_FOUND: "No connected account found for this provider.",
+  GITHUB_TOKEN_REQUIRED:
+    "Connect GitHub with repository permissions or provide a Fine-grained Personal Access Token.",
   WORKSPACE_PM_TRANSFER_REQUIRED: "Transfer Board PM responsibility before leaving this Workspace.",
   INVALID_DATE_RANGE: "Start date must be before or equal to due date.",
   CARD_CONFLICT: "Card was modified by another session. Refreshing...",

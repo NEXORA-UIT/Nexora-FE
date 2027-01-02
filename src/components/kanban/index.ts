@@ -15,6 +15,7 @@ export * from "./ColumnOptionsMenu";
 export * from "./KanbanColumn";
 export * from "./KanbanColumnSkeleton";
 export * from "./KanbanBoard";
+export * from "./BulkCardActionBar";
 export * from "./MobileColumnSelector";
 export * from "./detail";
 export * from "./calendar";

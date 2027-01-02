@@ -1,7 +1,7 @@
 import * as React from "react";
 import { MoreVertical, Archive, RotateCcw, Trash2, ExternalLink, Link2 } from "lucide-react";
 import { toast } from "sonner";
-import { getBoardDetailRoute } from "@/constants/routes";
+import { buildBoardShareUrl, copyTextToClipboard } from "@/utils/clipboard";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -19,6 +19,15 @@ export const BoardActionMenu: React.FC<BoardActionMenuProps> = ({
   onDelete,
 }) => {
   const isArchived = board.status === "archived";
+
+  const handleCopyBoardLink = async () => {
+    const copied = await copyTextToClipboard(buildBoardShareUrl(board.id));
+    if (copied) {
+      toast.success("Board link copied to clipboard");
+    } else {
+      toast.error("Failed to copy link");
+    }
+  };
 
   return (
     <DropdownMenu>
@@ -45,17 +54,9 @@ export const BoardActionMenu: React.FC<BoardActionMenuProps> = ({
               <ExternalLink className="h-3.5 w-3.5 text-neutral-500" />
               <span>Open Board</span>
             </DropdownMenuItem>
-            <DropdownMenuItem
-              onClick={() => {
-                const url = `${window.location.origin}${getBoardDetailRoute(board.id)}`;
-                navigator.clipboard
-                  .writeText(url)
-                  .then(() => toast.success("Board link copied"))
-                  .catch(() => toast.error("Failed to copy link"));
-              }}
-            >
+            <DropdownMenuItem onClick={() => void handleCopyBoardLink()}>
               <Link2 className="h-3.5 w-3.5 text-neutral-500" />
-              <span>Copy link</span>
+              <span>Copy board link</span>
             </DropdownMenuItem>
             {onArchive && (
               <>

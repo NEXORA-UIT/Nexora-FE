@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { PlanningDashboardMetrics } from "../PlanningDashboardMetrics";
 import type { BoardDashboard } from "@/types";
@@ -56,5 +56,22 @@ describe("PlanningDashboardMetrics Component", () => {
     render(<PlanningDashboardMetrics metrics={mockMetrics} isLoading={true} />);
     const skeletons = screen.getAllByTestId("metric-skeleton");
     expect(skeletons.length).toBe(4);
+  });
+
+  it("renders error banner, Estimated badge, and triggers onRetry", () => {
+    const onRetry = vi.fn();
+    render(
+      <PlanningDashboardMetrics
+        metrics={mockMetrics}
+        isEstimated={true}
+        error="Could not load board metrics."
+        onRetry={onRetry}
+      />
+    );
+
+    expect(screen.getByRole("alert").textContent).toContain("Could not load board metrics.");
+    expect(screen.getByText("Estimated")).toBeDefined();
+    screen.getByRole("button", { name: /Retry/i }).click();
+    expect(onRetry).toHaveBeenCalledTimes(1);
   });
 });

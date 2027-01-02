@@ -27,6 +27,13 @@ export function useBoardDetail(boardId?: string) {
   const [error, setError] = React.useState<string | null>(null);
   const [refreshError, setRefreshError] = React.useState<string | null>(null);
   const [boardRefreshVersion, setBoardRefreshVersion] = React.useState(0);
+  const [dependenciesSync, setDependenciesSync] = React.useState<{
+    cardId: string;
+    seq: number;
+  } | null>(null);
+  const handleDependenciesChanged = React.useCallback((cardId: string) => {
+    setDependenciesSync((prev) => ({ cardId, seq: (prev?.seq ?? 0) + 1 }));
+  }, []);
   const loadRequestIdRef = React.useRef(0);
   const refreshRequestIdRef = React.useRef(0);
   const snapshotRequestSequenceRef = React.useRef(0);
@@ -396,6 +403,7 @@ export function useBoardDetail(boardId?: string) {
     board,
     setBoard: setBoardFromMutation,
     refreshVersion: boardRefreshVersion,
+    onDependenciesChanged: handleDependenciesChanged,
   });
 
   const handleUpdateBoard = React.useCallback(
@@ -434,6 +442,7 @@ export function useBoardDetail(boardId?: string) {
     realtime,
     refreshError,
     boardRefreshVersion,
+    dependenciesSync,
 
     // Controls
     searchQuery,

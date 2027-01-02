@@ -1,6 +1,6 @@
 import type { UserProfile } from "./auth";
 
-export type SettingsTab = "profile" | "security";
+export type SettingsTab = "profile" | "security" | "connections";
 
 export interface UpdateProfileRequest {
   fullName?: string;

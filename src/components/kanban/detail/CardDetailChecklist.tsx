@@ -152,7 +152,7 @@ export const CardDetailChecklist: React.FC<CardDetailChecklistProps> = ({
         <button
           type="submit"
           disabled={!newTitle.trim() || isSubmitting}
-          className="inline-flex items-center gap-1 rounded-md bg-neutral-100 px-3 py-1.5 text-xs font-medium text-neutral-700 transition-colors hover:bg-neutral-200 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
+          className="inline-flex items-center gap-1 rounded-md bg-primary-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-primary-700 disabled:bg-neutral-100 disabled:text-neutral-400 cursor-pointer disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-primary-500/20"
         >
           {isSubmitting ? (
             <Loader2 className="h-3 w-3 animate-spin" />

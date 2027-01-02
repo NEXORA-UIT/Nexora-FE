@@ -10,6 +10,7 @@ import {
   X,
   Image as ImageIcon,
   Bot,
+  CheckSquare,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { BoardCardFilters, BoardLabel, BoardMember, CardPriority, ListCategory } from "@/types";
@@ -30,6 +31,9 @@ export interface BoardDetailToolbarProps {
   onFiltersChange: (filters: BoardCardFilters) => void;
   members: BoardMember[];
   labels: BoardLabel[];
+  canBulkSelect?: boolean;
+  isSelectionMode?: boolean;
+  onToggleSelectionMode?: () => void;
 }
 
 export const BoardDetailToolbar: React.FC<BoardDetailToolbarProps> = ({
@@ -47,6 +51,9 @@ export const BoardDetailToolbar: React.FC<BoardDetailToolbarProps> = ({
   onFiltersChange,
   members,
   labels,
+  canBulkSelect = false,
+  isSelectionMode = false,
+  onToggleSelectionMode,
 }) => {
   const [isFilterOpen, setIsFilterOpen] = React.useState(false);
   const activeFilterCount = Object.values(filters).filter((value) => Array.isArray(value) ? value.length > 0 : value !== "ALL").length;
@@ -232,6 +239,34 @@ export const BoardDetailToolbar: React.FC<BoardDetailToolbarProps> = ({
           </div>
         )}
         </div>
+
+        {/* Bulk Select Mode Toggle */}
+        {canBulkSelect && activeView === "board" && onToggleSelectionMode && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            aria-pressed={isSelectionMode}
+            onClick={onToggleSelectionMode}
+            className={`h-8 gap-1.5 rounded-lg text-xs font-semibold transition-colors ${
+              isSelectionMode
+                ? "border-primary-300 bg-primary-50 text-primary-700 hover:bg-primary-100"
+                : "border-neutral-200/90 bg-white text-neutral-700 hover:bg-neutral-50"
+            }`}
+          >
+            {isSelectionMode ? (
+              <>
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Cancel</span>
+              </>
+            ) : (
+              <>
+                <CheckSquare className="h-3.5 w-3.5 text-neutral-500" aria-hidden="true" />
+                <span>Select</span>
+              </>
+            )}
+          </Button>
+        )}
 
         {/* AI Copilot Trigger Button */}
         {onToggleAiCopilot && (

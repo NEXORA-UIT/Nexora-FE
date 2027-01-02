@@ -1,6 +1,6 @@
 import * as React from "react";
-import { useNavigate } from "react-router-dom";
-import { User, Shield, LogOut, Loader2 } from "lucide-react";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { User, Shield, Link2, LogOut, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth.store";
@@ -13,19 +13,59 @@ import { getUserFacingApiError } from "@/utils/api-error-message";
 import {
   ProfileInformationCard,
   ChangePasswordCard,
+  ConnectedAccountsCard,
 } from "@/components/profile";
 import type { SettingsTab } from "@/types";
 import { PageHeader } from "@/components/ui/PageHeader";
 
+const VALID_SETTINGS_TABS = new Set<SettingsTab>([
+  "profile",
+  "security",
+  "connections",
+]);
+
+function parseSettingsTab(raw: string | null): SettingsTab {
+  if (raw && VALID_SETTINGS_TABS.has(raw as SettingsTab)) {
+    return raw as SettingsTab;
+  }
+  return "profile";
+}
+
 export const SettingsPage: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
   const user = useAuthStore((state) => state.user);
   const setUser = useAuthStore((state) => state.setUser);
   const clearAuth = useAuthStore((state) => state.clearAuth);
-  const [activeTab, setActiveTab] = React.useState<SettingsTab>("profile");
+  const activeTab = parseSettingsTab(searchParams.get("tab"));
   const [isLoading, setIsLoading] = React.useState<boolean>(!user);
   const [isSigningOutAll, setIsSigningOutAll] = React.useState(false);
   const [isConfirmLogoutAllOpen, setIsConfirmLogoutAllOpen] = React.useState(false);
+  const handledGitHubStateKeyRef = React.useRef<string | null>(null);
+
+  const handleSelectTab = (tab: SettingsTab) => {
+    if (tab === "profile") {
+      setSearchParams({}, { replace: true });
+    } else {
+      setSearchParams({ tab }, { replace: true });
+    }
+  };
+
+  React.useEffect(() => {
+    const state = location.state as
+      | { githubConnected?: boolean; providerUsername?: string }
+      | null;
+    if (!state?.githubConnected) return;
+    if (handledGitHubStateKeyRef.current === location.key) return;
+    handledGitHubStateKeyRef.current = location.key;
+    const handle = state.providerUsername ? ` (@${state.providerUsername})` : "";
+    toast.success(`GitHub account${handle} connected.`);
+    navigate(`${location.pathname}${location.search}`, {
+      replace: true,
+      state: null,
+    });
+  }, [location.key, location.pathname, location.search, location.state, navigate]);
 
   const handleLogoutAllDevices = async () => {
     setIsSigningOutAll(true);
@@ -70,16 +110,18 @@ export const SettingsPage: React.FC = () => {
       {/* Page Header */}
       <PageHeader
         title="Account settings"
-        description="Manage your profile details and account security."
+        description="Manage your profile details, security, and connected accounts."
       />
 
       {/* Navigation Tabs */}
-      <div className="flex border-b border-neutral-200">
+      <div role="tablist" aria-label="Settings sections" className="flex overflow-x-auto border-b border-neutral-200">
         <button
           type="button"
-          onClick={() => setActiveTab("profile")}
+          role="tab"
+          aria-selected={activeTab === "profile"}
+          onClick={() => handleSelectTab("profile")}
           className={cn(
-            "flex items-center gap-2 border-b-2 px-4 py-2.5 text-xs font-medium transition-colors select-none",
+            "flex shrink-0 items-center gap-2 border-b-2 px-4 py-2.5 text-xs font-medium transition-colors select-none",
             activeTab === "profile"
               ? "border-primary-600 text-primary-600 font-semibold"
               : "border-transparent text-neutral-500 hover:border-neutral-300 hover:text-neutral-700"
@@ -91,9 +133,11 @@ export const SettingsPage: React.FC = () => {
 
         <button
           type="button"
-          onClick={() => setActiveTab("security")}
+          role="tab"
+          aria-selected={activeTab === "security"}
+          onClick={() => handleSelectTab("security")}
           className={cn(
-            "flex items-center gap-2 border-b-2 px-4 py-2.5 text-xs font-medium transition-colors select-none",
+            "flex shrink-0 items-center gap-2 border-b-2 px-4 py-2.5 text-xs font-medium transition-colors select-none",
             activeTab === "security"
               ? "border-primary-600 text-primary-600 font-semibold"
               : "border-transparent text-neutral-500 hover:border-neutral-300 hover:text-neutral-700"
@@ -101,6 +145,22 @@ export const SettingsPage: React.FC = () => {
         >
           <Shield className="h-4 w-4" />
           <span>Security</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "connections"}
+          onClick={() => handleSelectTab("connections")}
+          className={cn(
+            "flex shrink-0 items-center gap-2 border-b-2 px-4 py-2.5 text-xs font-medium transition-colors select-none",
+            activeTab === "connections"
+              ? "border-primary-600 text-primary-600 font-semibold"
+              : "border-transparent text-neutral-500 hover:border-neutral-300 hover:text-neutral-700"
+          )}
+        >
+          <Link2 className="h-4 w-4" />
+          <span>Connected Accounts</span>
         </button>
       </div>
 
@@ -123,7 +183,18 @@ export const SettingsPage: React.FC = () => {
       ) : activeTab === "profile" ? (
         <ProfileInformationCard
           user={user}
-          onUpdateSuccess={(updatedUser) => setUser(updatedUser)}
+          onUpdateSuccess={(updatedUser) => {
+            const latestUser = useAuthStore.getState().user;
+            setUser({
+              ...updatedUser,
+              oauthAccounts: updatedUser.oauthAccounts ?? latestUser?.oauthAccounts,
+            });
+          }}
+        />
+      ) : activeTab === "connections" ? (
+        <ConnectedAccountsCard
+          user={user}
+          onUserRefresh={(refreshedUser) => setUser(refreshedUser)}
         />
       ) : (
         <div className="space-y-6">
