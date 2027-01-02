@@ -9,10 +9,12 @@ import {
   Loader2,
   RefreshCw,
   Columns2,
+  Sparkles,
   Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SafeMarkdown } from "@/components/ui/SafeMarkdown";
+import { WikiHighlightToolbar } from "./WikiHighlightToolbar";
 import { WikiPageEditor } from "./WikiPageEditor";
 import { WikiPermissionPicker } from "./WikiPermissionPicker";
 import { WikiVersionHistoryDrawer } from "./WikiVersionHistoryDrawer";
@@ -71,7 +73,24 @@ export interface WikiPageViewProps {
   onReloadLatest?: () => Promise<void>;
   onDeleteToTrash: () => Promise<void>;
   onOpenLinkedPage?: (pageId: string) => void;
+  onRequestAiUpdate?: () => Promise<void>;
+  onDismissStale?: () => Promise<void>;
+  isRequestingAiUpdate?: boolean;
+  onAskAiFromHighlight?: (snippet: string) => void;
+  highlightAnchor?: string | null;
+  highlightSnippet?: string | null;
 }
+
+function slugifyHeading(text: string): string {
+  return text
+    .normalize("NFC")
+    .toLowerCase()
+    .trim()
+    .replace(/[^\p{L}\p{N}\s-]/gu, "")
+    .replace(/\s+/g, "-");
+}
+
+const HIGHLIGHT_CLASSES = ["bg-amber-200/70", "transition-colors", "duration-700", "rounded-sm"];
 
 function formatUpdatedAt(value: string): string {
   const date = new Date(value);
@@ -123,16 +142,113 @@ export const WikiPageView: React.FC<WikiPageViewProps> = ({
   onReloadLatest,
   onDeleteToTrash,
   onOpenLinkedPage,
+  onRequestAiUpdate,
+  onDismissStale,
+  isRequestingAiUpdate = false,
+  onAskAiFromHighlight,
+  highlightAnchor,
+  highlightSnippet,
 }) => {
   const [viewMode, setViewMode] = React.useState<"read" | "edit" | "split">("read");
   const [isSavingLocal, setIsSavingLocal] = React.useState(false);
   const [isHistoryOpen, setIsHistoryOpen] = React.useState(false);
   const [isRetryingIndex, setIsRetryingIndex] = React.useState(false);
+  const [isDismissingStale, setIsDismissingStale] = React.useState(false);
+  const [selectedText, setSelectedText] = React.useState("");
+  const readBodyRef = React.useRef<HTMLDivElement | null>(null);
 
   React.useEffect(() => {
     setViewMode("read");
     setIsSavingLocal(false);
+    setSelectedText("");
   }, [page.id]);
+
+  React.useEffect(() => {
+    if (!selectedText) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setSelectedText("");
+        window.getSelection()?.removeAllRanges();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [selectedText]);
+
+  React.useEffect(() => {
+    if (viewMode !== "read") return;
+    const container = readBodyRef.current;
+    if (!container) return;
+    const anchorQuery = highlightAnchor?.trim().toLowerCase() || "";
+    const snippetQuery = highlightSnippet?.trim().toLowerCase() || "";
+    if (!anchorQuery && !snippetQuery) return;
+
+    let matchedEl: HTMLElement | null = null;
+    if (anchorQuery) {
+      const headings = Array.from(
+        container.querySelectorAll<HTMLElement>("h1, h2, h3, h4, h5, h6, [id]")
+      );
+      matchedEl =
+        headings.find((el) => {
+          const id = el.getAttribute("id")?.trim().toLowerCase() || "";
+          const textSlug = slugifyHeading(el.textContent || "");
+          return id === anchorQuery || textSlug === anchorQuery;
+        }) ?? null;
+    }
+
+    if (!matchedEl && snippetQuery) {
+      const blocks = Array.from(
+        container.querySelectorAll<HTMLElement>("h1, h2, h3, h4, h5, h6, p, li, blockquote, td")
+      );
+      matchedEl =
+        blocks.find((el) => (el.textContent || "").toLowerCase().includes(snippetQuery)) ?? null;
+    }
+
+    if (!matchedEl) return;
+
+    matchedEl.classList.add(...HIGHLIGHT_CLASSES);
+    if (typeof matchedEl.scrollIntoView === "function") {
+      matchedEl.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+
+    const timer = window.setTimeout(() => {
+      matchedEl?.classList.remove(...HIGHLIGHT_CLASSES);
+    }, 3000);
+
+    return () => {
+      window.clearTimeout(timer);
+      matchedEl?.classList.remove(...HIGHLIGHT_CLASSES);
+    };
+  }, [page.id, page.contentMarkdown, viewMode, highlightAnchor, highlightSnippet]);
+
+  const handleReadSelection = () => {
+    if (viewMode !== "read") return;
+    const selection = window.getSelection();
+    const raw = selection?.toString().trim() ?? "";
+    if (!raw) {
+      setSelectedText("");
+      return;
+    }
+    const container = readBodyRef.current;
+    if (
+      container &&
+      selection?.anchorNode &&
+      !container.contains(selection.anchorNode)
+    ) {
+      return;
+    }
+    setSelectedText(raw);
+  };
+
+  const handleDismissStaleClick = async () => {
+    if (!onDismissStale || isDismissingStale) return;
+    setIsDismissingStale(true);
+    try {
+      await onDismissStale();
+    } finally {
+      setIsDismissingStale(false);
+    }
+  };
 
   const statusTooltip =
     page.indexStatus === "READY"
@@ -284,13 +400,48 @@ export const WikiPageView: React.FC<WikiPageViewProps> = ({
         {page.isPotentiallyStale && (
           <div
             role="status"
-            className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900"
           >
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-            <span>
-              <strong>Potentially stale:</strong>{" "}
-              {page.staleReason || "Linked work changed after this page was last updated."}
-            </span>
+            <div className="flex min-w-0 items-start gap-2">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
+              <span>
+                <strong>Possibly outdated ·</strong>{" "}
+                {page.staleReason || "Linked work changed after this page was last updated."}
+              </span>
+            </div>
+
+            {canEdit && (onRequestAiUpdate || onDismissStale) && (
+              <div className="flex shrink-0 items-center gap-2">
+                {onRequestAiUpdate && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={isRequestingAiUpdate || isDismissingStale}
+                    onClick={() => void onRequestAiUpdate()}
+                    className="h-7 gap-1.5 rounded-lg bg-amber-600 px-2.5 text-xs font-semibold text-white hover:bg-amber-700"
+                  >
+                    {isRequestingAiUpdate ? (
+                      <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Sparkles className="h-3 w-3" aria-hidden="true" />
+                    )}
+                    <span>Update with AI</span>
+                  </Button>
+                )}
+                {onDismissStale && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={isRequestingAiUpdate || isDismissingStale}
+                    onClick={() => void handleDismissStaleClick()}
+                    className="h-7 rounded-lg border-amber-300 bg-white px-2.5 text-xs font-medium text-amber-900 hover:bg-amber-100"
+                  >
+                    Dismiss
+                  </Button>
+                )}
+              </div>
+            )}
           </div>
         )}
       </header>
@@ -307,23 +458,47 @@ export const WikiPageView: React.FC<WikiPageViewProps> = ({
             onReloadLatest={onReloadLatest ?? (async () => undefined)}
           />
         ) : (
-          <div
-            className="prose prose-sm max-w-none text-neutral-800"
-            onClick={(event) => {
-              const target = event.target as HTMLElement | null;
-              const anchor = target?.closest("a[href^='#wiki-page:']") as HTMLAnchorElement | null;
-              if (anchor) {
-                event.preventDefault();
-                const targetPageId = anchor.getAttribute("href")?.replace("#wiki-page:", "");
-                if (targetPageId) onOpenLinkedPage?.(targetPageId);
-              }
-            }}
-          >
-            {page.contentMarkdown.trim() ? (
-              <SafeMarkdown content={renderedMarkdown} />
-            ) : (
-              <p className="text-sm italic text-neutral-400">This page has no content yet.</p>
+          <div className="relative space-y-3">
+            {selectedText && (
+              <div className="sticky top-2 z-20 flex justify-center">
+                <WikiHighlightToolbar
+                  selectedText={selectedText}
+                  pageSlug={page.slug}
+                  pageId={page.id}
+                  boards={boards}
+                  onAskAi={(snippet) => {
+                    setSelectedText("");
+                    window.getSelection()?.removeAllRanges();
+                    onAskAiFromHighlight?.(snippet);
+                  }}
+                  onDismiss={() => {
+                    setSelectedText("");
+                    window.getSelection()?.removeAllRanges();
+                  }}
+                />
+              </div>
             )}
+            <div
+              ref={readBodyRef}
+              className="prose prose-sm max-w-none text-neutral-800"
+              onMouseUp={handleReadSelection}
+              onKeyUp={handleReadSelection}
+              onClick={(event) => {
+                const target = event.target as HTMLElement | null;
+                const anchor = target?.closest("a[href^='#wiki-page:']") as HTMLAnchorElement | null;
+                if (anchor) {
+                  event.preventDefault();
+                  const targetPageId = anchor.getAttribute("href")?.replace("#wiki-page:", "");
+                  if (targetPageId) onOpenLinkedPage?.(targetPageId);
+                }
+              }}
+            >
+              {page.contentMarkdown.trim() ? (
+                <SafeMarkdown content={renderedMarkdown} />
+              ) : (
+                <p className="text-sm italic text-neutral-400">This page has no content yet.</p>
+              )}
+            </div>
           </div>
         )}
       </div>

@@ -1,6 +1,6 @@
 import { useCreateIntent } from "@/hooks/useCreateIntent";
 import * as React from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   AlertCircle,
   AlertTriangle,
@@ -10,7 +10,6 @@ import {
   Database,
   FileText,
   Menu,
-  Network,
   RotateCcw,
   Search,
   Sparkles,
@@ -33,14 +32,16 @@ import {
   SemanticSearchBox,
 } from "@/components/knowledge-base";
 import {
+  WikiAiDiffModal,
   WikiEmptyState,
+  WikiGraphView,
   WikiPageView,
   WikiSidebar,
   type WikiActiveView,
 } from "@/components/wiki";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ROUTES } from "@/constants/routes";
+import { getBoardDetailRoute, ROUTES } from "@/constants/routes";
 import { useWorkspaceBoards } from "@/hooks";
 import { useRealtime } from "@/providers/realtime-hooks";
 import { KNOWLEDGE_BASE_ARTICLES } from "@/constants/knowledge-base-articles";
@@ -60,14 +61,8 @@ import type {
   WikiGraphResponse,
   WikiPageDetail,
   WikiPageSummary,
+  WikiProposal,
 } from "@/types/wiki";
-
-const GRAPH_NODE_TYPE_LABELS: Record<string, string> = {
-  WIKI_PAGE: "Wiki page",
-  CARD: "Card",
-  GITHUB_PR: "Pull request",
-  DOCUMENT: "Document",
-};
 
 function formatDate(value: string): string {
   return new Intl.DateTimeFormat("en", { month: "short", day: "numeric", year: "numeric" }).format(
@@ -82,7 +77,19 @@ interface PreviewTarget {
 
 export const KnowledgeBasePage: React.FC = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const currentUserId = useAuthStore((state) => state.user?.id ?? null);
+  const urlPageId = searchParams.get("pageId");
+  const urlAnchor = searchParams.get("anchor");
+  const urlHighlight = searchParams.get("highlight");
+  const isMountedRef = React.useRef(true);
+
+  React.useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   const [activeTab, setActiveTab] = React.useState<"rag" | "playbook">("rag");
   const [isUploadOpen, setIsUploadOpen] = React.useState(false);
@@ -110,6 +117,15 @@ export const KnowledgeBasePage: React.FC = () => {
   const [isSeedingWiki, setIsSeedingWiki] = React.useState(false);
   const [isCreatingWikiPage, setIsCreatingWikiPage] = React.useState(false);
   const wikiTreeRequestRef = React.useRef(0);
+  const [isRequestingAiUpdate, setIsRequestingAiUpdate] = React.useState(false);
+  const [activeProposal, setActiveProposal] = React.useState<WikiProposal | null>(null);
+  const [isDiffModalOpen, setIsDiffModalOpen] = React.useState(false);
+
+  React.useEffect(() => {
+    if (urlPageId) {
+      setWikiView({ kind: "page", pageId: urlPageId });
+    }
+  }, [urlPageId]);
 
   // Playbook states (static guides)
   const [query, setQuery] = React.useState("");
@@ -408,6 +424,107 @@ export const KnowledgeBasePage: React.FC = () => {
     navigate(`${ROUTES.AI_ASSISTANT}?boardId=${encodeURIComponent(targetBoardId)}`, {
       state: { seedContext: { boardId: targetBoardId, question: q, citations: [] } },
     });
+  };
+
+  const handleRequestAiUpdate = async () => {
+    if (!resolvedWorkspaceId || !activeWikiPage || isRequestingAiUpdate) return;
+    const targetWsId = resolvedWorkspaceId;
+    const targetPageId = activeWikiPage.id;
+    setIsRequestingAiUpdate(true);
+    try {
+      const enqueued = await wikiApi.requestAiUpdate(targetWsId, targetPageId);
+      let resolvedProposalId: string | undefined;
+      let jobCompleted = false;
+
+      for (let attempt = 0; attempt < 20; attempt += 1) {
+        if (!isMountedRef.current) return;
+        const job = await wikiApi.getJob(targetWsId, enqueued.jobId);
+        if (job.status === "COMPLETED") {
+          resolvedProposalId = job.resultJson?.proposalId;
+          jobCompleted = true;
+          break;
+        }
+        if (job.status === "FAILED" || job.status === "CANCELLED") {
+          throw new Error(job.error || "AI update draft failed.");
+        }
+        await new Promise((resolve) => window.setTimeout(resolve, 1000));
+      }
+
+      if (!isMountedRef.current) return;
+      if (!jobCompleted) {
+        toast.info("AI update draft is still processing. Check back shortly.");
+        return;
+      }
+
+      const proposals = await wikiApi.getPageProposals(targetWsId, targetPageId);
+      const matched = resolvedProposalId
+        ? proposals.find((p) => p.id === resolvedProposalId)
+        : undefined;
+
+      if (!matched) {
+        toast.info("AI update draft finished without a pending proposal.");
+        return;
+      }
+      if (isMountedRef.current) {
+        setActiveProposal(matched);
+        setIsDiffModalOpen(true);
+      }
+    } catch (err) {
+      if (isMountedRef.current) {
+        const message =
+          err instanceof Error && err.message
+            ? err.message
+            : getUserFacingApiError(err, "Failed to generate AI update draft.");
+        toast.error(message);
+      }
+    } finally {
+      if (isMountedRef.current) {
+        setIsRequestingAiUpdate(false);
+      }
+    }
+  };
+
+  const handleDismissStale = async () => {
+    if (!resolvedWorkspaceId || !activeWikiPage) return;
+    const targetWsId = resolvedWorkspaceId;
+    const targetPageId = activeWikiPage.id;
+    try {
+      await wikiApi.dismissStale(targetWsId, targetPageId);
+      setActiveWikiPage((prev) =>
+        prev && prev.id === targetPageId
+          ? { ...prev, isPotentiallyStale: false, staleReason: null }
+          : prev
+      );
+      void loadWikiTree(targetWsId);
+      toast.success("Stale flag dismissed.");
+    } catch (err) {
+      toast.error(getUserFacingApiError(err, "Could not dismiss stale flag."));
+    }
+  };
+
+  const handleApproveProposal = async (proposalId: string) => {
+    if (!resolvedWorkspaceId) return;
+    const targetWsId = resolvedWorkspaceId;
+    const targetPageId = activeWikiPage?.id;
+    await wikiApi.decideProposal(targetWsId, proposalId, {
+      decision: "APPROVE",
+    });
+    if (targetPageId) {
+      const refreshed = await wikiApi.getPage(targetWsId, targetPageId);
+      setActiveWikiPage((prev) => (prev?.id === targetPageId ? refreshed : prev));
+    }
+    void loadWikiTree(targetWsId);
+    setIsDiffModalOpen(false);
+    setActiveProposal(null);
+    toast.success("AI update approved and applied.");
+  };
+
+  const handleRejectProposal = async (proposalId: string) => {
+    if (!resolvedWorkspaceId) return;
+    await wikiApi.decideProposal(resolvedWorkspaceId, proposalId, { decision: "REJECT" });
+    setIsDiffModalOpen(false);
+    setActiveProposal(null);
+    toast.success("AI proposal rejected.");
   };
 
   const handleUseSuggestedStructure = async () => {
@@ -810,52 +927,28 @@ export const KnowledgeBasePage: React.FC = () => {
             }}
             onDeleteToTrash={handleDeleteWikiPage}
             onOpenLinkedPage={(pageId) => setWikiView({ kind: "page", pageId })}
+            onRequestAiUpdate={handleRequestAiUpdate}
+            onDismissStale={handleDismissStale}
+            isRequestingAiUpdate={isRequestingAiUpdate}
+            onAskAiFromHighlight={(snippet) =>
+              handleAskAiFromWiki(
+                `Regarding wiki page "${activeWikiPage.title}" (${activeWikiPage.id}):\n> ${snippet}`
+              )
+            }
+            highlightAnchor={urlPageId === activeWikiPage.id ? urlAnchor : null}
+            highlightSnippet={urlPageId === activeWikiPage.id ? urlHighlight : null}
           />
         )}
 
-        {/* GRAPH VIEW (Placeholder summary for [Wiki-8]) */}
+        {/* INTERACTIVE KNOWLEDGE GRAPH VIEW */}
         {wikiView.kind === "graph" && (
-          <section className="space-y-4 rounded-2xl border border-neutral-200 bg-white p-6 shadow-xs">
-            <div className="flex items-center gap-2">
-              <Network className="h-5 w-5 text-primary-600" aria-hidden="true" />
-              <h2 className="text-lg font-bold text-neutral-900">Knowledge Graph</h2>
-            </div>
-            <p className="text-xs text-neutral-500">
-              RBAC-filtered connections across wiki pages, linked cards, pull requests, and
-              uploaded documents.
-            </p>
-            <div className="grid grid-cols-2 gap-3 sm:max-w-sm">
-              <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-3">
-                <div className="text-xl font-bold tabular-nums text-neutral-900">
-                  {graphData?.nodes.length ?? 0}
-                </div>
-                <div className="text-xs text-neutral-500">Nodes</div>
-              </div>
-              <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-3">
-                <div className="text-xl font-bold tabular-nums text-neutral-900">
-                  {graphData?.edges.length ?? 0}
-                </div>
-                <div className="text-xs text-neutral-500">Edges</div>
-              </div>
-            </div>
-            {graphData && graphData.nodes.length > 0 ? (
-              <ul className="divide-y divide-neutral-100 rounded-xl border border-neutral-200">
-                {graphData.nodes.slice(0, 25).map((node) => (
-                  <li
-                    key={node.id}
-                    className="flex items-center justify-between gap-3 px-4 py-2.5 text-xs"
-                  >
-                    <span className="truncate font-medium text-neutral-800">{node.label}</span>
-                    <span className="shrink-0 rounded-full bg-neutral-100 px-2 py-0.5 text-[10px] font-semibold text-neutral-600">
-                      {GRAPH_NODE_TYPE_LABELS[node.type] ?? node.type}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-xs text-neutral-400">No graph nodes yet.</p>
-            )}
-          </section>
+          <WikiGraphView
+            nodes={graphData?.nodes ?? []}
+            edges={graphData?.edges ?? []}
+            onOpenWikiPage={(pageId) => setWikiView({ kind: "page", pageId })}
+            onOpenBoardCard={(boardId, cardId) => navigate(getBoardDetailRoute(boardId, cardId))}
+            onOpenDocuments={() => setWikiView({ kind: "files" })}
+          />
         )}
 
         {/* TRASH VIEW */}
@@ -1242,7 +1335,15 @@ export const KnowledgeBasePage: React.FC = () => {
         onClose={() => setDeleteTarget(null)}
         onConfirm={() => void handleConfirmDelete()}
       />
-      </div>
+      {/* HITL AI Diff Modal */}
+      <WikiAiDiffModal
+        isOpen={isDiffModalOpen}
+        proposal={activeProposal}
+        onClose={() => setIsDiffModalOpen(false)}
+        onApprove={handleApproveProposal}
+        onReject={handleRejectProposal}
+      />
+    </div>
     </div>
   );
 };
