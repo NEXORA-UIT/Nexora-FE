@@ -67,7 +67,7 @@ export const ArchivedListsModal: React.FC<ArchivedListsModalProps> = ({
   return (
     <DialogRoot open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md">
-        <DialogHeader>
+        <DialogHeader className="flex-col items-stretch gap-1.5">
           <DialogTitle>Archived lists</DialogTitle>
           <DialogDescription>
             Restore archived Kanban columns back to this board.

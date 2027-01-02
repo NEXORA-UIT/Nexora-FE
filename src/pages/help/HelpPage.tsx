@@ -40,14 +40,13 @@ export const HelpPage: React.FC = () => {
 
   return (
     <div className="mx-auto max-w-6xl space-y-9 pb-12">
-      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#172554] via-[#1E40AF] to-[#2563EB] px-6 py-8 text-white shadow-lg shadow-blue-950/10 sm:px-10 sm:py-10">
-        <div aria-hidden="true" className="pointer-events-none absolute -right-12 -top-24 h-72 w-72 rounded-full border border-white/10 bg-white/5" />
-        <div className="relative max-w-3xl">
-          <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-semibold text-blue-50">
-            <BookOpen aria-hidden="true" className="h-4 w-4" /> Product help
+      <section className="rounded-2xl border border-neutral-200 bg-white px-6 py-6 shadow-xs sm:px-8 sm:py-8">
+        <div className="max-w-3xl">
+          <span className="inline-flex items-center gap-2 rounded-md border border-neutral-200 bg-neutral-50 px-2.5 py-1 text-xs font-medium text-neutral-700">
+            <BookOpen aria-hidden="true" className="h-3.5 w-3.5 text-primary-600" /> Product help
           </span>
-          <h1 className="mt-5 text-3xl font-semibold tracking-tight text-white sm:text-4xl">Help &amp; Guides</h1>
-          <p className="mt-3 max-w-2xl text-sm leading-6 text-blue-100">
+          <h1 className="mt-4 text-2xl font-semibold tracking-tight text-neutral-900 sm:text-3xl">Help &amp; Guides</h1>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-neutral-600">
             Get oriented, understand how access works, and jump straight into your next step.
           </p>
         </div>

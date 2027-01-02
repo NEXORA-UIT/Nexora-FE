@@ -71,10 +71,10 @@ export const BoardProposalsPanel: React.FC<BoardProposalsPanelProps> = ({
   return (
     <DialogPrimitive.Root open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-neutral-900/30 backdrop-blur-[1px]" />
+        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-neutral-900/40 backdrop-blur-[1px]" />
         <DialogPrimitive.Content
           aria-describedby="board-proposals-desc"
-          className="fixed inset-y-0 right-0 z-50 flex w-full flex-col bg-white shadow-2xl sm:max-w-xl"
+          className="fixed inset-y-0 right-0 z-[51] flex w-full flex-col bg-white opacity-100 shadow-2xl sm:max-w-xl"
         >
           {/* Header: minimal, crisp, zero clutter */}
           <div className="flex items-center justify-between px-5 pt-4 pb-2">

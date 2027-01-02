@@ -21,6 +21,13 @@ const sampleCard: Card = {
 };
 
 describe("KanbanCard selection behavior", () => {
+  it("opens the detail once for a plain click", () => {
+    const onClick = vi.fn();
+    render(<KanbanCard card={sampleCard} onClick={onClick} />);
+    fireEvent.click(screen.getByText(sampleCard.title));
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
   it("toggles selection via checkbox click without opening card detail", () => {
     const onClick = vi.fn();
     const onToggleSelect = vi.fn();
