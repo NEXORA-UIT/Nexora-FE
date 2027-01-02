@@ -102,6 +102,8 @@ export const KnowledgeBasePage: React.FC = () => {
   const [trashPages, setTrashPages] = React.useState<WikiPageSummary[]>([]);
   const [graphData, setGraphData] = React.useState<WikiGraphResponse | null>(null);
   const [activeWikiPage, setActiveWikiPage] = React.useState<WikiPageDetail | null>(null);
+  const [treeFailed,setTreeFailed]=React.useState(false);
+  const [pageFailed,setPageFailed]=React.useState(false);
   const [isWikiTreeLoading, setIsWikiTreeLoading] = React.useState(false);
   const [isSeedingWiki, setIsSeedingWiki] = React.useState(false);
   const [isCreatingWikiPage, setIsCreatingWikiPage] = React.useState(false);
@@ -261,6 +263,7 @@ export const KnowledgeBasePage: React.FC = () => {
       setBoardSpaces([]);
       return;
     }
+    setTreeFailed(false);
     setIsWikiTreeLoading(true);
     try {
       const tree = await wikiApi.getTree(wsId);
@@ -269,7 +272,7 @@ export const KnowledgeBasePage: React.FC = () => {
       setBoardSpaces(tree.boardSpaces ?? []);
     } catch {
       if (requestId !== wikiTreeRequestRef.current) return;
-      // Keep shell usable even if wiki backend endpoint isn't live yet
+      setTreeFailed(true);
       setWorkspacePages([]);
       setBoardSpaces([]);
     } finally {
@@ -287,6 +290,7 @@ export const KnowledgeBasePage: React.FC = () => {
       setActiveWikiPage(null);
       return;
     }
+    setWorkspacePages([]);setBoardSpaces([]);
     setWikiView({ kind: "home" });
     setActiveWikiPage(null);
     setTrashPages([]);
@@ -316,6 +320,7 @@ export const KnowledgeBasePage: React.FC = () => {
           if (!cancelled) setGraphData({ nodes: [], edges: [] });
         });
     } else if (wikiView.kind === "page") {
+      setActiveWikiPage(null);setPageFailed(false);
       void wikiApi
         .getPage(resolvedWorkspaceId, wikiView.pageId)
         .then((page) => {
@@ -323,6 +328,7 @@ export const KnowledgeBasePage: React.FC = () => {
         })
         .catch((err) => {
           if (cancelled) return;
+          setPageFailed(true);
           toast.error(getUserFacingApiError(err, "Could not load wiki page."));
           setActiveWikiPage(null);
         });
@@ -415,12 +421,24 @@ export const KnowledgeBasePage: React.FC = () => {
     }
   };
 
-  const canEditActiveWikiPage = Boolean(
-    activeWikiPage &&
-      (isWorkspaceOwner ||
-        activeWikiPage.createdBy === currentUserId ||
-        (activeWikiPage.boardId === activeBoard?.id && canManageDocuments))
-  );
+  const [managedBoards,setManagedBoards]=React.useState<Set<string>>(new Set());
+  const relevantBoards = [...new Set((wikiView.kind==="trash" ? trashPages : [activeWikiPage])
+    .flatMap(page=>page?.boardId ? [page.boardId] : []))].sort().join(",");
+  React.useEffect(()=>{
+    let active=true;
+    setManagedBoards(new Set());
+    if(!currentUserId || !resolvedWorkspaceId || !relevantBoards || isWorkspaceOwner)return;
+    void Promise.all(relevantBoards.split(",").map(async id=>{
+      try{
+        const members=await boardApi.getBoardMembers(id);
+        return members.some(m=>m.id===currentUserId && m.role==="PM") ? id : null;
+      }catch{return null;}
+    })).then(ids=>{if(active)setManagedBoards(new Set(ids.filter(id=>id!==null)));});
+    return ()=>{active=false};
+  },[currentUserId,resolvedWorkspaceId,relevantBoards,isWorkspaceOwner]);
+  const canWritePage=(page:WikiPageSummary)=>Boolean(page.workspaceId===resolvedWorkspaceId && currentUserId &&
+    (isWorkspaceOwner || page.createdBy===currentUserId || (page.boardId && managedBoards.has(page.boardId))));
+  const canEditActiveWikiPage=Boolean(activeWikiPage && canWritePage(activeWikiPage));
 
   const activeWikiScopeLabel = React.useMemo(() => {
     if (!activeWikiPage?.boardId) return "Workspace Wiki";
@@ -568,7 +586,7 @@ export const KnowledgeBasePage: React.FC = () => {
   // Article reading view inside Playbook tab
   if (selectedArticle && activeTab === "playbook") {
     return (
-      <main className="mx-auto max-w-5xl space-y-6 pb-12">
+      <div className="mx-auto max-w-5xl space-y-6 pb-12">
         <Button
           type="button"
           variant="ghost"
@@ -605,7 +623,7 @@ export const KnowledgeBasePage: React.FC = () => {
             </div>
           </div>
         </article>
-      </main>
+      </div>
     );
   }
 
@@ -614,13 +632,14 @@ export const KnowledgeBasePage: React.FC = () => {
       <WikiSidebar
         workspacePages={workspacePages}
         boardSpaces={boardSpaces}
-        uploadedFilesCount={documents.length}
+        filesBoardName={activeBoard?.name}
+        uploadedFilesCount={activeBoard ? documents.length : 0}
         activeView={wikiView}
         searchQuery={wikiSearch}
         onSearchChange={setWikiSearch}
         onAskAi={handleAskAiFromWiki}
         onSelectView={setWikiView}
-        onNewPage={() => void handleCreateBlankWikiPage()}
+        onNewPage={resolvedWorkspaceId ? () => void handleCreateBlankWikiPage() : undefined}
         onUploadFile={() => setIsUploadOpen(true)}
         canUploadFile={canManageDocuments && Boolean(activeBoardId)}
         isMobileOpen={isWikiSidebarOpen}
@@ -655,7 +674,11 @@ export const KnowledgeBasePage: React.FC = () => {
         </div>
 
         {/* WIKI PAGE VIEW */}
-        {wikiView.kind === "page" && activeWikiPage && (
+        {treeFailed && <button type="button" className="text-sm text-error-600" onClick={()=>void loadWikiTree(resolvedWorkspaceId)}>Could not load Wiki. Retry</button>}
+        {wikiView.kind==="page" && activeWikiPage?.id!==wikiView.pageId && (
+          pageFailed ? <button type="button" onClick={()=>setWikiView({...wikiView})}>Page unavailable. Retry</button> : <p role="status">Loading page...</p>
+        )}
+        {wikiView.kind === "page" && activeWikiPage?.id===wikiView.pageId && (
           <WikiPageView
             page={activeWikiPage}
             workspaceId={resolvedWorkspaceId}
@@ -766,7 +789,7 @@ export const KnowledgeBasePage: React.FC = () => {
                       </div>
                       <div className="text-xs text-neutral-400">{page.slug}</div>
                     </div>
-                    {(isWorkspaceOwner || (page.boardId === activeBoard?.id && canManageDocuments)) && <Button
+                    {canWritePage(page) && <Button
                       type="button"
                       variant="outline"
                       size="sm"
@@ -784,7 +807,7 @@ export const KnowledgeBasePage: React.FC = () => {
         )}
 
         {/* HOME SMART EMPTY STATE */}
-        {wikiView.kind === "home" && !isWikiTreeLoading && !hasAnyWikiPages && (
+        {wikiView.kind === "home" && resolvedWorkspaceId && !treeFailed && !isWikiTreeLoading && !hasAnyWikiPages && (
           <WikiEmptyState
             onUseSuggestedStructure={handleUseSuggestedStructure}
             onCreateBlankPage={handleCreateBlankWikiPage}

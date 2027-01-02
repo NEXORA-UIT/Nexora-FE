@@ -88,14 +88,24 @@ function transformWikiLinksForMarkdown(
   allPages: WikiPageSummary[]
 ): string {
   const bySlug = new Map(allPages.map((p) => [p.slug.toLowerCase(), p]));
+  // Split around fenced code blocks (```...```) and inline code (`...`) so code is never rewritten
   return markdown
-    .replace(/\[\[([a-zA-Z0-9_-]+)\]\]/g, (raw, slug: string) => {
-      const target = bySlug.get(slug.toLowerCase());
-      if (!target) return raw;
-      const safeTitle = target.title.replace(/\\/g, "\\\\").replace(/\[/g, "\\[").replace(/\]/g, "\\]");
-      return `[${safeTitle}](#wiki-page:${target.id})`;
+    .split(/(```[\s\S]*?```|`[^`\n]+`)/g)
+    .map((segment, idx) => {
+      if (idx % 2 === 1) return segment;
+      return segment
+        .replace(/\[\[([a-zA-Z0-9_-]+)\]\]/g, (raw, slug: string) => {
+          const target = bySlug.get(slug.toLowerCase());
+          if (!target) return raw;
+          const safeTitle = target.title
+            .replace(/\\/g, "\\\\")
+            .replace(/\[/g, "\\[")
+            .replace(/\]/g, "\\]");
+          return `[${safeTitle}](#wiki-page:${target.id})`;
+        })
+        .replace(/(^|\s)#([A-Z][A-Z0-9]*-\d+)/g, "$1`#$2`");
     })
-    .replace(/(^|\s)#([A-Z][A-Z0-9]*-\d+)/g, "$1`#$2`");
+    .join("");
 }
 
 export const WikiPageView: React.FC<WikiPageViewProps> = ({
