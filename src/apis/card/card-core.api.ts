@@ -8,6 +8,8 @@ import type {
   CreateCardRequest,
   UpdateCardRequest,
   MoveCardRequest,
+  BulkUpdateCardsRequest,
+  BulkUpdateCardsResponse,
   ListCardsQuery,
   ApiSuccessResponse,
 } from "@/types";
@@ -156,5 +158,20 @@ export const cardCoreApi = {
    */
   async deleteCard(cardId: string): Promise<void> {
     await apiClient.delete<ApiSuccessResponse<Record<string, never>>>(`/cards/${cardId}`);
+  },
+
+  /**
+   * Applies a single bulk action (MOVE, PRIORITY, ASSIGN, UNASSIGN, ARCHIVE) to up to 50 cards
+   * PATCH /api/v1/boards/:boardId/cards/bulk
+   */
+  async bulkUpdateCards(
+    boardId: string,
+    payload: BulkUpdateCardsRequest
+  ): Promise<BulkUpdateCardsResponse> {
+    const response = await apiClient.patch<ApiSuccessResponse<BulkUpdateCardsResponse>>(
+      `/boards/${boardId}/cards/bulk`,
+      payload
+    );
+    return response.data.data;
   },
 };

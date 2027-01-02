@@ -64,6 +64,38 @@ export interface MoveCardRequest {
   updatedAt: string;
 }
 
+export type BulkCardActionType = "MOVE" | "PRIORITY" | "ASSIGN" | "UNASSIGN" | "ARCHIVE";
+
+export interface BulkCardItemInput {
+  cardId: string;
+  updatedAt: string;
+}
+
+export type BulkUpdateCardsRequest =
+  | { action: "MOVE"; targetListId: string; items: BulkCardItemInput[] }
+  | { action: "PRIORITY"; priority: BackendCardPriority; items: BulkCardItemInput[] }
+  | { action: "ASSIGN"; userId: string; items: BulkCardItemInput[] }
+  | { action: "UNASSIGN"; userId: string; items: BulkCardItemInput[] }
+  | { action: "ARCHIVE"; items: BulkCardItemInput[] };
+
+export interface BulkCardSucceededItemDto {
+  cardId: string;
+  updatedAt: string;
+  skipped?: boolean;
+}
+
+export interface BulkCardFailedItemDto {
+  cardId: string;
+  code: string;
+  message: string;
+}
+
+export interface BulkUpdateCardsResponse {
+  action: BulkCardActionType;
+  succeeded: BulkCardSucceededItemDto[];
+  failed: BulkCardFailedItemDto[];
+}
+
 export interface TaskDto {
   id: string;
   cardId: string;

@@ -1597,4 +1597,36 @@ describe("cardApi Suite", () => {
       });
     });
   });
+
+  describe("cardApi.bulkUpdateCards", () => {
+    it("sends PATCH /boards/:boardId/cards/bulk with exact payload and returns data", async () => {
+      const responseData = {
+        action: "MOVE" as const,
+        succeeded: [{ cardId: "c-1", updatedAt: "2026-10-20T01:00:00.000Z" }],
+        failed: [
+          {
+            cardId: "c-2",
+            code: "DEPENDENCY_NOT_MET",
+            message: "Prerequisite not completed",
+          },
+        ],
+      };
+      vi.spyOn(apiClient, "patch").mockResolvedValueOnce({
+        data: { success: true, data: responseData },
+      });
+
+      const payload = {
+        action: "MOVE" as const,
+        targetListId: "l-2",
+        items: [
+          { cardId: "c-1", updatedAt: "2026-10-20T00:00:00.000Z" },
+          { cardId: "c-2", updatedAt: "2026-10-20T00:00:00.000Z" },
+        ],
+      };
+      const result = await cardApi.bulkUpdateCards("b-1", payload);
+
+      expect(apiClient.patch).toHaveBeenCalledWith("/boards/b-1/cards/bulk", payload);
+      expect(result).toEqual(responseData);
+    });
+  });
 });
