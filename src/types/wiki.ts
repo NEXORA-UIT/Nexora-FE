@@ -100,6 +100,7 @@ export interface WikiGraphNode {
   boardId?: string | null;
   url?: string;
   cardKey?: string;
+  isPotentiallyStale?: boolean;
 }
 
 export interface WikiGraphEdge {
@@ -167,6 +168,12 @@ export interface WikiProposalPayload {
   diffSummary?: string;
   linkedCardKeys?: string[];
   linkedPrUrls?: string[];
+  sourceRefs?: Array<{
+    type: "card" | "pr";
+    ref: string;
+    title?: string;
+    url?: string | null;
+  }>;
 }
 
 export interface WikiProposal {

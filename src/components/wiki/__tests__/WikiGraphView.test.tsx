@@ -118,4 +118,29 @@ describe("WikiGraphView", () => {
     expect(screen.queryByRole("link", { name: /Open pull request/i })).toBeNull();
     expect(screen.getByText(/External URL unavailable/i)).toBeDefined();
   });
+
+  it("toggles between Graph and accessible List mode and filters Needs review only", () => {
+    const nodesWithStale: WikiGraphNode[] = [
+      { ...nodes[0], isPotentiallyStale: true },
+      nodes[1],
+    ];
+
+    render(
+      <WikiGraphView
+        nodes={nodesWithStale}
+        edges={edges}
+        onOpenWikiPage={vi.fn()}
+        onOpenBoardCard={vi.fn()}
+        onOpenDocuments={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /^List$/i }));
+    expect(screen.getByText("Architecture Spec")).toBeDefined();
+    expect(screen.getByText("Implement RBAC")).toBeDefined();
+
+    fireEvent.click(screen.getByRole("button", { name: /Needs review only/i }));
+    expect(screen.getByText("Architecture Spec")).toBeDefined();
+    expect(screen.queryByText("Implement RBAC")).toBeNull();
+  });
 });

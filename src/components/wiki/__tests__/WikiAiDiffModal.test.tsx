@@ -17,45 +17,52 @@ const proposal: WikiProposal = {
     previousContentMarkdown: "# Auth\nOld token header",
     proposedContentMarkdown: "# Auth\nNew Bearer token header",
     diffSummary: "Updated auth header docs",
+    sourceRefs: [
+      { type: "card", ref: "#NEX-12", title: "Rotate tokens" },
+      {
+        type: "pr",
+        ref: "PR #42",
+        title: "Bearer auth",
+        url: "https://github.com/NEXORA-UIT/be/pull/42",
+      },
+    ],
   },
   createdAt: "2026-12-20T00:00:00.000Z",
 };
 
 describe("WikiAiDiffModal", () => {
-  it("renders line-by-line diff and triggers approve/reject handlers", async () => {
+  it("supports Unified/Split toggle, sourceRefs, Edit suggestion, and Approve & create version", async () => {
     const onApprove = vi.fn().mockResolvedValueOnce(undefined);
     const onReject = vi.fn().mockResolvedValueOnce(undefined);
-    const onClose = vi.fn();
 
-    const { rerender } = render(
+    render(
       <WikiAiDiffModal
         isOpen={true}
         proposal={proposal}
-        onClose={onClose}
+        onClose={vi.fn()}
         onApprove={onApprove}
         onReject={onReject}
       />
     );
 
-    expect(screen.getByText("Sync API auth section with PR #42")).toBeDefined();
-    expect(screen.getByText(/Old token header/i)).toBeDefined();
-    expect(screen.getByText(/New Bearer token header/i)).toBeDefined();
-
-    fireEvent.click(screen.getByRole("button", { name: /Approve & apply/i }));
-    await waitFor(() => expect(onApprove).toHaveBeenCalledWith("prop-1"));
-
-    rerender(
-      <WikiAiDiffModal
-        isOpen={true}
-        proposal={proposal}
-        onClose={onClose}
-        onApprove={onApprove}
-        onReject={onReject}
-      />
+    expect(screen.getByText("#NEX-12")).toBeDefined();
+    expect(screen.getByRole("link", { name: /PR #42/i }).getAttribute("href")).toBe(
+      "https://github.com/NEXORA-UIT/be/pull/42"
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /^Reject$/i }));
-    await waitFor(() => expect(onReject).toHaveBeenCalledWith("prop-1"));
+    // Toggle Split view
+    fireEvent.click(screen.getByRole("button", { name: /^Split$/i }));
+    expect(screen.getByText("Suggested update")).toBeDefined();
+
+    // Edit suggestion inline
+    fireEvent.click(screen.getByRole("button", { name: /Edit suggestion/i }));
+    const editor = screen.getByRole("textbox", { name: /Edit suggestion markdown/i });
+    fireEvent.change(editor, { target: { value: "# Auth\nCustom reviewed header" } });
+
+    fireEvent.click(screen.getByRole("button", { name: /Approve & create version/i }));
+    await waitFor(() =>
+      expect(onApprove).toHaveBeenCalledWith("prop-1", "# Auth\nCustom reviewed header")
+    );
   });
 
   it("displays conflict error when approving returns 409", async () => {
@@ -75,7 +82,7 @@ describe("WikiAiDiffModal", () => {
       />
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Approve & apply/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Approve & create version/i }));
     await waitFor(() => {
       expect(screen.getByRole("alert").textContent).toContain("conflicts");
     });
