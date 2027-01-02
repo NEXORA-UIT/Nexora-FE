@@ -93,4 +93,42 @@ describe("WikiPageEditor", () => {
     fireEvent.click(screen.getByRole("button", { name: /Reload latest/i }));
     expect(onReloadLatest).toHaveBeenCalledTimes(1);
   });
+
+  it("keeps Saved state visible when parent echoes back saved page version", async () => {
+    const savedPage = {
+      ...basePage,
+      version: 3,
+      contentMarkdown: "Updated text",
+    };
+    const onSave = vi.fn().mockResolvedValueOnce(savedPage);
+
+    const { rerender } = render(
+      <WikiPageEditor
+        page={basePage}
+        allPages={[basePage]}
+        mode="edit"
+        onSave={onSave}
+        onReloadLatest={vi.fn()}
+      />
+    );
+
+    const textarea = screen.getByLabelText("Wiki markdown editor") as HTMLTextAreaElement;
+    fireEvent.change(textarea, { target: { value: "Updated text" } });
+    fireEvent.click(screen.getByRole("button", { name: /Save/i }));
+
+    expect(await screen.findByText("Saved")).toBeDefined();
+
+    rerender(
+      <WikiPageEditor
+        page={savedPage}
+        allPages={[savedPage]}
+        mode="edit"
+        onSave={onSave}
+        onReloadLatest={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText("Saved")).toBeDefined();
+    expect(textarea.value).toBe("Updated text");
+  });
 });

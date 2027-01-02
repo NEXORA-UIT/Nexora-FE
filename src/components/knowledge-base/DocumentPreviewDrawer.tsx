@@ -85,6 +85,7 @@ export const DocumentPreviewDrawer: React.FC<DocumentPreviewDrawerProps> = ({
     error: string | null;
   }>({ status: "idle", progress: 0, error: null });
   const pollTimerRef = React.useRef<number | null>(null);
+  const activeDocIdRef = React.useRef<string | null>(null);
 
   const docId = document?.id ?? null;
   const docFileName = document?.fileName ?? null;
@@ -97,8 +98,10 @@ export const DocumentPreviewDrawer: React.FC<DocumentPreviewDrawerProps> = ({
   );
 
   React.useEffect(() => {
+    activeDocIdRef.current = docId;
     setConvertState({ status: "idle", progress: 0, error: null });
     return () => {
+      activeDocIdRef.current = null;
       if (pollTimerRef.current !== null) {
         window.clearInterval(pollTimerRef.current);
         pollTimerRef.current = null;
@@ -110,17 +113,27 @@ export const DocumentPreviewDrawer: React.FC<DocumentPreviewDrawerProps> = ({
     if (!document || !onConvertToWikiPage || convertState.status === "queued" || convertState.status === "running") {
       return;
     }
+    const startedDocId = document.id;
     setConvertState({ status: "queued", progress: 10, error: null });
     try {
       const ref = await onConvertToWikiPage(document);
+      if (activeDocIdRef.current !== startedDocId) return;
       const jobId = ref.jobId;
       if (pollTimerRef.current !== null) {
         window.clearInterval(pollTimerRef.current);
       }
       pollTimerRef.current = window.setInterval(() => {
+        if (activeDocIdRef.current !== startedDocId) {
+          if (pollTimerRef.current !== null) {
+            window.clearInterval(pollTimerRef.current);
+            pollTimerRef.current = null;
+          }
+          return;
+        }
         void wikiApi
           .getJob(jobId)
           .then((job) => {
+            if (activeDocIdRef.current !== startedDocId) return;
             if (job.status === "COMPLETED") {
               if (pollTimerRef.current !== null) {
                 window.clearInterval(pollTimerRef.current);

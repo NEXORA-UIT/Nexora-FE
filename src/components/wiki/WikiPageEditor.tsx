@@ -92,6 +92,8 @@ export const WikiPageEditor: React.FC<WikiPageEditorProps> = ({
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
   const debounceTimerRef = React.useRef<number | null>(null);
   const lastSavedRef = React.useRef({ title: page.title, content: page.contentMarkdown });
+  const currentVersionRef = React.useRef(page.version);
+  currentVersionRef.current = currentVersion;
 
   React.useEffect(() => {
     setTitle(page.title);
@@ -100,7 +102,26 @@ export const WikiPageEditor: React.FC<WikiPageEditorProps> = ({
     lastSavedRef.current = { title: page.title, content: page.contentMarkdown };
     setSaveState("idle");
     setSaveError(null);
-  }, [page.id, page.version, page.title, page.contentMarkdown]);
+    // Reset editor only when switching to a different page
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page.id]);
+
+  React.useEffect(() => {
+    if (page.version === currentVersionRef.current) return;
+    if (
+      page.title === lastSavedRef.current.title &&
+      page.contentMarkdown === lastSavedRef.current.content
+    ) {
+      setCurrentVersion(page.version);
+      return;
+    }
+    setTitle(page.title);
+    setContent(page.contentMarkdown);
+    setCurrentVersion(page.version);
+    lastSavedRef.current = { title: page.title, content: page.contentMarkdown };
+    setSaveState("idle");
+    setSaveError(null);
+  }, [page.version, page.title, page.contentMarkdown]);
 
   const performSave = React.useCallback(
     async (nextTitle: string, nextContent: string, versionToUse: number) => {
