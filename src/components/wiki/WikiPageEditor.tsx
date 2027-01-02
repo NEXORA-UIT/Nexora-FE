@@ -1,5 +1,6 @@
 import * as React from "react";
 import { AlertCircle, Check, Code2, Heading2, Link2, ListTodo, MessageSquareQuote, RefreshCw, Save, Hash } from "lucide-react";
+import { toast } from "sonner";
 import { ApiError } from "@/apis/client";
 import { Button } from "@/components/ui/button";
 import { SafeMarkdown } from "@/components/ui/SafeMarkdown";
@@ -55,6 +56,8 @@ const SLASH_COMMANDS: SlashCommand[] = [
 
 const AUTO_SAVE_DEBOUNCE_MS = 1200;
 
+export type WikiEditorSaveState = "idle" | "dirty" | "saved" | "conflict" | "error";
+
 export interface WikiPageEditorProps {
   page: WikiPageDetail;
   allPages: WikiPageSummary[];
@@ -65,6 +68,8 @@ export interface WikiPageEditorProps {
     contentMarkdown: string;
   }) => Promise<WikiPageDetail>;
   onSavingChange?: (isSaving: boolean) => void;
+  onSaveStateChange?: (state: WikiEditorSaveState) => void;
+  onFetchLatest?: () => Promise<WikiPageDetail | null>;
   onReloadLatest: () => Promise<void>;
 }
 
@@ -79,17 +84,20 @@ export const WikiPageEditor: React.FC<WikiPageEditorProps> = ({
   mode,
   onSave,
   onSavingChange,
+  onSaveStateChange,
+  onFetchLatest,
   onReloadLatest,
 }) => {
   const currentUserId = useAuthStore((state) => state.user?.id ?? "anon");
-  const draftKey = `nexora:wiki:draft:${currentUserId}:${page.workspaceId}:${page.id}:v${page.version}`;
+  const draftKey = `nexora:wiki:draft:${currentUserId}:${page.workspaceId}:${page.id}`;
 
   const [title, setTitle] = React.useState(page.title);
   const [content, setContent] = React.useState(page.contentMarkdown);
   const [currentVersion, setCurrentVersion] = React.useState(page.version);
   const [isSaving, setIsSaving] = React.useState(false);
-  const [saveState, setSaveState] = React.useState<"idle" | "dirty" | "saved" | "conflict">("idle");
+  const [saveState, setSaveState] = React.useState<WikiEditorSaveState>("idle");
   const [saveError, setSaveError] = React.useState<string | null>(null);
+  const [conflictServerPage, setConflictServerPage] = React.useState<WikiPageDetail | null>(null);
   const [recoveredDraft, setRecoveredDraft] = React.useState<{ title: string; content: string } | null>(null);
   const [trigger, setTrigger] = React.useState<TriggerState>(null);
   const [activeIndex, setActiveIndex] = React.useState(0);
@@ -102,10 +110,16 @@ export const WikiPageEditor: React.FC<WikiPageEditorProps> = ({
   const contentRef = React.useRef(content);
   const saveStateRef = React.useRef(saveState);
   const saveInFlightRef = React.useRef(false);
+  const onSaveRef = React.useRef(onSave);
   currentVersionRef.current = currentVersion;
   titleRef.current = title;
   contentRef.current = content;
   saveStateRef.current = saveState;
+  onSaveRef.current = onSave;
+
+  React.useEffect(() => {
+    onSaveStateChange?.(saveState);
+  }, [saveState, onSaveStateChange]);
 
   // Check for recovered local draft when opening a page
   React.useEffect(() => {
@@ -115,33 +129,40 @@ export const WikiPageEditor: React.FC<WikiPageEditorProps> = ({
     lastSavedRef.current = { title: page.title, content: page.contentMarkdown };
     setSaveState("idle");
     setSaveError(null);
+    setConflictServerPage(null);
     setRecoveredDraft(null);
     try {
       const raw = localStorage.getItem(draftKey);
       if (raw) {
-        const parsed = JSON.parse(raw) as { title?: string; content?: string };
-        if (
-          typeof parsed.content === "string" &&
-          (parsed.content !== page.contentMarkdown || (parsed.title && parsed.title !== page.title))
-        ) {
-          setRecoveredDraft({
-            title: parsed.title || page.title,
-            content: parsed.content,
-          });
+        const parsed = JSON.parse(raw) as { title?: unknown; content?: unknown; baseVersion?: unknown };
+        if (typeof parsed.content !== "string") {
+          localStorage.removeItem(draftKey);
+        } else {
+          const parsedTitle = typeof parsed.title === "string" ? parsed.title : page.title;
+          if (parsed.content !== page.contentMarkdown || parsedTitle !== page.title) {
+            setRecoveredDraft({ title: parsedTitle, content: parsed.content });
+          }
         }
       }
     } catch {
-      // Ignore storage errors
+      try {
+        localStorage.removeItem(draftKey);
+      } catch {
+        // Ignore storage errors
+      }
     }
     // Reset editor only when switching to a different page
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page.id]);
 
-  // Persist unsaved draft to localStorage while dirty
+  // Persist unsaved draft to localStorage while dirty/conflict/error
   React.useEffect(() => {
-    if (saveState !== "dirty" && saveState !== "conflict") return;
+    if (saveState !== "dirty" && saveState !== "conflict" && saveState !== "error") return;
     try {
-      localStorage.setItem(draftKey, JSON.stringify({ title, content }));
+      localStorage.setItem(
+        draftKey,
+        JSON.stringify({ title, content, baseVersion: currentVersionRef.current })
+      );
     } catch {
       // Ignore storage quota errors
     }
@@ -169,18 +190,20 @@ export const WikiPageEditor: React.FC<WikiPageEditorProps> = ({
       setCurrentVersion(page.version);
       return;
     }
-    if (saveState === "dirty" || isSaving) {
+    if (saveState === "dirty" || saveState === "conflict" || saveState === "error" || isSaving) {
       setSaveState("conflict");
-      setSaveError("This page changed elsewhere. Your draft is preserved; reload latest to continue.");
+      setConflictServerPage(page);
+      setSaveError("This page changed elsewhere. Your draft is preserved; compare before saving.");
       return;
     }
     setTitle(page.title);
     setContent(page.contentMarkdown);
     setCurrentVersion(page.version);
     lastSavedRef.current = { title: page.title, content: page.contentMarkdown };
+    setConflictServerPage(null);
     setSaveState("idle");
     setSaveError(null);
-  }, [page.version, page.title, page.contentMarkdown, saveState, isSaving]);
+  }, [page, page.version, page.title, page.contentMarkdown, saveState, isSaving]);
 
   const performSave = React.useCallback(
     async (nextTitle: string, nextContent: string, versionToUse: number) => {
@@ -214,8 +237,10 @@ export const WikiPageEditor: React.FC<WikiPageEditorProps> = ({
         } catch {
           // Ignore storage errors
         }
+        setConflictServerPage(null);
         const hasNewerDraft =
-          titleRef.current.trim() !== updated.title || contentRef.current !== updated.contentMarkdown;
+          (titleRef.current.trim() || "Untitled page") !== updated.title ||
+          contentRef.current !== updated.contentMarkdown;
         setSaveState(hasNewerDraft ? "dirty" : "saved");
         if (hasNewerDraft) {
           window.setTimeout(() => {
@@ -225,8 +250,18 @@ export const WikiPageEditor: React.FC<WikiPageEditorProps> = ({
       } catch (err) {
         if (err instanceof ApiError && err.status === 409) {
           setSaveState("conflict");
-          setSaveError("This page was updated elsewhere. Reload latest before saving.");
+          setSaveError("This page was updated elsewhere. Compare before saving.");
+          if (onFetchLatest) {
+            void onFetchLatest()
+              .then((latest) => {
+                if (latest) setConflictServerPage(latest);
+              })
+              .catch(() => {
+                // Keep existing conflict banner if latest fetch fails
+              });
+          }
         } else {
+          setSaveState("error");
           setSaveError(getUserFacingApiError(err, "Failed to save changes."));
         }
       } finally {
@@ -235,7 +270,7 @@ export const WikiPageEditor: React.FC<WikiPageEditorProps> = ({
         onSavingChange?.(false);
       }
     },
-    [onSave, onSavingChange, draftKey]
+    [onSave, onSavingChange, onFetchLatest, draftKey]
   );
 
   React.useEffect(() => {
@@ -260,11 +295,20 @@ export const WikiPageEditor: React.FC<WikiPageEditorProps> = ({
         window.clearTimeout(debounceTimerRef.current);
       }
       if (saveStateRef.current === "dirty" && !saveInFlightRef.current) {
-        void performSave(titleRef.current, contentRef.current, currentVersionRef.current);
+        const nextTitle = titleRef.current.trim() || "Untitled page";
+        if (
+          nextTitle !== lastSavedRef.current.title ||
+          contentRef.current !== lastSavedRef.current.content
+        ) {
+          void onSaveRef.current({
+            version: currentVersionRef.current,
+            title: nextTitle,
+            contentMarkdown: contentRef.current,
+          });
+        }
       }
     };
     // Run cleanup on unmount only
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const detectTrigger = (value: string, cursor: number): TriggerState => {
@@ -397,7 +441,9 @@ export const WikiPageEditor: React.FC<WikiPageEditorProps> = ({
         </div>
       )}
 
-      {saveState === "conflict" && (
+      {saveState === "conflict" && (() => {
+        const serverSnapshot = conflictServerPage ?? page;
+        return (
         <div
           role="alert"
           className="space-y-3 rounded-lg border border-amber-200 bg-amber-50/70 p-4 text-xs text-amber-900"
@@ -405,7 +451,7 @@ export const WikiPageEditor: React.FC<WikiPageEditorProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 font-medium">
               <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" />
-              This page was updated elsewhere (server v{page.version}). Compare before saving.
+              This page was updated elsewhere (server v{serverSnapshot.version}). Compare before saving.
             </span>
             <div className="flex flex-wrap items-center gap-2">
               <Button
@@ -413,7 +459,15 @@ export const WikiPageEditor: React.FC<WikiPageEditorProps> = ({
                 variant="outline"
                 size="sm"
                 onClick={() => {
-                  void navigator.clipboard?.writeText(content);
+                  const clipboard = navigator.clipboard;
+                  if (!clipboard?.writeText) {
+                    toast.error("Clipboard is unavailable.");
+                    return;
+                  }
+                  void clipboard.writeText(content).then(
+                    () => toast.success("Draft copied."),
+                    () => toast.error("Could not copy draft.")
+                  );
                 }}
                 className="h-7 border-amber-300 bg-white px-2.5 text-xs text-amber-900 hover:bg-amber-100"
               >
@@ -424,7 +478,7 @@ export const WikiPageEditor: React.FC<WikiPageEditorProps> = ({
                 variant="outline"
                 size="sm"
                 onClick={() => {
-                  void performSave(title, content, page.version);
+                  void performSave(title, content, serverSnapshot.version);
                 }}
                 className="h-7 border-amber-300 bg-white px-2.5 text-xs text-amber-900 hover:bg-amber-100"
               >
@@ -434,7 +488,24 @@ export const WikiPageEditor: React.FC<WikiPageEditorProps> = ({
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => void onReloadLatest()}
+                onClick={() => {
+                  try {
+                    localStorage.removeItem(draftKey);
+                  } catch {
+                    // Ignore storage errors
+                  }
+                  setConflictServerPage(null);
+                  setTitle(serverSnapshot.title);
+                  setContent(serverSnapshot.contentMarkdown);
+                  setCurrentVersion(serverSnapshot.version);
+                  lastSavedRef.current = {
+                    title: serverSnapshot.title,
+                    content: serverSnapshot.contentMarkdown,
+                  };
+                  setSaveState("idle");
+                  setSaveError(null);
+                  void onReloadLatest();
+                }}
                 className="h-7 gap-1 border-amber-300 bg-white px-2.5 text-xs text-amber-900 hover:bg-amber-100"
               >
                 <RefreshCw className="h-3 w-3" aria-hidden="true" />
@@ -452,15 +523,16 @@ export const WikiPageEditor: React.FC<WikiPageEditorProps> = ({
             </div>
             <div className="rounded-md border border-amber-200 bg-white p-2.5">
               <p className="mb-1 text-[11px] font-medium text-slate-600">
-                Latest server version v{page.version}
+                Latest server version v{serverSnapshot.version}
               </p>
               <pre className="max-h-36 overflow-auto whitespace-pre-wrap font-mono text-[11px] text-slate-800">
-                {page.contentMarkdown}
+                {serverSnapshot.contentMarkdown}
               </pre>
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {saveError && saveState !== "conflict" && (
         <p role="alert" className="text-xs font-medium text-error-600">
@@ -474,7 +546,7 @@ export const WikiPageEditor: React.FC<WikiPageEditorProps> = ({
           value={title}
           onChange={(e) => {
             setTitle(e.target.value);
-            setSaveState("dirty");
+            if (saveState !== "conflict") setSaveState("dirty");
           }}
           aria-label="Wiki page title"
           className="min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-1 py-1 text-xl font-bold text-neutral-900 focus:border-neutral-300 focus:bg-white focus:outline-none"
@@ -520,7 +592,7 @@ export const WikiPageEditor: React.FC<WikiPageEditorProps> = ({
             onChange={(e) => {
               const nextValue = e.target.value;
               setContent(nextValue);
-              setSaveState("dirty");
+              if (saveState !== "conflict") setSaveState("dirty");
               setTrigger(detectTrigger(nextValue, e.target.selectionStart ?? nextValue.length));
               setActiveIndex(0);
             }}

@@ -171,7 +171,9 @@ export const Sidebar: React.FC = () => {
   const isMyTasksActive = location.pathname === ROUTES.MY_TASKS;
   const isCalendarActive = location.pathname === ROUTES.CALENDAR;
   const isQuickNotesActive = location.pathname === ROUTES.QUICK_NOTES;
-  const isKnowledgeActive = location.pathname === ROUTES.KNOWLEDGE_BASE;
+  const isKnowledgeActive =
+    location.pathname === ROUTES.KNOWLEDGE_BASE ||
+    location.pathname.startsWith(`${ROUTES.KNOWLEDGE_BASE}/`);
   const isAssistantActive = location.pathname.startsWith(ROUTES.AI_ASSISTANT);
   const isHelpActive = location.pathname === ROUTES.HELP;
   const isSettingsActive =

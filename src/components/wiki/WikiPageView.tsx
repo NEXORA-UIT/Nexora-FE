@@ -20,7 +20,7 @@ import { SafeMarkdown } from "@/components/ui/SafeMarkdown";
 import { useAiCopilotStore } from "@/stores/ai-copilot.store";
 import { WikiHighlightToolbar } from "./WikiHighlightToolbar";
 import { WikiPageContextStrip } from "./WikiPageContextStrip";
-import { WikiPageEditor } from "./WikiPageEditor";
+import { WikiPageEditor, type WikiEditorSaveState } from "./WikiPageEditor";
 import { WikiPermissionPicker } from "./WikiPermissionPicker";
 import { slugifyHeading } from "./wiki-headings";
 import { WikiTableOfContents } from "./WikiTableOfContents";
@@ -66,6 +66,7 @@ export interface WikiPageViewProps {
   }) => Promise<WikiPageDetail>;
   onReindex?: () => Promise<void>;
   onRolledBack?: (updated: WikiPageDetail) => void;
+  onFetchLatest?: () => Promise<WikiPageDetail | null>;
   onReloadLatest?: () => Promise<void>;
   onDeleteToTrash: () => Promise<void>;
   onOpenLinkedPage?: (pageId: string) => void;
@@ -126,6 +127,7 @@ export const WikiPageView: React.FC<WikiPageViewProps> = ({
   onSaveContent,
   onReindex,
   onRolledBack,
+  onFetchLatest,
   onReloadLatest,
   onDeleteToTrash,
   onOpenLinkedPage,
@@ -138,6 +140,7 @@ export const WikiPageView: React.FC<WikiPageViewProps> = ({
 }) => {
   const [viewMode, setViewMode] = React.useState<"read" | "edit" | "split">("read");
   const [isSavingLocal, setIsSavingLocal] = React.useState(false);
+  const [editorSaveState, setEditorSaveState] = React.useState<WikiEditorSaveState>("idle");
   const [isHistoryOpen, setIsHistoryOpen] = React.useState(false);
   const [isMoreOpen, setIsMoreOpen] = React.useState(false);
   const [isRetryingIndex, setIsRetryingIndex] = React.useState(false);
@@ -470,10 +473,24 @@ export const WikiPageView: React.FC<WikiPageViewProps> = ({
               <span
                 aria-hidden="true"
                 className={`h-1.5 w-1.5 rounded-full ${
-                  isSavingLocal ? "bg-sky-500" : "bg-emerald-500"
+                  isSavingLocal
+                    ? "bg-sky-500"
+                    : editorSaveState === "conflict" || editorSaveState === "error"
+                      ? "bg-rose-500"
+                      : editorSaveState === "dirty"
+                        ? "bg-amber-500"
+                        : "bg-emerald-500"
                 }`}
               />
-              {isSavingLocal ? "Saving…" : "Saved"}
+              {isSavingLocal
+                ? "Saving…"
+                : editorSaveState === "conflict"
+                  ? "Conflict"
+                  : editorSaveState === "error"
+                    ? "Save failed"
+                    : editorSaveState === "dirty"
+                      ? "Unsaved changes"
+                      : "Saved"}
             </span>
 
             {/* Trust Dot 2: AI Sync state */}
@@ -498,7 +515,7 @@ export const WikiPageView: React.FC<WikiPageViewProps> = ({
                 ) : (
                   <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${aiSync.dotClass}`} />
                 )}
-                {aiSync.label}
+                {page.indexStatus === "FAILED" && !canEdit ? "Sync failed" : aiSync.label}
               </span>
             )}
 
@@ -508,12 +525,12 @@ export const WikiPageView: React.FC<WikiPageViewProps> = ({
                 <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-amber-500" />
                 Needs review
               </span>
-            ) : (
+            ) : page.indexStatus === "READY" && page.contentMarkdown.trim().length > 0 ? (
               <span className="inline-flex items-center gap-1 text-slate-500">
                 <Check className="h-3 w-3 text-emerald-600" aria-hidden="true" />
-                Verified
+                Up to date
               </span>
-            )}
+            ) : null}
           </div>
         </div>
 
@@ -575,6 +592,8 @@ export const WikiPageView: React.FC<WikiPageViewProps> = ({
             mode={viewMode}
             onSave={onSaveContent}
             onSavingChange={setIsSavingLocal}
+            onSaveStateChange={setEditorSaveState}
+            onFetchLatest={onFetchLatest}
             onReloadLatest={onReloadLatest ?? (async () => undefined)}
           />
         ) : (

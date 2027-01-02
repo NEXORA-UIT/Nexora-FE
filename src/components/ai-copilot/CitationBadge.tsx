@@ -21,19 +21,48 @@ export const CitationBadge: React.FC<CitationBadgeProps> = ({
   onSelect,
 }) => {
   const [open, setOpen] = React.useState(false);
+  const rootRef = React.useRef<HTMLSpanElement>(null);
+  const tooltipId = React.useId();
+
+  React.useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (rootRef.current && !rootRef.current.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.stopPropagation();
+        setOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [open]);
 
   return (
     <span
+      ref={rootRef}
       className="relative mx-0.5 inline-block align-baseline"
       onMouseEnter={() => setOpen(true)}
       onMouseLeave={() => setOpen(false)}
       onFocus={() => setOpen(true)}
-      onBlur={() => setOpen(false)}
+      onBlur={(e) => {
+        if (!rootRef.current?.contains(e.relatedTarget as Node | null)) {
+          setOpen(false);
+        }
+      }}
     >
       <button
         type="button"
         onClick={onSelect}
         aria-label={`${label} ${title}`}
+        aria-describedby={open ? tooltipId : undefined}
         className="inline-flex items-center rounded border border-slate-200 bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-medium text-slate-700 transition-colors hover:border-[#2563EB] hover:bg-blue-50 hover:text-[#2563EB] focus:outline-none focus:ring-1 focus:ring-[#2563EB]"
       >
         {label}
@@ -41,6 +70,7 @@ export const CitationBadge: React.FC<CitationBadgeProps> = ({
 
       {open && (
         <div
+          id={tooltipId}
           role="tooltip"
           className="absolute bottom-full left-1/2 z-40 mb-1.5 w-64 -translate-x-1/2 rounded-lg border border-slate-200 bg-white p-3 text-left shadow-lg"
         >
