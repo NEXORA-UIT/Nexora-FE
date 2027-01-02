@@ -42,7 +42,7 @@ export interface KnowledgeBaseState {
   setActiveBoard: (boardId: string) => void;
   clearActiveBoard: () => void;
   loadDocuments: (boardId: string) => Promise<void>;
-  uploadDocument: (boardId: string, file: File) => Promise<KnowledgeDocument>;
+  uploadDocument: (boardId: string, file: File, signal?: AbortSignal) => Promise<KnowledgeDocument>;
   retryDocument: (documentId: string) => Promise<KnowledgeDocument>;
   deleteDocument: (documentId: string) => Promise<void>;
   queryRAG: (boardId: string, question: string) => Promise<void>;
@@ -226,7 +226,7 @@ export const useKnowledgeBaseStore = create<KnowledgeBaseState>((set, get) => ({
     }
   },
 
-  uploadDocument: async (boardId: string, file: File) => {
+  uploadDocument: async (boardId: string, file: File, signal?: AbortSignal) => {
     const session = captureAuthSession();
     const isStillActive = () => isCurrentAuthSession(session) && get().activeBoardId === boardId;
 
@@ -236,7 +236,7 @@ export const useKnowledgeBaseStore = create<KnowledgeBaseState>((set, get) => ({
         if (isStillActive()) {
           set({ uploadProgress: pct });
         }
-      });
+      }, signal);
       if (isStillActive()) {
         documentsRequestSeq += 1;
         const current = get().documents;
@@ -257,7 +257,7 @@ export const useKnowledgeBaseStore = create<KnowledgeBaseState>((set, get) => ({
     } catch (err) {
       if (isStillActive()) {
         set({
-          errorMessage: formatKbErrorMessage(err, "Failed to upload document."),
+          errorMessage: signal?.aborted ? null : formatKbErrorMessage(err, "Failed to upload document."),
           isUploading: false,
           uploadProgress: 0,
         });

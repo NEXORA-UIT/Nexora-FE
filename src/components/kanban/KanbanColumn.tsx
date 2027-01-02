@@ -48,19 +48,19 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
   return (
     <div
       data-column-id={list.id}
-      className="shadow-md flex h-full max-h-[calc(100vh-230px)] w-[calc(100vw-3rem)] min-w-[calc(100vw-3rem)] max-w-sm sm:w-[320px] sm:min-w-[320px] sm:max-w-[320px] shrink-0 select-none flex-col rounded-2xl border border-white/80 bg-white/90 p-3.5 backdrop-blur-sm snap-center sm:snap-align-none"
+      className="flex h-full max-h-[calc(100vh-220px)] w-[calc(100vw-3rem)] min-w-[calc(100vw-3rem)] max-w-sm shrink-0 snap-center select-none flex-col rounded-xl border border-neutral-200/80 bg-neutral-50/95 p-3 shadow-xs sm:w-[292px] sm:min-w-[292px] sm:max-w-[292px] sm:snap-align-none"
     >
       {/* 1. Column Header */}
-      <div className="flex items-center justify-between gap-2 border-b border-neutral-200/60 pb-3">
+      <div className="flex items-center justify-between gap-2 border-b border-neutral-200/70 pb-2.5">
         <div className="flex min-w-0 items-center gap-1.5">
           <GripVertical
             className="pointer-events-none h-4 w-4 shrink-0 select-none text-neutral-300"
             aria-hidden="true"
           />
-          <h3 className="truncate text-xs font-bold uppercase tracking-wider text-neutral-800">
+          <h3 className="truncate text-[13px] font-semibold text-neutral-800">
             {list.name}
           </h3>
-          <span className="h-4.5 min-w-4.5 flex items-center justify-center rounded-full bg-neutral-200/70 px-1.5 text-[11px] font-semibold text-neutral-700">
+          <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-neutral-200/70 px-1.5 text-[11px] font-medium tabular-nums text-neutral-600">
             {list.cards.length}
           </span>
         </div>

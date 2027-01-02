@@ -1,5 +1,6 @@
 import * as React from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import {
   Home,
   CheckCircle2,
@@ -10,19 +11,119 @@ import {
   Sparkles,
   Settings,
   HelpCircle,
+  ShieldAlert,
   FolderKanban,
   LayoutDashboard,
+  Kanban,
   Plus,
   StickyNote,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { ROUTES } from "@/constants/routes";
+import { ROUTES, getBoardDetailRoute } from "@/constants/routes";
+import { boardApi } from "@/apis/board.api";
+import { useAuthStore } from "@/stores/auth.store";
 import { useWorkspaceStore } from "@/stores/workspace.store";
 import { CreateWorkspaceModal } from "@/components/workspace";
+
+export const SidebarWorkspaceBoards: React.FC<{
+  workspaceId: string;
+  isActiveWorkspace: boolean;
+  onSelectWorkspace: () => void;
+}> = ({ workspaceId, isActiveWorkspace, onSelectWorkspace }) => {
+  const location = useLocation();
+  const {
+    data: boards = [],
+    isLoading,
+    isError,
+    refetch,
+  } = useQuery({
+    queryKey: ["sidebar-boards", workspaceId],
+    queryFn: () => boardApi.getBoards(workspaceId, { includeArchived: false }),
+    staleTime: 60_000,
+    enabled: Boolean(workspaceId),
+  });
+
+  const activeBoards = React.useMemo(() => boards.filter((b) => b.status === "active"), [boards]);
+  const visibleBoards = activeBoards.slice(0, 5);
+  const hasMore = activeBoards.length > 5;
+  if (isError)
+    return (
+      <button
+        type="button"
+        className="text-error-700 px-2 py-1 text-xs"
+        onClick={() => void refetch()}
+      >
+        Could not load boards. Retry
+      </button>
+    );
+
+  if (isLoading) {
+    return (
+      <div className="space-y-1 px-2 py-1">
+        <div className="h-5 w-4/5 animate-pulse rounded bg-neutral-100" />
+        <div className="h-5 w-3/5 animate-pulse rounded bg-neutral-100" />
+      </div>
+    );
+  }
+
+  if (visibleBoards.length === 0) {
+    return null;
+  }
+
+  return (
+    <>
+      {visibleBoards.map((board) => {
+        const boardHref = getBoardDetailRoute(board.id);
+        const isBoardActive = location.pathname === boardHref;
+        return (
+          <Link
+            key={board.id}
+            to={boardHref}
+            aria-current={isBoardActive ? "page" : undefined}
+            onClick={() => {
+              if (!isActiveWorkspace) onSelectWorkspace();
+            }}
+            className={cn(
+              "flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium transition-colors",
+              isBoardActive
+                ? "text-primary-700 bg-primary-50 font-semibold"
+                : "text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900"
+            )}
+            title={board.name}
+          >
+            <Kanban
+              className={cn(
+                "h-3.5 w-3.5 shrink-0",
+                isBoardActive ? "text-primary-600" : "text-neutral-400"
+              )}
+            />
+            <span className="truncate">{board.name}</span>
+          </Link>
+        );
+      })}
+      {hasMore && (
+        <Link
+          to={ROUTES.BOARDS}
+          aria-current={
+            isActiveWorkspace && location.pathname === ROUTES.BOARDS ? "page" : undefined
+          }
+          onClick={() => {
+            if (!isActiveWorkspace) onSelectWorkspace();
+          }}
+          className="text-primary-600 flex items-center gap-2 rounded-lg px-2 py-1 text-[11px] font-medium transition-colors hover:bg-primary-50"
+        >
+          <span>View all boards</span>
+        </Link>
+      )}
+    </>
+  );
+};
 
 export const Sidebar: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
+  const user = useAuthStore((state) => state.user);
+  const isSystemAdmin = user?.systemRole === "SYSTEM_ADMIN";
 
   const {
     workspaces,
@@ -82,12 +183,11 @@ export const Sidebar: React.FC = () => {
       <div className="space-y-6">
         {/* Section 1: MENU */}
         <div>
-          <span className="px-2.5 text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
-            Menu
-          </span>
+          <span className="px-2.5 text-[11px] font-medium text-neutral-500">Menu</span>
           <nav className="mt-2 space-y-1">
             <Link
               to={ROUTES.HOME}
+              aria-current={isHomeActive ? "page" : undefined}
               className={cn(
                 "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs transition-colors",
                 isHomeActive
@@ -103,6 +203,7 @@ export const Sidebar: React.FC = () => {
 
             <Link
               to={ROUTES.MY_TASKS}
+              aria-current={isMyTasksActive ? "page" : undefined}
               className={cn(
                 "flex items-center justify-between rounded-lg px-2.5 py-2 text-xs transition-colors",
                 isMyTasksActive
@@ -123,6 +224,7 @@ export const Sidebar: React.FC = () => {
 
             <Link
               to={ROUTES.CALENDAR}
+              aria-current={isCalendarActive ? "page" : undefined}
               className={cn(
                 "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs transition-colors",
                 isCalendarActive
@@ -143,9 +245,7 @@ export const Sidebar: React.FC = () => {
 
         {/* Section 2: WORKSPACES */}
         <div>
-          <span className="px-2.5 text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
-            Workspaces
-          </span>
+          <span className="px-2.5 text-[11px] font-medium text-neutral-500">Workspaces</span>
           <div className="mt-2 space-y-1">
             {isLoading && workspaces.length === 0 ? (
               <div className="space-y-1 px-2.5 py-1">
@@ -204,6 +304,7 @@ export const Sidebar: React.FC = () => {
                       <div className="mt-1 space-y-0.5 pl-4">
                         <Link
                           to={ROUTES.BOARDS}
+                          aria-current={isActive && isWorkspaceOverviewActive ? "page" : undefined}
                           onClick={() => {
                             if (!isActive) {
                               setActiveWorkspaceId(ws.id);
@@ -226,6 +327,11 @@ export const Sidebar: React.FC = () => {
                           />
                           <span>Overview</span>
                         </Link>
+                        <SidebarWorkspaceBoards
+                          workspaceId={ws.id}
+                          isActiveWorkspace={isActive}
+                          onSelectWorkspace={() => setActiveWorkspaceId(ws.id)}
+                        />
                       </div>
                     )}
                   </div>
@@ -257,12 +363,11 @@ export const Sidebar: React.FC = () => {
 
         {/* Section 3: TOOLS */}
         <div>
-          <span className="px-2.5 text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
-            Tools
-          </span>
+          <span className="px-2.5 text-[11px] font-medium text-neutral-500">Tools</span>
           <nav className="mt-2 space-y-1">
             <Link
               to={ROUTES.QUICK_NOTES}
+              aria-current={isQuickNotesActive ? "page" : undefined}
               className={cn(
                 "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs transition-colors",
                 isQuickNotesActive
@@ -280,6 +385,7 @@ export const Sidebar: React.FC = () => {
             </Link>
             <Link
               to={ROUTES.KNOWLEDGE_BASE}
+              aria-current={isKnowledgeActive ? "page" : undefined}
               className={cn(
                 "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs transition-colors",
                 isKnowledgeActive
@@ -298,6 +404,7 @@ export const Sidebar: React.FC = () => {
 
             <Link
               to={ROUTES.AI_ASSISTANT}
+              aria-current={isAssistantActive ? "page" : undefined}
               className={cn(
                 "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs transition-colors",
                 isAssistantActive
@@ -319,26 +426,48 @@ export const Sidebar: React.FC = () => {
 
       {/* Bottom Pinned: SYSTEM */}
       <div className="border-t border-neutral-200/80 pt-3">
-        <span className="px-2.5 text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
-          System
-        </span>
+        <span className="px-2.5 text-[11px] font-medium text-neutral-500">System</span>
         <nav className="mt-1.5 space-y-0.5">
+          {isSystemAdmin && (
+            <Link
+              to={ROUTES.SYSTEM_ADMIN}
+              aria-current={location.pathname.startsWith(ROUTES.SYSTEM_ADMIN) ? "page" : undefined}
+              className={cn(
+                "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs transition-colors",
+                location.pathname.startsWith(ROUTES.SYSTEM_ADMIN)
+                  ? "text-primary-700 bg-primary-50 font-semibold"
+                  : "font-medium text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900"
+              )}
+            >
+              <ShieldAlert
+                className={cn(
+                  "h-4 w-4",
+                  location.pathname.startsWith(ROUTES.SYSTEM_ADMIN)
+                    ? "text-primary-600"
+                    : "text-neutral-500"
+                )}
+              />
+              <span>Admin Console</span>
+            </Link>
+          )}
           <Link
             to={ROUTES.SETTINGS}
+            aria-current={isSettingsActive ? "page" : undefined}
             className={cn(
               "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs transition-colors",
               isSettingsActive
-                ? "shadow-xs bg-primary-600 font-medium text-white"
-                : "text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900"
+                ? "text-primary-700 bg-primary-50 font-semibold"
+                : "font-medium text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900"
             )}
           >
             <Settings
-              className={cn("h-4 w-4", isSettingsActive ? "text-white" : "text-neutral-500")}
+              className={cn("h-4 w-4", isSettingsActive ? "text-primary-600" : "text-neutral-500")}
             />
             <span>Settings</span>
           </Link>
           <Link
             to={ROUTES.HELP}
+            aria-current={isHelpActive ? "page" : undefined}
             className={cn(
               "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs transition-colors",
               isHelpActive

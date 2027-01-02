@@ -1,5 +1,6 @@
 import * as React from "react";
 import { AlertCircle, RefreshCw, UploadCloud } from "lucide-react";
+import { ApiError } from "@/apis/client";
 import { Button } from "@/components/ui/button";
 import {
   DialogBody,
@@ -18,6 +19,8 @@ export interface DocumentUploadModalProps {
   onOpenChange: (open: boolean) => void;
   onUpload: (file: File) => Promise<KnowledgeDocument>;
   onRetry?: (doc: KnowledgeDocument) => Promise<KnowledgeDocument>;
+  onCancelUpload?: () => void;
+  onOpenExistingDocument?: (documentId: string) => void;
   isUploading: boolean;
   retryingIds?: string[];
   isRetrying?: boolean;
@@ -29,6 +32,8 @@ export const DocumentUploadModal: React.FC<DocumentUploadModalProps> = ({
   onOpenChange,
   onUpload,
   onRetry,
+  onCancelUpload,
+  onOpenExistingDocument,
   isUploading,
   retryingIds,
   isRetrying = false,
@@ -36,11 +41,13 @@ export const DocumentUploadModal: React.FC<DocumentUploadModalProps> = ({
 }) => {
   const [failedDoc, setFailedDoc] = React.useState<KnowledgeDocument | null>(null);
   const [uploadError, setUploadError] = React.useState<string | null>(null);
+  const [duplicateDocId, setDuplicateDocId] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     if (!open) {
       setFailedDoc(null);
       setUploadError(null);
+      setDuplicateDocId(null);
     }
   }, [open]);
 
@@ -51,6 +58,7 @@ export const DocumentUploadModal: React.FC<DocumentUploadModalProps> = ({
   const handleUpload = async (file: File) => {
     setFailedDoc(null);
     setUploadError(null);
+    setDuplicateDocId(null);
     try {
       const result = await onUpload(file);
       if (result.status === "FAILED") {
@@ -59,6 +67,26 @@ export const DocumentUploadModal: React.FC<DocumentUploadModalProps> = ({
       }
       onOpenChange(false);
     } catch (err) {
+      if ((err instanceof ApiError && err.code === "ERR_CANCELED") || (err instanceof Error && err.name === "AbortError")) return;
+      if (
+        err instanceof ApiError &&
+        (err.status === 409 || err.code === "DOCUMENT_DUPLICATE")
+      ) {
+        const rawDetails = Array.isArray(err.details) ? err.details[0] : err.details;
+        const detailsRecord =
+          rawDetails && typeof rawDetails === "object"
+            ? (rawDetails as { existingDocumentId?: unknown })
+            : null;
+        const existingId =
+          typeof detailsRecord?.existingDocumentId === "string"
+            ? detailsRecord.existingDocumentId
+            : null;
+        setDuplicateDocId(existingId);
+        setUploadError(
+          err.message?.trim() || "This document has already been uploaded to this board."
+        );
+        return;
+      }
       const message =
         err instanceof Error && err.message.trim()
           ? err.message
@@ -150,15 +178,32 @@ export const DocumentUploadModal: React.FC<DocumentUploadModalProps> = ({
           {uploadError && (
             <div
               role="alert"
-              className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700"
             >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
-              <span>{uploadError}</span>
+              <span className="flex items-start gap-2">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+                <span>{uploadError}</span>
+              </span>
+              {duplicateDocId && onOpenExistingDocument && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    onOpenExistingDocument(duplicateDocId);
+                    onOpenChange(false);
+                  }}
+                  className="h-7 border-rose-300 bg-white px-2.5 text-[11px] text-rose-800 hover:bg-rose-100"
+                >
+                  Open existing document
+                </Button>
+              )}
             </div>
           )}
 
           <DocumentDropzone
             onUpload={handleUpload}
+            onCancel={onCancelUpload}
             isUploading={isUploading}
             progress={uploadProgress}
           />

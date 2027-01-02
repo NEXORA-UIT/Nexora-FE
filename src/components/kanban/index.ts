@@ -3,6 +3,7 @@ export * from "./BoardRealtimeStatus";
 export * from "./BoardMembersDialog";
 export * from "./GitHubConfigModal";
 export * from "./BoardDetailToolbar";
+export * from "./BoardListView";
 export * from "./CardPriorityBadge";
 export * from "./CardTagBadge";
 export * from "./KanbanCard";

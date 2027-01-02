@@ -63,8 +63,8 @@ export const AdminUsersSection: React.FC<AdminUsersSectionProps> = ({
           </div>
         </div>
 
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-          <div className="relative w-full sm:w-64">
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+          <div className="relative min-w-0 w-full sm:w-56">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-neutral-400 dark:text-neutral-500" />
             <input
               type="search"
@@ -80,7 +80,7 @@ export const AdminUsersSection: React.FC<AdminUsersSectionProps> = ({
             aria-label="Filter users by status"
             value={statusFilter}
             onChange={(e) => onStatusFilterChange(e.target.value as "ALL" | AdminUserStatus)}
-            className="h-8 rounded-md border border-neutral-300 bg-white px-2.5 text-xs text-neutral-700 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
+            className="h-8 w-full max-w-full rounded-md border border-neutral-300 bg-white px-2.5 text-xs text-neutral-700 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 sm:w-auto dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
           >
             <option value="ALL">All statuses</option>
             <option value="ACTIVE">Active</option>
@@ -115,7 +115,7 @@ export const AdminUsersSection: React.FC<AdminUsersSectionProps> = ({
         </div>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-left text-sm">
+          <table className="w-full min-w-[640px] border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-neutral-200/80 bg-neutral-50/60 text-xs font-medium text-neutral-500 dark:border-neutral-800/80 dark:bg-neutral-900/50 dark:text-neutral-400">
                 <th className="px-6 py-2.5">User</th>
