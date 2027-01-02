@@ -355,6 +355,7 @@ export const WikiPageView: React.FC<WikiPageViewProps> = ({
         workspaceId={workspaceId}
         pageId={page.id}
         currentContent={page.contentMarkdown}
+        currentVersion={page.version}
         canEdit={canEdit}
         onClose={() => setIsHistoryOpen(false)}
         onRolledBack={(updated) => onRolledBack?.(updated)}
