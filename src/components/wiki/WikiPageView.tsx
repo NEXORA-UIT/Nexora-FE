@@ -110,7 +110,8 @@ function transformWikiLinksForMarkdown(
     .replace(/\[\[([a-zA-Z0-9_-]+)\]\]/g, (raw, slug: string) => {
       const target = bySlug.get(slug.toLowerCase());
       if (!target) return raw;
-      return `[${target.title}](#wiki-page:${target.id})`;
+      const safeTitle = target.title.replace(/\\/g, "\\\\").replace(/\[/g, "\\[").replace(/\]/g, "\\]");
+      return `[${safeTitle}](#wiki-page:${target.id})`;
     })
     .replace(/(^|\s)#([A-Z][A-Z0-9]*-\d+)/g, "$1`#$2`");
 }

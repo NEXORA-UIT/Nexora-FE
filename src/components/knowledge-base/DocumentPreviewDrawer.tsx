@@ -11,6 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { ApiError } from "@/apis/client";
+import { getUserFacingApiError } from "@/utils/api-error-message";
 import { knowledgeBaseApi } from "@/apis/knowledge-base.api";
 import { wikiApi } from "@/apis/wiki.api";
 import { Button } from "@/components/ui/button";
@@ -27,6 +28,7 @@ export const MAX_TEXT_PREVIEW_BYTES = 200 * 1024;
 
 export interface DocumentPreviewDrawerProps {
   document: KnowledgeDocument | null;
+  workspaceId?: string;
   initialPage?: number | null;
   canManage: boolean;
   isRetrying?: boolean;
@@ -64,6 +66,7 @@ async function readBlobTextSlice(blob: Blob, maxBytes: number): Promise<string> 
 
 export const DocumentPreviewDrawer: React.FC<DocumentPreviewDrawerProps> = ({
   document,
+  workspaceId,
   initialPage = null,
   canManage,
   isRetrying = false,
@@ -86,6 +89,8 @@ export const DocumentPreviewDrawer: React.FC<DocumentPreviewDrawerProps> = ({
   }>({ status: "idle", progress: 0, error: null });
   const pollTimerRef = React.useRef<number | null>(null);
   const activeDocIdRef = React.useRef<string | null>(null);
+  const pollInFlightRef = React.useRef(false);
+  const pollAttemptsRef = React.useRef(0);
 
   const docId = document?.id ?? null;
   const docFileName = document?.fileName ?? null;
@@ -93,13 +98,13 @@ export const DocumentPreviewDrawer: React.FC<DocumentPreviewDrawerProps> = ({
   const isPdf = ext === "pdf";
   const isText = ext === "txt" || ext === "md";
   const isDocx = ext === "docx";
-  const canConvert = Boolean(
-    canManage && onConvertToWikiPage && (isPdf || isDocx || isText)
-  );
+  const canConvert = Boolean(canManage && document?.status === "READY" && onConvertToWikiPage && (isPdf || isDocx));
 
   React.useEffect(() => {
     activeDocIdRef.current = docId;
     setConvertState({ status: "idle", progress: 0, error: null });
+    pollInFlightRef.current = false;
+    pollAttemptsRef.current = 0;
     return () => {
       activeDocIdRef.current = null;
       if (pollTimerRef.current !== null) {
@@ -113,6 +118,11 @@ export const DocumentPreviewDrawer: React.FC<DocumentPreviewDrawerProps> = ({
     if (!document || !onConvertToWikiPage || convertState.status === "queued" || convertState.status === "running") {
       return;
     }
+    if (!workspaceId) {
+      setConvertState({ status: "failed", progress: 0, error: "Workspace is unavailable." });
+      return;
+    }
+    if (document.status !== "READY" || (!isPdf && !isDocx)) return;
     const startedDocId = document.id;
     setConvertState({ status: "queued", progress: 10, error: null });
     try {
@@ -123,7 +133,11 @@ export const DocumentPreviewDrawer: React.FC<DocumentPreviewDrawerProps> = ({
         window.clearInterval(pollTimerRef.current);
       }
       pollTimerRef.current = window.setInterval(() => {
+        if (pollInFlightRef.current) return;
+        pollInFlightRef.current = true;
+        pollAttemptsRef.current += 1;
         if (activeDocIdRef.current !== startedDocId) {
+          pollInFlightRef.current = false;
           if (pollTimerRef.current !== null) {
             window.clearInterval(pollTimerRef.current);
             pollTimerRef.current = null;
@@ -131,7 +145,7 @@ export const DocumentPreviewDrawer: React.FC<DocumentPreviewDrawerProps> = ({
           return;
         }
         void wikiApi
-          .getJob(jobId)
+          .getJob(workspaceId, jobId)
           .then((job) => {
             if (activeDocIdRef.current !== startedDocId) return;
             if (job.status === "COMPLETED") {
@@ -163,15 +177,29 @@ export const DocumentPreviewDrawer: React.FC<DocumentPreviewDrawerProps> = ({
               });
             }
           })
-          .catch(() => {
-            // Keep polling briefly on transient network errors
+          .catch((err: unknown) => {
+            if (activeDocIdRef.current !== startedDocId) return;
+            const isTerminalHttpError =
+              err instanceof ApiError && [400, 401, 403, 404].includes(err.status);
+            if (isTerminalHttpError || pollAttemptsRef.current >= 15) {
+              if (pollTimerRef.current !== null) window.clearInterval(pollTimerRef.current);
+              pollTimerRef.current = null;
+              setConvertState({
+                status: "failed",
+                progress: 0,
+                error: getUserFacingApiError(err, "Conversion status is unavailable. Please retry."),
+              });
+            }
+          })
+          .finally(() => {
+            pollInFlightRef.current = false;
           });
       }, 2000);
     } catch (err) {
       setConvertState({
         status: "failed",
         progress: 0,
-        error: err instanceof Error ? err.message : "Could not start conversion.",
+        error: getUserFacingApiError(err, "Could not start conversion."),
       });
     }
   };

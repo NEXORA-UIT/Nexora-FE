@@ -857,4 +857,224 @@ describe("CardDetailAttachments & CardDetailActivity", () => {
       expect(screen.queryByText("activity for card-101")).toBeNull();
     });
   });
+
+  describe("Attachment image thumbnails (FE-W3.4)", () => {
+    it("loads thumbnail for <=5MB image, skips >5MB and PDF, revokes blob URLs, and handles errors", async () => {
+      const createObjectURL = vi
+        .spyOn(URL, "createObjectURL")
+        .mockReturnValue("blob:thumb-1");
+      const revokeObjectURL = vi
+        .spyOn(URL, "revokeObjectURL")
+        .mockImplementation(() => undefined);
+
+      const onDownload = vi
+        .fn()
+        .mockResolvedValueOnce(new Blob(["img"], { type: "image/png" }))
+        .mockRejectedValueOnce(new Error("404"));
+
+      const cardWithAttachments: KanbanCard = {
+        ...card101,
+        id: "card-thumbs",
+        attachments: [
+          {
+            id: "att-img-ok",
+            cardId: "card-thumbs",
+            userId: "u-1",
+            fileName: "preview.png",
+            fileSize: 1024,
+            mimeType: "image/png",
+            uploadedBy: { id: "u-1", name: "Alice", initials: "AL" },
+            createdAt: "2026-10-10T00:00:00.000Z",
+          },
+          {
+            id: "att-img-big",
+            cardId: "card-thumbs",
+            userId: "u-1",
+            fileName: "huge.png",
+            fileSize: 6 * 1024 * 1024,
+            mimeType: "image/png",
+            uploadedBy: { id: "u-1", name: "Alice", initials: "AL" },
+            createdAt: "2026-10-10T00:00:00.000Z",
+          },
+          {
+            id: "att-pdf",
+            cardId: "card-thumbs",
+            userId: "u-1",
+            fileName: "spec.pdf",
+            fileSize: 2048,
+            mimeType: "application/pdf",
+            uploadedBy: { id: "u-1", name: "Alice", initials: "AL" },
+            createdAt: "2026-10-10T00:00:00.000Z",
+          },
+          {
+            id: "att-img-err",
+            cardId: "card-thumbs",
+            userId: "u-1",
+            fileName: "broken.jpg",
+            fileSize: 1024,
+            mimeType: "image/jpeg",
+            uploadedBy: { id: "u-1", name: "Alice", initials: "AL" },
+            createdAt: "2026-10-10T00:00:00.000Z",
+          },
+        ],
+      };
+
+      const { unmount } = render(
+        <CardDetailAttachments
+          card={cardWithAttachments}
+          onDownloadAttachment={onDownload}
+        />
+      );
+
+      await waitFor(() => {
+        const img = screen.getByRole("img", { name: "preview.png" });
+        expect(img.getAttribute("src")).toBe("blob:thumb-1");
+        expect(img.className).toContain("outline-black/10");
+      });
+      expect(onDownload).toHaveBeenCalledTimes(2);
+      expect(onDownload).toHaveBeenCalledWith("att-img-ok", { silent: true });
+      expect(onDownload).toHaveBeenCalledWith("att-img-err", { silent: true });
+      expect(screen.queryByRole("img", { name: "huge.png" })).toBeNull();
+      expect(screen.queryByRole("img", { name: "broken.jpg" })).toBeNull();
+
+      unmount();
+      expect(revokeObjectURL).toHaveBeenCalledWith("blob:thumb-1");
+      createObjectURL.mockRestore();
+      revokeObjectURL.mockRestore();
+    });
+
+    it("excludes SVG mismatches, extensionless names, and oversized/invalid string fileSizes", async () => {
+      const createObjectURL = vi
+        .spyOn(URL, "createObjectURL")
+        .mockReturnValue("blob:thumb-str");
+      const revokeObjectURL = vi
+        .spyOn(URL, "revokeObjectURL")
+        .mockImplementation(() => undefined);
+      const onDownload = vi
+        .fn()
+        .mockResolvedValue(new Blob(["img"], { type: "image/png" }));
+
+      const edgeCard: KanbanCard = {
+        ...card101,
+        id: "card-edge-thumbs",
+        attachments: [
+          {
+            id: "svg-ext",
+            cardId: "card-edge-thumbs",
+            userId: "u-1",
+            fileName: "diagram.svg",
+            fileSize: 1024,
+            mimeType: "image/png",
+            uploadedBy: { id: "u-1", name: "Alice", initials: "AL" },
+            createdAt: "2026-10-10T00:00:00.000Z",
+          },
+          {
+            id: "svg-mime",
+            cardId: "card-edge-thumbs",
+            userId: "u-1",
+            fileName: "banner.png",
+            fileSize: 1024,
+            mimeType: "image/SVG+xml",
+            uploadedBy: { id: "u-1", name: "Alice", initials: "AL" },
+            createdAt: "2026-10-10T00:00:00.000Z",
+          },
+          {
+            id: "no-ext",
+            cardId: "card-edge-thumbs",
+            userId: "u-1",
+            fileName: "png",
+            fileSize: 1024,
+            mimeType: "application/octet-stream",
+            uploadedBy: { id: "u-1", name: "Alice", initials: "AL" },
+            createdAt: "2026-10-10T00:00:00.000Z",
+          },
+          {
+            id: "str-big",
+            cardId: "card-edge-thumbs",
+            userId: "u-1",
+            fileName: "big.png",
+            fileSize: "6291456",
+            mimeType: "image/png",
+            uploadedBy: { id: "u-1", name: "Alice", initials: "AL" },
+            createdAt: "2026-10-10T00:00:00.000Z",
+          },
+          {
+            id: "str-invalid",
+            cardId: "card-edge-thumbs",
+            userId: "u-1",
+            fileName: "bad.png",
+            fileSize: "12 KB",
+            mimeType: "image/png",
+            uploadedBy: { id: "u-1", name: "Alice", initials: "AL" },
+            createdAt: "2026-10-10T00:00:00.000Z",
+          },
+          {
+            id: "str-ok",
+            cardId: "card-edge-thumbs",
+            userId: "u-1",
+            fileName: "ok.png",
+            fileSize: "1024",
+            mimeType: "image/png",
+            uploadedBy: { id: "u-1", name: "Alice", initials: "AL" },
+            createdAt: "2026-10-10T00:00:00.000Z",
+          },
+        ],
+      };
+
+      const { unmount } = render(
+        <CardDetailAttachments card={edgeCard} onDownloadAttachment={onDownload} />
+      );
+
+      await waitFor(() => {
+        expect(screen.getByRole("img", { name: "ok.png" })).toBeDefined();
+      });
+      expect(onDownload).toHaveBeenCalledTimes(1);
+      expect(onDownload).toHaveBeenCalledWith("str-ok", { silent: true });
+
+      unmount();
+      expect(revokeObjectURL).toHaveBeenCalledWith("blob:thumb-str");
+      createObjectURL.mockRestore();
+      revokeObjectURL.mockRestore();
+    });
+
+    it("ignores stale thumbnail blob resolve after card switch", async () => {
+      let resolveBlob!: (blob: Blob) => void;
+      const createObjectURL = vi.spyOn(URL, "createObjectURL");
+      const onDownload = vi.fn(
+        () =>
+          new Promise<Blob>((resolve) => {
+            resolveBlob = resolve;
+          })
+      );
+      const cardA: KanbanCard = {
+        ...card101,
+        id: "card-a",
+        attachments: [
+          {
+            id: "att-a",
+            cardId: "card-a",
+            userId: "u-1",
+            fileName: "a.png",
+            fileSize: 512,
+            mimeType: "image/png",
+            uploadedBy: { id: "u-1", name: "Alice", initials: "AL" },
+            createdAt: "2026-10-10T00:00:00.000Z",
+          },
+        ],
+      };
+      const cardB: KanbanCard = { ...card101, id: "card-b", attachments: [] };
+
+      const { rerender } = render(
+        <CardDetailAttachments card={cardA} onDownloadAttachment={onDownload} />
+      );
+      rerender(
+        <CardDetailAttachments card={cardB} onDownloadAttachment={onDownload} />
+      );
+      await act(async () => {
+        resolveBlob(new Blob(["img"], { type: "image/png" }));
+      });
+      expect(createObjectURL).not.toHaveBeenCalled();
+      createObjectURL.mockRestore();
+    });
+  });
 });

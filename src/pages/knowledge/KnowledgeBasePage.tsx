@@ -42,7 +42,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { getBoardDetailRoute, ROUTES } from "@/constants/routes";
 import { useWorkspaceBoards } from "@/hooks";
-import { KNOWLEDGE_BASE_ARTICLES } from "@/mocks/data/knowledge-base.mock";
+import { KNOWLEDGE_BASE_ARTICLES } from "@/constants/knowledge-base-articles";
 import { useAuthStore } from "@/stores/auth.store";
 import { formatKbErrorMessage, useKnowledgeBaseStore } from "@/stores/knowledge-base.store";
 import { getUserFacingApiError } from "@/utils/api-error-message";
@@ -112,6 +112,7 @@ export const KnowledgeBasePage: React.FC = () => {
   const [isWikiTreeLoading, setIsWikiTreeLoading] = React.useState(false);
   const [isSeedingWiki, setIsSeedingWiki] = React.useState(false);
   const [isCreatingWikiPage, setIsCreatingWikiPage] = React.useState(false);
+  const wikiTreeRequestRef = React.useRef(0);
   const [isRequestingAiUpdate, setIsRequestingAiUpdate] = React.useState(false);
   const [activeProposal, setActiveProposal] = React.useState<WikiProposal | null>(null);
   const [isDiffModalOpen, setIsDiffModalOpen] = React.useState(false);
@@ -158,9 +159,11 @@ export const KnowledgeBasePage: React.FC = () => {
     searchQuery,
     selectedFilterStatus,
     errorMessage,
+    pollingError,
     accessDenied,
     setActiveBoard,
     clearActiveBoard,
+    loadDocuments,
     uploadDocument,
     retryDocument,
     deleteDocument,
@@ -211,24 +214,27 @@ export const KnowledgeBasePage: React.FC = () => {
   );
   const resolvedWorkspaceId = activeBoard?.workspaceId || workspace?.id || "";
 
-  // Resolve RBAC: Workspace OWNER or Board PM (only when activeBoard matches activeBoardId)
+  // Resolve workspace membership even when there are no active boards. Board PM
+  // permissions remain scoped to the selected active board.
   React.useEffect(() => {
-    if (!activeBoard || !currentUserId) {
+    if (!resolvedWorkspaceId || !currentUserId) {
+      setIsWorkspaceOwner(false);
+      setWorkspaceMembers([]);
       setCanManageDocuments(false);
       return;
     }
 
-    const boardIdForCheck = activeBoard.id;
-    const workspaceIdForCheck = activeBoard.workspaceId || resolvedWorkspaceId;
+    const workspaceIdForCheck = resolvedWorkspaceId;
+    const boardIdForCheck = activeBoard?.id;
     let cancelled = false;
+    setIsWorkspaceOwner(false);
+    setWorkspaceMembers([]);
     setCanManageDocuments(false);
 
     void (async () => {
       const [boardMembersResult, wsMembersResult] = await Promise.allSettled([
-        boardApi.getBoardMembers(boardIdForCheck),
-        workspaceIdForCheck
-          ? workspaceApi.listWorkspaceMembers(workspaceIdForCheck, { bypassCache: true })
-          : Promise.resolve({ items: [] }),
+        boardIdForCheck ? boardApi.getBoardMembers(boardIdForCheck) : Promise.resolve([]),
+        workspaceApi.listWorkspaceMembers(workspaceIdForCheck, { bypassCache: true }),
       ]);
       if (cancelled) return;
 
@@ -262,9 +268,10 @@ export const KnowledgeBasePage: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [activeBoard, resolvedWorkspaceId, currentUserId]);
+  }, [activeBoard?.id, resolvedWorkspaceId, currentUserId]);
 
   const loadWikiTree = React.useCallback(async (wsId: string) => {
+    const requestId = ++wikiTreeRequestRef.current;
     if (!wsId) {
       setWorkspacePages([]);
       setBoardSpaces([]);
@@ -273,19 +280,22 @@ export const KnowledgeBasePage: React.FC = () => {
     setIsWikiTreeLoading(true);
     try {
       const tree = await wikiApi.getTree(wsId);
+      if (requestId !== wikiTreeRequestRef.current) return;
       setWorkspacePages(tree.workspacePages ?? []);
       setBoardSpaces(tree.boardSpaces ?? []);
     } catch {
+      if (requestId !== wikiTreeRequestRef.current) return;
       // Keep shell usable even if wiki backend endpoint isn't live yet
       setWorkspacePages([]);
       setBoardSpaces([]);
     } finally {
-      setIsWikiTreeLoading(false);
+      if (requestId === wikiTreeRequestRef.current) setIsWikiTreeLoading(false);
     }
   }, []);
 
   React.useEffect(() => {
     if (!resolvedWorkspaceId) {
+      wikiTreeRequestRef.current += 1;
       setWorkspacePages([]);
       setBoardSpaces([]);
       setTrashPages([]);
@@ -293,6 +303,10 @@ export const KnowledgeBasePage: React.FC = () => {
       setActiveWikiPage(null);
       return;
     }
+    setWikiView({ kind: "home" });
+    setActiveWikiPage(null);
+    setTrashPages([]);
+    setGraphData(null);
     void loadWikiTree(resolvedWorkspaceId);
   }, [resolvedWorkspaceId, loadWikiTree]);
 
@@ -465,7 +479,8 @@ export const KnowledgeBasePage: React.FC = () => {
   const handleUpdateWikiPermissions = async (payload: UpdateWikiPageInput) => {
     if (!resolvedWorkspaceId || !activeWikiPage) return;
     const updated = await wikiApi.updatePage(resolvedWorkspaceId, activeWikiPage.id, payload);
-    setActiveWikiPage((prev) => (prev ? { ...prev, ...updated } : updated));
+    const targetPageId = activeWikiPage.id;
+    setActiveWikiPage((prev) => (prev?.id === targetPageId ? { ...prev, ...updated } : prev));
     await loadWikiTree(resolvedWorkspaceId);
     toast.success("Page permissions updated.");
   };
@@ -502,7 +517,7 @@ export const KnowledgeBasePage: React.FC = () => {
     activeWikiPage &&
       (isWorkspaceOwner ||
         activeWikiPage.createdBy === currentUserId ||
-        (activeWikiPage.boardId === activeBoardId && canManageDocuments))
+        (activeWikiPage.boardId === activeBoard?.id && canManageDocuments))
   );
 
   const activeWikiScopeLabel = React.useMemo(() => {
@@ -825,7 +840,7 @@ export const KnowledgeBasePage: React.FC = () => {
                       </div>
                       <div className="text-xs text-neutral-400">{page.slug}</div>
                     </div>
-                    <Button
+                    {(isWorkspaceOwner || (page.boardId === activeBoard?.id && canManageDocuments)) && <Button
                       type="button"
                       variant="outline"
                       size="sm"
@@ -834,7 +849,7 @@ export const KnowledgeBasePage: React.FC = () => {
                     >
                       <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                       Restore
-                    </Button>
+                    </Button>}
                   </li>
                 ))}
               </ul>
@@ -958,6 +973,23 @@ export const KnowledgeBasePage: React.FC = () => {
                 errorMessage={errorMessage}
                 accessDenied={accessDenied}
               />
+              {pollingError && activeBoardId && (
+                <div
+                  role="status"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800"
+                >
+                  <span>{pollingError}</span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void loadDocuments(activeBoardId)}
+                    className="h-7 shrink-0 border-amber-300 bg-white px-2.5 text-[11px] text-amber-900 hover:bg-amber-100"
+                  >
+                    Refresh
+                  </Button>
+                </div>
+              )}
             </div>
 
             {/* Right Column (5/12, 4/12 on xl): Ask RAG + Answer Card + History */}
@@ -1142,6 +1174,7 @@ export const KnowledgeBasePage: React.FC = () => {
       {/* Document Preview Drawer */}
       <DocumentPreviewDrawer
         document={activePreviewDocument}
+        workspaceId={resolvedWorkspaceId}
         initialPage={previewTarget?.initialPage ?? null}
         canManage={canManageDocuments}
         isRetrying={
@@ -1171,7 +1204,6 @@ export const KnowledgeBasePage: React.FC = () => {
         onClose={() => setDeleteTarget(null)}
         onConfirm={() => void handleConfirmDelete()}
       />
-
       {/* HITL AI Diff Modal */}
       <WikiAiDiffModal
         isOpen={isDiffModalOpen}

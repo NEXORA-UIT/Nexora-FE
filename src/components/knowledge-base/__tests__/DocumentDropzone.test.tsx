@@ -33,8 +33,11 @@ describe("DocumentDropzone", () => {
     expect(onUpload).not.toHaveBeenCalled();
   });
 
-  it("shows uploading progress indicator when isUploading is true", () => {
+  it("shows uploading progress indicator once without duplicating percentage", () => {
     render(<DocumentDropzone onUpload={vi.fn()} isUploading={true} progress={45} />);
-    expect(screen.getByText(/Uploading and queueing for ingestion... 45%/i)).toBeDefined();
+    expect(screen.getByText("Uploading and queueing for ingestion...")).toBeDefined();
+    expect(screen.getAllByText(/45%/).length).toBe(1);
+    const input = screen.getByLabelText(/Upload document/i) as HTMLInputElement;
+    expect(input.accept).toBe(".pdf,.docx,.txt");
   });
 });
