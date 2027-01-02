@@ -12,9 +12,19 @@ export interface WikiContextStripProps {
 
 function extractCardKeys(markdown: string): string[] {
   const keys = new Set<string>();
-  const matches = markdown.matchAll(/(?:^|\s)#([A-Z][A-Z0-9]*-\d+)\b/g);
-  for (const m of matches) {
-    if (m[1]) keys.add(m[1]);
+  let inFence = false;
+  for (const rawLine of markdown.split(/\r?\n/)) {
+    const trimmed = rawLine.trim();
+    if (trimmed.startsWith("```") || trimmed.startsWith("~~~")) {
+      inFence = !inFence;
+      continue;
+    }
+    if (inFence) continue;
+    const withoutInlineCode = rawLine.replace(/`[^`\n]+`/g, " ");
+    const matches = withoutInlineCode.matchAll(/(?:^|\s)#([A-Z][A-Z0-9]*-\d+)\b/g);
+    for (const m of matches) {
+      if (m[1]) keys.add(m[1]);
+    }
   }
   return Array.from(keys);
 }

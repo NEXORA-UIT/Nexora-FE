@@ -137,10 +137,11 @@ export function normalizeAiCitation(raw: unknown, index = 0): AiCitation | null 
         ? record.page_version
         : null;
   const versionMismatch = Boolean(record.versionMismatch ?? record.version_mismatch);
-  const label =
+  const rawLabel =
     typeof record.label === "string" && record.label.trim()
       ? record.label.trim()
       : `[S${index + 1}]`;
+  const label = /^S\d+$/i.test(rawLabel) ? `[${rawLabel.toUpperCase()}]` : rawLabel;
 
   return {
     chunkId,
