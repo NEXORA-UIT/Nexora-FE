@@ -456,4 +456,109 @@ describe("BoardDetailPage bulk actions integration", () => {
     expect(await screen.findByRole("heading", { name: "Sprint Bulk" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Select$/i })).toBeNull();
   });
+
+  it("preserves cards selected mid-flight when a bulk request succeeds", async () => {
+    let resolveBulk!: (value: Awaited<ReturnType<typeof cardApi.bulkUpdateCards>>) => void;
+    const bulkPromise = new Promise<Awaited<ReturnType<typeof cardApi.bulkUpdateCards>>>(
+      (resolve) => {
+        resolveBulk = resolve;
+      }
+    );
+    const reload = vi.fn().mockResolvedValue(undefined);
+    vi.spyOn(hooksModule, "useBoardDetail").mockReturnValue(createHookReturn({ reload }));
+    vi.spyOn(cardApi, "bulkUpdateCards").mockReturnValueOnce(bulkPromise);
+
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /^Select$/i }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Select NX-1/i }));
+    fireEvent.change(screen.getByLabelText(/Set priority for selected cards/i), {
+      target: { value: "HIGH" },
+    });
+
+    // Select NX-2 while NX-1 bulk request is still in flight
+    fireEvent.click(screen.getByRole("checkbox", { name: /Select NX-2/i }));
+    expect(
+      screen.getByRole("checkbox", { name: /Select NX-2/i }).getAttribute("aria-checked")
+    ).toBe("true");
+
+    resolveBulk({
+      action: "PRIORITY",
+      succeeded: [
+        { cardId: "card-1", updatedAt: "2026-10-01T03:00:00.000Z", skipped: false },
+      ],
+      failed: [],
+    });
+
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Updated 1 card(s)."));
+    expect(
+      screen.getByRole("checkbox", { name: /Select NX-1/i }).getAttribute("aria-checked")
+    ).toBe("false");
+    expect(
+      screen.getByRole("checkbox", { name: /Select NX-2/i }).getAttribute("aria-checked")
+    ).toBe("true");
+    expect(screen.getByText(/1 selected/i)).toBeTruthy();
+  });
+
+  it("keeps both failed and mid-flight selected cards after partial failure", async () => {
+    const card3: KanbanCard = {
+      ...card2,
+      id: "card-3",
+      code: "NX-3",
+      title: "Third card",
+      position: 3072,
+    };
+    const threeCardList: KanbanList = { ...todoList, cards: [card1, card2, card3] };
+    const threeCardBoard: BoardDetail = { ...baseBoard, lists: [threeCardList] };
+    let resolveBulk!: (value: Awaited<ReturnType<typeof cardApi.bulkUpdateCards>>) => void;
+    const bulkPromise = new Promise<Awaited<ReturnType<typeof cardApi.bulkUpdateCards>>>(
+      (resolve) => {
+        resolveBulk = resolve;
+      }
+    );
+    const reload = vi.fn().mockResolvedValue(undefined);
+    vi.spyOn(hooksModule, "useBoardDetail").mockReturnValue(
+      createHookReturn({
+        board: threeCardBoard,
+        filteredLists: [threeCardList],
+        allBoardCards: [card1, card2, card3],
+        reload,
+      })
+    );
+    vi.spyOn(cardApi, "bulkUpdateCards").mockReturnValueOnce(bulkPromise);
+
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /^Select$/i }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Select NX-1/i }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Select NX-2/i }));
+    fireEvent.change(screen.getByLabelText(/Set priority for selected cards/i), {
+      target: { value: "HIGH" },
+    });
+
+    // Select NX-3 while request for NX-1 + NX-2 is pending
+    fireEvent.click(screen.getByRole("checkbox", { name: /Select NX-3/i }));
+
+    resolveBulk({
+      action: "PRIORITY",
+      succeeded: [
+        { cardId: "card-1", updatedAt: "2026-10-01T03:00:00.000Z", skipped: false },
+      ],
+      failed: [
+        { cardId: "card-2", code: "CARD_CONFLICT", message: "Stale version" },
+      ],
+    });
+
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(toast.warning).toHaveBeenCalled());
+    expect(
+      screen.getByRole("checkbox", { name: /Select NX-1/i }).getAttribute("aria-checked")
+    ).toBe("false");
+    expect(
+      screen.getByRole("checkbox", { name: /Select NX-2/i }).getAttribute("aria-checked")
+    ).toBe("true");
+    expect(
+      screen.getByRole("checkbox", { name: /Select NX-3/i }).getAttribute("aria-checked")
+    ).toBe("true");
+    expect(screen.getByText(/2 selected/i)).toBeTruthy();
+  });
 });

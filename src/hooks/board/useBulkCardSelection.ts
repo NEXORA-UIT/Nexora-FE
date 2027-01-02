@@ -18,6 +18,10 @@ export interface UseBulkCardSelectionResult {
   enterSelectionMode: () => void;
   clearSelection: () => void;
   setSelectedIds: (ids: Iterable<string>) => void;
+  reconcileSubmitted: (
+    submittedIds: Iterable<string>,
+    failedIds: Iterable<string>
+  ) => void;
   toggleCard: (
     card: KanbanCard,
     listCards: KanbanCard[],
@@ -141,6 +145,33 @@ export function useBulkCardSelection({
     [commitSelectedIds]
   );
 
+  const reconcileSubmitted = React.useCallback(
+    (submittedIds: Iterable<string>, failedIds: Iterable<string>) => {
+      const next = new Set(selectedIdsRef.current);
+      for (const id of submittedIds) {
+        next.delete(id);
+      }
+      let hitLimit = false;
+      for (const id of failedIds) {
+        if (next.has(id)) continue;
+        if (next.size >= MAX_BULK_SELECTION) {
+          hitLimit = true;
+          break;
+        }
+        next.add(id);
+      }
+      if (hitLimit) {
+        toast.warning(`You can select at most ${MAX_BULK_SELECTION} cards at once.`);
+      }
+      commitSelectedIds(next);
+      if (next.size === 0) {
+        setExplicitMode(false);
+        anchorRef.current = null;
+      }
+    },
+    [commitSelectedIds]
+  );
+
   const toggleCard = React.useCallback(
     (card: KanbanCard, listCards: KanbanCard[], opts?: { shiftKey?: boolean }) => {
       if (!enabled) return;
@@ -198,6 +229,7 @@ export function useBulkCardSelection({
     enterSelectionMode,
     clearSelection,
     setSelectedIds,
+    reconcileSubmitted,
     toggleCard,
   };
 }

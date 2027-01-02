@@ -311,6 +311,7 @@ export const BoardDetailPage: React.FC = () => {
       }
     }
     if (items.length === 0) return;
+    const submittedIds = items.map((item) => item.cardId);
     bulkInFlightRef.current = true;
     setSubmittingBoardId(requestBoardId);
     try {
@@ -327,17 +328,17 @@ export const BoardDetailPage: React.FC = () => {
         if (skippedCount > 0) parts.push(`${skippedCount} unchanged`);
         parts.push(`${failedCount} failed`);
         toast.warning(`${parts.join(", ")}. ${res.failed[0]?.message ?? ""}`.trim());
-        bulkSelection.setSelectedIds(res.failed.map((f) => f.cardId));
       } else if (changedCount > 0 && skippedCount > 0) {
         toast.success(`Updated ${changedCount} card(s), ${skippedCount} unchanged.`);
-        bulkSelection.clearSelection();
       } else if (changedCount > 0) {
         toast.success(`Updated ${changedCount} card(s).`);
-        bulkSelection.clearSelection();
       } else {
         toast.info(`No changes needed (${skippedCount} unchanged).`);
-        bulkSelection.clearSelection();
       }
+      bulkSelection.reconcileSubmitted(
+        submittedIds,
+        res.failed.map((f) => f.cardId)
+      );
     } catch (cause) {
       if (!isCurrentBulkRequest()) return;
       toast.error(getUserFacingApiError(cause, "Could not complete bulk action."));
