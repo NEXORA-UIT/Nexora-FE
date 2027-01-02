@@ -1,9 +1,13 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import * as React from "react";
+import { fireEvent, render as rtlRender, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/apis/client";
 import { knowledgeBaseApi } from "@/apis/knowledge-base.api";
 import type { KnowledgeDocument } from "@/types/knowledge-base";
 import { DocumentPreviewDrawer, MAX_TEXT_PREVIEW_BYTES } from "../DocumentPreviewDrawer";
+
+const render = (ui: React.ReactElement) => rtlRender(<MemoryRouter>{ui}</MemoryRouter>);
 
 function makeDoc(overrides: Partial<KnowledgeDocument> = {}): KnowledgeDocument {
   return {
@@ -44,6 +48,30 @@ describe("DocumentPreviewDrawer", () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it("seeds the assistant with the board and source document", async () => {
+    function Location() {
+      return <output data-testid="location-state">{JSON.stringify(useLocation().state)}</output>;
+    }
+    vi.spyOn(knowledgeBaseApi, "downloadDocument").mockResolvedValueOnce({
+      blob: new Blob(["ok"]),
+      fileName: "guide.pdf",
+      mimeType: "application/pdf",
+    });
+    render(
+      <>
+        <Location />
+        <DocumentPreviewDrawer
+          document={makeDoc()}
+          canManage
+          onClose={vi.fn()}
+          onDownload={vi.fn()}
+        />
+      </>
+    );
+    fireEvent.click(await screen.findByText("Ask AI about this doc"));
+    expect(screen.getByTestId("location-state").textContent).toContain('"documentId":"doc-1"');
   });
 
   it("renders PDF iframe with initialPage anchor and revokes Blob URL on unmount", async () => {
