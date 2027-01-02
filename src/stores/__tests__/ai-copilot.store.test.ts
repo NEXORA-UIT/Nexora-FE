@@ -584,6 +584,8 @@ describe("useAiCopilotStore", () => {
     await useAiCopilotStore.getState().sendMessage("Explain CQRS");
     expect(ragSpy).toHaveBeenCalledWith("ws-1", {
       question: expect.stringContaining("CQRS pattern"),
+      scopeMode: "workspace",
+      selectedText: "CQRS pattern",
       pageId: "p-1",
     });
     const lastMsg = useAiCopilotStore.getState().messages.at(-1);

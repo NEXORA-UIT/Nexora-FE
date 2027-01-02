@@ -21,6 +21,8 @@ export type AiProposalDecision = "APPROVE" | "REJECT";
 
 export type AiCardPriority = "LOW" | "MEDIUM" | "HIGH" | "URGENT";
 
+export type WikiCopilotScopeMode = "selected_text" | "page" | "board" | "workspace";
+
 export interface AiCitation {
   chunkId: string;
   documentId?: string;
@@ -34,6 +36,8 @@ export interface AiCitation {
   boardId?: string | null;
   slug?: string;
   headingAnchor?: string | null;
+  pageVersion?: number | null;
+  versionMismatch?: boolean;
 }
 
 export interface ReferencedCard {

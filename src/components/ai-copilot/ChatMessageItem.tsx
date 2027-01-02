@@ -4,6 +4,7 @@ import remarkGfm from "remark-gfm";
 import { AlertTriangle, CheckCircle2, Info, Loader2, Sparkles, User } from "lucide-react";
 import type { AiCitation, AiProposalSummary, ChatMessage, GitHubReference } from "@/types/ai";
 import { cn } from "@/lib/utils";
+import { CitationBadge } from "./CitationBadge";
 import { CitationsBlock } from "./CitationsBlock";
 import { GitHubReferencesBlock } from "./GitHubReferencesBlock";
 import { InlineCardBadge } from "./InlineCardBadge";
@@ -138,6 +139,20 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
               cit.sourceType === "wiki_page" ||
               Boolean(cit.pageId);
             const hasTarget = isWiki ? Boolean(cit.pageId) : Boolean(cit.documentId);
+            if (isWiki && hasTarget) {
+              return (
+                <CitationBadge
+                  key={`s-${idx}-${cit.chunkId}`}
+                  label={part}
+                  title={cit.fileName}
+                  snippet={cit.snippet}
+                  pageNumber={cit.pageNumber}
+                  headingAnchor={cit.headingAnchor}
+                  versionMismatch={cit.versionMismatch}
+                  onSelect={onSelectDoc ? () => onSelectDoc(cit) : undefined}
+                />
+              );
+            }
             return (
               <InlineDocBadge
                 key={`s-${idx}-${cit.chunkId}`}

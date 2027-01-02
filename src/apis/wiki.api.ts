@@ -185,11 +185,116 @@ export const wikiApi = {
     return response.data.data;
   },
 
+  async searchWorkspace(
+    wsId: string,
+    params: { q: string; types?: string; boardId?: string; limit?: number; offset?: number }
+  ): Promise<{
+    items: Array<{
+      id: string;
+      type: "page" | "file" | "card";
+      title: string;
+      boardId?: string | null;
+      boardName?: string | null;
+      slug?: string;
+      snippet?: string;
+      matchedHeading?: string | null;
+      cardKey?: string | null;
+      status?: string;
+      fileName?: string;
+    }>;
+    total: number;
+    counts: { page: number; file: number; card: number };
+  }> {
+    const response = await apiClient.get<
+      ApiSuccessResponse<{
+        items: Array<{
+          id: string;
+          type: "page" | "file" | "card";
+          title: string;
+          boardId?: string | null;
+          boardName?: string | null;
+          slug?: string;
+          snippet?: string;
+          matchedHeading?: string | null;
+          cardKey?: string | null;
+          status?: string;
+          fileName?: string;
+        }>;
+        total: number;
+        counts: { page: number; file: number; card: number };
+      }>
+    >(`/workspaces/${wsId}/wiki/search`, { params });
+    return response.data.data;
+  },
+
+  async listWorkspaceFiles(
+    wsId: string,
+    params?: {
+      q?: string;
+      boardId?: string;
+      source?: "all" | "wiki_upload" | "card_attachment";
+      status?: string;
+      limit?: number;
+      offset?: number;
+    }
+  ): Promise<{
+    items: Array<{
+      id: string;
+      fileName: string;
+      mimeType?: string;
+      sizeBytes?: number;
+      status: string;
+      chunkCount?: number;
+      boardId: string;
+      boardName?: string;
+      sourceType?: string;
+      sourceCardId?: string | null;
+      sourceCardKey?: string | null;
+      createdAt?: string;
+      updatedAt?: string;
+    }>;
+    total: number;
+  }> {
+    const response = await apiClient.get<
+      ApiSuccessResponse<{
+        items: Array<{
+          id: string;
+          fileName: string;
+          mimeType?: string;
+          sizeBytes?: number;
+          status: string;
+          chunkCount?: number;
+          boardId: string;
+          boardName?: string;
+          sourceType?: string;
+          sourceCardId?: string | null;
+          sourceCardKey?: string | null;
+          createdAt?: string;
+          updatedAt?: string;
+        }>;
+        total: number;
+      }>
+    >(`/workspaces/${wsId}/files`, { params });
+    return response.data.data;
+  },
+
   async queryRag(
     wsId: string,
-    payload: { question: string; pageId?: string; boardId?: string; topK?: number }
+    payload: {
+      question: string;
+      scopeMode?: "selected_text" | "page" | "board" | "workspace";
+      selectedText?: string;
+      pageId?: string;
+      pageVersion?: number;
+      boardId?: string;
+      topK?: number;
+    }
   ): Promise<{
     answer: string;
+    status?: "answered" | "insufficient_evidence";
+    errorCode?: string;
+    synthesisMode?: string;
+    scopeMode?: string;
     citations: Array<{
       type?: string;
       pageId?: string;
@@ -198,6 +303,9 @@ export const wikiApi = {
       title?: string;
       slug?: string;
       headingAnchor?: string | null;
+      pageNumber?: number | null;
+      pageVersion?: number | null;
+      versionMismatch?: boolean;
       snippet?: string;
       score?: number;
       label?: string;
@@ -206,6 +314,10 @@ export const wikiApi = {
     const response = await apiClient.post<
       ApiSuccessResponse<{
         answer: string;
+        status?: "answered" | "insufficient_evidence";
+        errorCode?: string;
+        synthesisMode?: string;
+        scopeMode?: string;
         citations: Array<{
           type?: string;
           pageId?: string;
@@ -214,6 +326,9 @@ export const wikiApi = {
           title?: string;
           slug?: string;
           headingAnchor?: string | null;
+          pageNumber?: number | null;
+          pageVersion?: number | null;
+          versionMismatch?: boolean;
           snippet?: string;
           score?: number;
           label?: string;

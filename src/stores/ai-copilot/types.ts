@@ -9,6 +9,7 @@ import type {
   ChatMessage,
   DecideProposalResponse,
   ProposalActionError,
+  WikiCopilotScopeMode,
 } from "@/types/ai";
 
 export interface BoardProposalMeta {
@@ -29,12 +30,14 @@ export interface WikiCopilotContext {
   pageId: string;
   title: string;
   snippet?: string;
+  pageVersion?: number;
 }
 
 export interface AiCopilotStoreState {
   isOpen: boolean;
   activeBoardId: string | null;
   wikiContext: WikiCopilotContext | null;
+  scopeMode: WikiCopilotScopeMode;
   activeConversationId: string | null;
   conversations: AiConversationSummary[];
   isLoadingConversations: boolean;
@@ -69,6 +72,7 @@ export interface AiCopilotStoreState {
   setActiveBoardId: (boardId: string) => void;
   clearActiveBoard: () => void;
   setWikiContext: (ctx: WikiCopilotContext | null) => void;
+  setScopeMode: (mode: WikiCopilotScopeMode) => void;
   clearWikiContext: () => void;
   openDrawerWithWikiContext: (ctx: WikiCopilotContext, boardId?: string) => void;
   loadConversations: (boardId: string) => Promise<void>;
@@ -108,6 +112,7 @@ export const initialAiCopilotState = {
   isOpen: false,
   activeBoardId: null as string | null,
   wikiContext: null as WikiCopilotContext | null,
+  scopeMode: "workspace" as WikiCopilotScopeMode,
   activeConversationId: null as string | null,
   conversations: [] as AiConversationSummary[],
   isLoadingConversations: false,

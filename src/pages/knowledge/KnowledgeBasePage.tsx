@@ -28,6 +28,7 @@ import {
   WikiHorizontalHeader,
   WikiPagesView,
   WikiPageView,
+  WikiSearchModal,
   type WikiActiveView,
   type WikiTabKey,
 } from "@/components/wiki";
@@ -72,9 +73,23 @@ export const KnowledgeBasePage: React.FC = () => {
   const urlPageId = params.pageId || searchParams.get("pageId");
   const urlSpaceBoardId = params.boardId || null;
   const urlAnchor = searchParams.get("anchor");
-  const urlHighlight = searchParams.get("highlight");
+  const urlHighlight =
+    ((location.state as { highlightSnippet?: string } | null)?.highlightSnippet) ||
+    searchParams.get("highlight");
   const urlProposalId = searchParams.get("proposalId");
   const isMountedRef = React.useRef(true);
+  const [isSearchModalOpen, setIsSearchModalOpen] = React.useState(false);
+
+  React.useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setIsSearchModalOpen(true);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   const activeRouteTab: WikiTabKey = React.useMemo(() => {
     const path = location.pathname;
@@ -834,11 +849,37 @@ export const KnowledgeBasePage: React.FC = () => {
         activeTab={params.pageId ? "pages" : activeRouteTab}
         filesCount={activeBoard ? documents.length : 0}
         searchQuery={wikiSearch}
-        onSearchChange={setWikiSearch}
+        onSearchChange={(val) => {
+          setWikiSearch(val);
+          if (val.trim()) setIsSearchModalOpen(true);
+        }}
         onSelectTab={navigateToTab}
         onNewPage={resolvedWorkspaceId ? () => void handleCreateBlankWikiPage() : undefined}
         isCreatingPage={isCreatingWikiPage}
         workspaceName={workspace?.name}
+      />
+
+      <WikiSearchModal
+        isOpen={isSearchModalOpen}
+        workspaceId={resolvedWorkspaceId}
+        localPages={[...workspacePages, ...boardSpaces.flatMap((s) => s.pages)]}
+        initialQuery={wikiSearch}
+        onClose={() => setIsSearchModalOpen(false)}
+        onSelectPage={(pageId, anchor) => {
+          const qs = anchor ? `?anchor=${encodeURIComponent(anchor)}` : "";
+          navigate(`${ROUTES.WIKI_PAGES}/${encodeURIComponent(pageId)}${qs}`);
+        }}
+        onSelectFile={(fileId, boardId) => {
+          if (boardId && boardId !== activeBoardId) setActiveBoard(boardId);
+          navigate(ROUTES.WIKI_FILES);
+          void openExisting(fileId);
+        }}
+        onSelectCard={(boardId, cardId) => navigate(getBoardDetailRoute(boardId, cardId))}
+        onAskAi={(q) => {
+          useAiCopilotStore.getState().setScopeMode("workspace");
+          useAiCopilotStore.getState().openDrawer(activeBoardId ?? undefined);
+          void useAiCopilotStore.getState().sendMessage(q, activeBoardId ?? undefined);
+        }}
       />
 
       <div className="min-w-0 space-y-6 px-4 py-5 pb-12 sm:px-6">

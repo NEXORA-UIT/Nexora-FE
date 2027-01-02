@@ -130,6 +130,13 @@ export function normalizeAiCitation(raw: unknown, index = 0): AiCitation | null 
           ? record.page
           : null;
   const snippet = typeof record.snippet === "string" ? record.snippet : "";
+  const pageVersion =
+    typeof record.pageVersion === "number"
+      ? record.pageVersion
+      : typeof record.page_version === "number"
+        ? record.page_version
+        : null;
+  const versionMismatch = Boolean(record.versionMismatch ?? record.version_mismatch);
   const label =
     typeof record.label === "string" && record.label.trim()
       ? record.label.trim()
@@ -148,6 +155,8 @@ export function normalizeAiCitation(raw: unknown, index = 0): AiCitation | null 
     ...(boardId !== null ? { boardId } : {}),
     ...(slug ? { slug } : {}),
     ...(headingAnchor !== null ? { headingAnchor } : {}),
+    ...(pageVersion !== null ? { pageVersion } : {}),
+    ...(versionMismatch ? { versionMismatch: true } : {}),
   };
 }
 

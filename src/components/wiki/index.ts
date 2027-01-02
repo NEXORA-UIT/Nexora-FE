@@ -28,3 +28,5 @@ export { extractHeadings, slugifyHeading } from "./wiki-headings";
 export type { WikiHeadingItem } from "./wiki-headings";
 export { WikiPageContextStrip } from "./WikiPageContextStrip";
 export type { WikiContextStripProps } from "./WikiPageContextStrip";
+export { WikiSearchModal } from "./WikiSearchModal";
+export type { SearchResultItem, WikiSearchModalProps } from "./WikiSearchModal";

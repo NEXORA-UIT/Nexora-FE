@@ -73,22 +73,30 @@ export const createChatSlice: AiCopilotSliceCreator<ChatSlice> = (set, get) => (
       }));
 
       try {
+        const currentScopeMode = get().scopeMode;
         const res = await wikiApi.queryRag(workspaceId, {
           question: promptWithSnippet,
+          scopeMode: currentScopeMode,
+          ...(wikiContext?.snippet ? { selectedText: wikiContext.snippet } : {}),
           ...(wikiContext?.pageId ? { pageId: wikiContext.pageId } : {}),
+          ...(wikiContext?.pageVersion ? { pageVersion: wikiContext.pageVersion } : {}),
           ...(targetBoardId ? { boardId: targetBoardId } : {}),
         });
         if (!isCurrentAuthSession(session) || reqId !== aiCopilotRuntime.chatSeq) return;
         const citations = (res.citations ?? [])
           .map((cit, idx) => normalizeAiCitation(cit, idx))
           .filter((cit): cit is NonNullable<typeof cit> => Boolean(cit));
+        const isNoEvidence =
+          res.status === "insufficient_evidence" || res.errorCode === "NO_EVIDENCE";
         set((state) => ({
           messages: state.messages.map((msg) =>
             msg.id === streamMsgId
               ? {
                   ...msg,
-                  text: res.answer || "No relevant wiki content found.",
-                  status: "answered",
+                  text: isNoEvidence
+                    ? res.answer || "Không đủ bằng chứng trong phạm vi đã chọn."
+                    : res.answer || "No relevant wiki content found.",
+                  status: isNoEvidence ? "insufficient_evidence" : "answered",
                   citations,
                   isStreaming: false,
                 }
@@ -99,6 +107,8 @@ export const createChatSlice: AiCopilotSliceCreator<ChatSlice> = (set, get) => (
         }));
       } catch (err) {
         if (!isCurrentAuthSession(session) || reqId !== aiCopilotRuntime.chatSeq) return;
+        const isOffline =
+          err instanceof ApiError && (err.status === 503 || err.code === "AI_OFFLINE");
         set((state) => ({
           messages: state.messages.map((msg) =>
             msg.id === streamMsgId
@@ -107,7 +117,9 @@ export const createChatSlice: AiCopilotSliceCreator<ChatSlice> = (set, get) => (
           ),
           isThinking: false,
           thinkingStep: null,
-          chatError: formatAiErrorMessage(err, "Failed to query workspace wiki."),
+          chatError: isOffline
+            ? "Dịch vụ AI tạm thời gián đoạn — bạn vẫn đọc, sửa và tìm kiếm Wiki bình thường."
+            : formatAiErrorMessage(err, "Failed to query workspace wiki."),
         }));
       }
       return;
