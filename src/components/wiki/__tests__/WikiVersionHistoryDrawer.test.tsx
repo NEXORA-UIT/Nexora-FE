@@ -57,6 +57,7 @@ describe("WikiVersionHistoryDrawer", () => {
         workspaceId="ws-1"
         pageId="p-1"
         currentContent="Line 1\nLine 2 new"
+        currentVersion={3}
         canEdit={true}
         onClose={vi.fn()}
         onRolledBack={onRolledBack}
@@ -69,7 +70,7 @@ describe("WikiVersionHistoryDrawer", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Restore v1/i }));
     await waitFor(() => {
-      expect(rollbackSpy).toHaveBeenCalledWith("ws-1", "p-1", { targetVersion: 1 });
+      expect(rollbackSpy).toHaveBeenCalledWith("ws-1", "p-1", { targetVersion: 1, version: 3 });
       expect(onRolledBack).toHaveBeenCalled();
     });
   });

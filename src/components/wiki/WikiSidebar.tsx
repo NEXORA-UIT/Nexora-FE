@@ -26,13 +26,14 @@ export type WikiActiveView =
 export interface WikiSidebarProps {
   workspacePages: WikiPageSummary[];
   boardSpaces: WikiBoardSpace[];
+  filesBoardName?: string;
   uploadedFilesCount: number;
   activeView: WikiActiveView;
   searchQuery: string;
   onSearchChange: (q: string) => void;
   onAskAi: (q: string) => void;
   onSelectView: (view: WikiActiveView) => void;
-  onNewPage: () => void;
+  onNewPage?: () => void;
   onUploadFile?: () => void;
   canUploadFile?: boolean;
   isMobileOpen: boolean;
@@ -101,6 +102,7 @@ export const WikiSidebar: React.FC<WikiSidebarProps> = ({
   workspacePages,
   boardSpaces,
   uploadedFilesCount,
+  filesBoardName,
   activeView,
   searchQuery,
   onSearchChange,
@@ -240,7 +242,7 @@ export const WikiSidebar: React.FC<WikiSidebarProps> = ({
             <span className="text-[11px] font-semibold text-neutral-500">Workspace Wiki</span>
             <button
               type="button"
-              onClick={onNewPage}
+              style={onNewPage ? undefined : {display:"none"}} disabled={!onNewPage} onClick={onNewPage}
               aria-label="New wiki page"
               className="rounded p-0.5 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700"
             >
@@ -315,7 +317,7 @@ export const WikiSidebar: React.FC<WikiSidebarProps> = ({
         {/* Uploaded Files */}
         <div className="space-y-1">
           <span className="block px-2 text-[11px] font-semibold text-neutral-500">
-            Uploaded Files
+            Uploaded Files{filesBoardName && <span className="block truncate normal-case">{filesBoardName}</span>}
           </span>
           <button
             type="button"
@@ -339,7 +341,7 @@ export const WikiSidebar: React.FC<WikiSidebarProps> = ({
       <div className="space-y-1.5 border-t border-neutral-100 p-3">
         <button
           type="button"
-          onClick={onNewPage}
+          style={onNewPage ? undefined : {display:"none"}} disabled={!onNewPage} onClick={onNewPage}
           className="flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-neutral-200 bg-white text-xs font-semibold text-neutral-700 transition hover:bg-neutral-50"
         >
           <Plus className="h-3.5 w-3.5" aria-hidden="true" />
@@ -373,7 +375,7 @@ export const WikiSidebar: React.FC<WikiSidebarProps> = ({
           aria-label="Wiki navigation drawer"
         >
           <div
-            className="fixed inset-0 bg-neutral-900/40 backdrop-blur-xs"
+            className="fixed inset-0 bg-neutral-900/40 backdrop-blur-sm"
             onClick={onCloseMobile}
           />
           <div className="relative z-10 h-full shadow-xl">{sidebarContent}</div>

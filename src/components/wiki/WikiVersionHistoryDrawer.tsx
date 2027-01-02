@@ -10,6 +10,7 @@ export interface WikiVersionHistoryDrawerProps {
   workspaceId: string;
   pageId: string;
   currentContent: string;
+  currentVersion: number;
   canEdit: boolean;
   onClose: () => void;
   onRolledBack: (updated: WikiPageDetail) => void;
@@ -55,6 +56,7 @@ export const WikiVersionHistoryDrawer: React.FC<WikiVersionHistoryDrawerProps> =
   workspaceId,
   pageId,
   currentContent,
+  currentVersion,
   canEdit,
   onClose,
   onRolledBack,
@@ -70,6 +72,8 @@ export const WikiVersionHistoryDrawer: React.FC<WikiVersionHistoryDrawerProps> =
     let cancelled = false;
     setIsLoading(true);
     setError(null);
+    setVersions([]);
+    setSelectedVersionNum(null);
 
     void wikiApi
       .getVersions(workspaceId, pageId)
@@ -93,6 +97,15 @@ export const WikiVersionHistoryDrawer: React.FC<WikiVersionHistoryDrawerProps> =
     };
   }, [isOpen, workspaceId, pageId]);
 
+  React.useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const selectedVersion = versions.find((v) => v.version === selectedVersionNum) ?? null;
@@ -107,6 +120,7 @@ export const WikiVersionHistoryDrawer: React.FC<WikiVersionHistoryDrawerProps> =
     try {
       const updated = await wikiApi.rollbackPage(workspaceId, pageId, {
         targetVersion: selectedVersion.version,
+        version: currentVersion,
       });
       onRolledBack(updated);
       onClose();
