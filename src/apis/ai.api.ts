@@ -83,14 +83,44 @@ export function normalizeAiCitation(raw: unknown, index = 0): AiCitation | null 
       : typeof record.document_id === "string" && record.document_id.trim()
         ? record.document_id.trim()
         : undefined;
+  const type =
+    typeof record.type === "string" && record.type.trim() ? record.type.trim() : undefined;
+  const sourceType =
+    typeof record.sourceType === "string" && record.sourceType.trim()
+      ? record.sourceType.trim()
+      : typeof record.source_type === "string" && record.source_type.trim()
+        ? record.source_type.trim()
+        : undefined;
+  const pageId =
+    typeof record.pageId === "string" && record.pageId.trim()
+      ? record.pageId.trim()
+      : typeof record.page_id === "string" && record.page_id.trim()
+        ? record.page_id.trim()
+        : undefined;
+  const boardId =
+    typeof record.boardId === "string" && record.boardId.trim()
+      ? record.boardId.trim()
+      : typeof record.board_id === "string" && record.board_id.trim()
+        ? record.board_id.trim()
+        : null;
+  const slug =
+    typeof record.slug === "string" && record.slug.trim() ? record.slug.trim() : undefined;
+  const headingAnchor =
+    typeof record.headingAnchor === "string" && record.headingAnchor.trim()
+      ? record.headingAnchor.trim()
+      : typeof record.heading_anchor === "string" && record.heading_anchor.trim()
+        ? record.heading_anchor.trim()
+        : null;
   const fileName =
     typeof record.fileName === "string" && record.fileName.trim()
       ? record.fileName.trim()
       : typeof record.file_name === "string" && record.file_name.trim()
         ? record.file_name.trim()
-        : typeof record.source_title === "string" && record.source_title.trim()
-          ? record.source_title.trim()
-          : "Document";
+        : typeof record.title === "string" && record.title.trim()
+          ? record.title.trim()
+          : typeof record.source_title === "string" && record.source_title.trim()
+            ? record.source_title.trim()
+            : "Document";
   const pageNumber =
     typeof record.pageNumber === "number"
       ? record.pageNumber
@@ -112,6 +142,12 @@ export function normalizeAiCitation(raw: unknown, index = 0): AiCitation | null 
     pageNumber,
     snippet,
     label,
+    ...(type ? { type } : {}),
+    ...(sourceType ? { sourceType } : {}),
+    ...(pageId ? { pageId } : {}),
+    ...(boardId !== null ? { boardId } : {}),
+    ...(slug ? { slug } : {}),
+    ...(headingAnchor !== null ? { headingAnchor } : {}),
   };
 }
 

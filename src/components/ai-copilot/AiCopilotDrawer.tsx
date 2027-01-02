@@ -163,9 +163,16 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({
   };
 
   const handleSelectDoc = (citation: AiCitation) => {
-    if (citation.sourceType === "wiki_page" || citation.pageId) {
-      const targetPageId = citation.pageId || citation.documentId || "";
-      const params = new URLSearchParams({ pageId: targetPageId });
+    const isWikiCitation =
+      citation.type === "WIKI_PAGE" ||
+      citation.sourceType === "wiki_page" ||
+      Boolean(citation.pageId);
+    if (isWikiCitation) {
+      if (!citation.pageId) {
+        toast.error("Source wiki page is no longer available.");
+        return;
+      }
+      const params = new URLSearchParams({ pageId: citation.pageId });
       if (citation.headingAnchor) params.set("anchor", citation.headingAnchor);
       if (citation.snippet) params.set("highlight", citation.snippet.slice(0, 140));
       closeDrawer();

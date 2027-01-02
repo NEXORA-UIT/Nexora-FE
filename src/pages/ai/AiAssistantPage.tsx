@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { boardApi } from "@/apis/board.api";
+import { ROUTES } from "@/constants/routes";
 import {
   AiDocumentPreviewDrawer,
   type AiDocumentPreviewTarget,
@@ -469,6 +470,21 @@ export const AiAssistantPage: React.FC = () => {
   };
 
   const handleSelectDoc = (citation: AiCitation) => {
+    const isWikiCitation =
+      citation.type === "WIKI_PAGE" ||
+      citation.sourceType === "wiki_page" ||
+      Boolean(citation.pageId);
+    if (isWikiCitation) {
+      if (!citation.pageId) {
+        toast.error("Source wiki page is no longer available.");
+        return;
+      }
+      const params = new URLSearchParams({ pageId: citation.pageId });
+      if (citation.headingAnchor) params.set("anchor", citation.headingAnchor);
+      if (citation.snippet) params.set("highlight", citation.snippet.slice(0, 140));
+      navigate(`${ROUTES.KNOWLEDGE_BASE}?${params.toString()}`);
+      return;
+    }
     if (!citation.documentId) {
       toast.error("Source document is no longer available.");
       return;

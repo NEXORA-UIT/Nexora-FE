@@ -184,4 +184,42 @@ export const wikiApi = {
     );
     return response.data.data;
   },
+
+  async queryRag(
+    wsId: string,
+    payload: { question: string; pageId?: string; boardId?: string; topK?: number }
+  ): Promise<{
+    answer: string;
+    citations: Array<{
+      type?: string;
+      pageId?: string;
+      documentId?: string;
+      boardId?: string | null;
+      title?: string;
+      slug?: string;
+      headingAnchor?: string | null;
+      snippet?: string;
+      score?: number;
+      label?: string;
+    }>;
+  }> {
+    const response = await apiClient.post<
+      ApiSuccessResponse<{
+        answer: string;
+        citations: Array<{
+          type?: string;
+          pageId?: string;
+          documentId?: string;
+          boardId?: string | null;
+          title?: string;
+          slug?: string;
+          headingAnchor?: string | null;
+          snippet?: string;
+          score?: number;
+          label?: string;
+        }>;
+      }>
+    >(`/workspaces/${wsId}/wiki/rag/query`, payload);
+    return response.data.data;
+  },
 };

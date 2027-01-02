@@ -8,6 +8,7 @@ import { Sidebar } from "@/components/navigation/Sidebar";
 import { useSession } from "@/hooks/useSession";
 import { getBoardDetailRoute, ROUTES } from "@/constants/routes";
 import { useAiCopilotStore } from "@/stores/ai-copilot.store";
+import { useWorkspaceStore } from "@/stores/workspace.store";
 import type { AppLayoutProps } from "@/types";
 
 export const AppLayout: React.FC<AppLayoutProps> = () => {
@@ -15,7 +16,16 @@ export const AppLayout: React.FC<AppLayoutProps> = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const activeCopilotBoardId = useAiCopilotStore((state) => state.activeBoardId);
+  const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
+  const prevWorkspaceIdRef = React.useRef<string | null>(activeWorkspaceId);
   const isOnAssistantPage = location.pathname === ROUTES.AI_ASSISTANT;
+
+  React.useEffect(() => {
+    if (prevWorkspaceIdRef.current && prevWorkspaceIdRef.current !== activeWorkspaceId) {
+      useAiCopilotStore.getState().resetStore();
+    }
+    prevWorkspaceIdRef.current = activeWorkspaceId;
+  }, [activeWorkspaceId]);
 
   return (
     <div className="flex min-h-screen flex-col bg-[#F8FAFC] text-neutral-900">
