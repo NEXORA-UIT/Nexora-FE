@@ -3,7 +3,10 @@ import { FileText, Loader2, RefreshCw, Search, UploadCloud } from "lucide-react"
 import { toast } from "sonner";
 import { wikiApi } from "@/apis/wiki.api";
 import { Button } from "@/components/ui/button";
+import { getUserFacingApiError } from "@/utils/api-error-message";
 import { formatFileSize } from "@/utils/format";
+
+const PAGE_LIMIT = 50;
 
 export interface WorkspaceFileItem {
   id: string;
@@ -49,41 +52,75 @@ export const WikiFilesView: React.FC<WikiFilesViewProps> = ({
 }) => {
   const [files, setFiles] = React.useState<WorkspaceFileItem[]>([]);
   const [total, setTotal] = React.useState(0);
+  const [offset, setOffset] = React.useState(0);
   const [isLoading, setIsLoading] = React.useState(false);
+  const [loadError, setLoadError] = React.useState<string | null>(null);
   const [searchQuery, setSearchQuery] = React.useState(initialQuery);
   const [boardFilter, setBoardFilter] = React.useState(initialBoardId);
   const [sourceFilter, setSourceFilter] = React.useState<"all" | "wiki_upload" | "card_attachment">("all");
   const [statusFilter, setStatusFilter] = React.useState("all");
   const [retryingIds, setRetryingIds] = React.useState<string[]>([]);
+  const requestIdRef = React.useRef(0);
+  const prevWorkspaceIdRef = React.useRef(workspaceId);
+
+  React.useEffect(() => {
+    if (prevWorkspaceIdRef.current !== workspaceId) {
+      prevWorkspaceIdRef.current = workspaceId;
+      requestIdRef.current += 1;
+      setFiles([]);
+      setTotal(0);
+      setOffset(0);
+      setLoadError(null);
+      setRetryingIds([]);
+      setSearchQuery(initialQuery);
+      setBoardFilter(initialBoardId);
+      setSourceFilter("all");
+      setStatusFilter("all");
+      return;
+    }
+    setSearchQuery(initialQuery);
+    setBoardFilter(initialBoardId);
+    setOffset(0);
+  }, [workspaceId, initialBoardId, initialQuery]);
 
   const loadFiles = React.useCallback(async () => {
+    const reqId = ++requestIdRef.current;
     if (!workspaceId) {
       setFiles([]);
       setTotal(0);
+      setLoadError(null);
       return;
     }
     setIsLoading(true);
+    setLoadError(null);
     try {
       const res = await wikiApi.listWorkspaceFiles(workspaceId, {
         ...(searchQuery.trim() ? { q: searchQuery.trim() } : {}),
         ...(boardFilter ? { boardId: boardFilter } : {}),
         source: sourceFilter,
         ...(statusFilter !== "all" ? { status: statusFilter } : {}),
-        limit: 50,
+        limit: PAGE_LIMIT,
+        offset,
       });
+      if (reqId !== requestIdRef.current) return;
       setFiles(res.items ?? []);
       setTotal(res.total ?? (res.items?.length ?? 0));
-    } catch {
+    } catch (err) {
+      if (reqId !== requestIdRef.current) return;
+      setLoadError(getUserFacingApiError(err, "Could not load workspace files."));
       setFiles([]);
       setTotal(0);
     } finally {
-      setIsLoading(false);
+      if (reqId === requestIdRef.current) setIsLoading(false);
     }
-  }, [workspaceId, searchQuery, boardFilter, sourceFilter, statusFilter]);
+  }, [workspaceId, searchQuery, boardFilter, sourceFilter, statusFilter, offset]);
 
   React.useEffect(() => {
-    void loadFiles();
-  }, [loadFiles]);
+    const timer = window.setTimeout(() => {
+      void loadFiles();
+    }, searchQuery.trim() ? 200 : 0);
+    return () => window.clearTimeout(timer);
+  }, [loadFiles, searchQuery]);
 
   const handleRetry = async (fileId: string) => {
     setRetryingIds((prev) => (prev.includes(fileId) ? prev : [...prev, fileId]));
@@ -91,8 +128,8 @@ export const WikiFilesView: React.FC<WikiFilesViewProps> = ({
       await wikiApi.retryWorkspaceFile(workspaceId, fileId);
       toast.success("File sync re-queued.");
       await loadFiles();
-    } catch {
-      toast.error("Could not retry file sync.");
+    } catch (err) {
+      toast.error(getUserFacingApiError(err, "Could not retry file sync."));
     } finally {
       setRetryingIds((prev) => prev.filter((id) => id !== fileId));
     }
@@ -210,11 +247,15 @@ export const WikiFilesView: React.FC<WikiFilesViewProps> = ({
           <select
             aria-label="Filter by status"
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
+            onChange={(e) => {
+              setStatusFilter(e.target.value);
+              setOffset(0);
+            }}
             className="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs text-slate-700 focus:border-[#2563EB] focus:outline-none"
           >
             <option value="all">All statuses</option>
             <option value="READY">Synced</option>
+            <option value="PENDING">Pending</option>
             <option value="PROCESSING">Syncing</option>
             <option value="FAILED">Failed</option>
           </select>
@@ -245,7 +286,22 @@ export const WikiFilesView: React.FC<WikiFilesViewProps> = ({
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {isLoading && files.length === 0 ? (
+            {loadError ? (
+              <tr>
+                <td colSpan={4} className="px-4 py-8 text-center">
+                  <div role="alert" className="inline-flex items-center gap-3 text-xs text-rose-700">
+                    <span>{loadError}</span>
+                    <button
+                      type="button"
+                      onClick={() => void loadFiles()}
+                      className="font-medium underline"
+                    >
+                      Retry
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            ) : isLoading && files.length === 0 ? (
               <tr>
                 <td colSpan={4} className="px-4 py-8 text-center text-slate-500">
                   Loading files...
@@ -272,7 +328,16 @@ export const WikiFilesView: React.FC<WikiFilesViewProps> = ({
                       <div className="flex items-center gap-2">
                         <FileText className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
                         <div className="min-w-0">
-                          <div className="truncate font-medium text-slate-900">{file.fileName}</div>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onOpenFile?.(file);
+                            }}
+                            className="truncate text-left font-medium text-slate-900 hover:text-[#2563EB] focus:outline-none focus-visible:underline"
+                          >
+                            {file.fileName}
+                          </button>
                           {typeof file.sizeBytes === "number" && (
                             <div className="text-[11px] tabular-nums text-slate-400">
                               {formatFileSize(file.sizeBytes)}
@@ -283,21 +348,28 @@ export const WikiFilesView: React.FC<WikiFilesViewProps> = ({
                     </td>
                     <td className="px-4 py-3">
                       {isCardAttachment ? (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            if (file.sourceCardId) {
-                              onOpenCard(file.boardId, file.sourceCardId);
-                            }
-                          }}
-                          className="inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-medium text-slate-700 transition-colors hover:border-[#2563EB] hover:bg-blue-50 hover:text-[#2563EB]"
-                        >
-                          From #{file.sourceCardKey}
-                          {extraCount > 0 && (
-                            <span className="text-slate-500">+{extraCount}</span>
-                          )}
-                        </button>
+                        file.sourceCardId && file.boardId ? (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onOpenCard(file.boardId, file.sourceCardId!);
+                            }}
+                            className="inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-medium text-slate-700 transition-colors hover:border-[#2563EB] hover:bg-blue-50 hover:text-[#2563EB]"
+                          >
+                            From #{file.sourceCardKey}
+                            {extraCount > 0 && (
+                              <span className="text-slate-500">+{extraCount}</span>
+                            )}
+                          </button>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-medium text-slate-700">
+                            From #{file.sourceCardKey}
+                            {extraCount > 0 && (
+                              <span className="text-slate-500">+{extraCount}</span>
+                            )}
+                          </span>
+                        )
                       ) : (
                         <span className="text-slate-500">Wiki upload</span>
                       )}
@@ -311,6 +383,36 @@ export const WikiFilesView: React.FC<WikiFilesViewProps> = ({
           </tbody>
         </table>
       </div>
+
+      {total > PAGE_LIMIT && (
+        <div className="flex items-center justify-between gap-2 text-xs text-slate-600">
+          <span className="tabular-nums">
+            Showing {Math.min(offset + 1, total)}–{Math.min(offset + files.length, total)} of {total}
+          </span>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={offset === 0 || isLoading}
+              onClick={() => setOffset((prev) => Math.max(0, prev - PAGE_LIMIT))}
+              className="h-7 px-2.5 text-xs"
+            >
+              Previous
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={offset + PAGE_LIMIT >= total || isLoading}
+              onClick={() => setOffset((prev) => prev + PAGE_LIMIT)}
+              className="h-7 px-2.5 text-xs"
+            >
+              Next
+            </Button>
+          </div>
+        </div>
+      )}
     </section>
   );
 };

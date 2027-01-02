@@ -112,7 +112,7 @@ export const initialAiCopilotState = {
   isOpen: false,
   activeBoardId: null as string | null,
   wikiContext: null as WikiCopilotContext | null,
-  scopeMode: "workspace" as WikiCopilotScopeMode,
+  scopeMode: "board" as WikiCopilotScopeMode,
   activeConversationId: null as string | null,
   conversations: [] as AiConversationSummary[],
   isLoadingConversations: false,

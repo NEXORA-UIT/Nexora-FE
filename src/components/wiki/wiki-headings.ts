@@ -5,12 +5,16 @@ export interface WikiHeadingItem {
 }
 
 export function slugifyHeading(text: string): string {
-  return text
-    .normalize("NFC")
-    .toLowerCase()
-    .trim()
-    .replace(/[^\p{L}\p{N}\s-]/gu, "")
-    .replace(/\s+/g, "-");
+  return (
+    text
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/đ/g, "d")
+      .replace(/Đ/g, "d")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "") || "section"
+  );
 }
 
 export function extractHeadings(markdown: string): WikiHeadingItem[] {

@@ -209,12 +209,18 @@ export const AsyncJobTracker: React.FC = () => {
                         type="button"
                         onClick={() => {
                           setIsOpen(false);
-                          const params = new URLSearchParams();
-                          if (pageId) params.set("pageId", pageId);
-                          if (job.resultJson?.proposalId) {
-                            params.set("proposalId", job.resultJson.proposalId);
+                          if (pageId) {
+                            const params = new URLSearchParams();
+                            if (job.resultJson?.proposalId) {
+                              params.set("proposalId", job.resultJson.proposalId);
+                            }
+                            const qs = params.toString();
+                            navigate(
+                              `${ROUTES.WIKI_PAGES}/${encodeURIComponent(pageId)}${qs ? `?${qs}` : ""}`
+                            );
+                          } else {
+                            navigate(ROUTES.KNOWLEDGE_BASE);
                           }
-                          navigate(`${ROUTES.KNOWLEDGE_BASE}?${params.toString()}`);
                         }}
                         className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary-700 hover:text-primary-800"
                       >

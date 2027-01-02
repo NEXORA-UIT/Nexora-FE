@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
+import { MemoryRouter } from "react-router-dom";
 import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
 import { CardDetailAttachments } from "../CardDetailAttachments";
 import { CardDetailActivity } from "../CardDetailActivity";
@@ -9,7 +10,7 @@ describe("CardDetailAttachments & CardDetailActivity", () => {
   const card101 = MOCK_BOARD_DETAIL.lists[0].cards.find((c) => c.id === "card-101")!;
 
   it("renders attachments list and disabled upload indicator", () => {
-    render(<CardDetailAttachments card={card101} />);
+    render(<CardDetailAttachments card={card101} />, { wrapper: MemoryRouter });
 
     expect(screen.getByText(/Attachments/i)).toBeDefined();
     expect(screen.getByText("copydeck_v2.docx")).toBeDefined();
@@ -34,8 +35,7 @@ describe("CardDetailAttachments & CardDetailActivity", () => {
         card={card101}
         onAddComment={handleAddComment}
         onFetchActivities={handleFetchActivities}
-      />
-    );
+      />, { wrapper: MemoryRouter });
 
     // Initial tab: Comments
     expect(screen.getByText(/Comments/i)).toBeDefined();
@@ -360,12 +360,10 @@ describe("CardDetailAttachments & CardDetailActivity", () => {
 
     it("triggers file picker when + Upload button is clicked", () => {
       const handleUpload = vi.fn();
-      render(
-        <CardDetailAttachments
+      render(<CardDetailAttachments
           card={testAttachmentCard}
           onUploadAttachment={handleUpload}
-        />
-      );
+        />, { wrapper: MemoryRouter });
 
       const uploadBtn = screen.getByRole("button", { name: /Upload attachment/i });
       expect(uploadBtn).toBeDefined();
@@ -379,12 +377,10 @@ describe("CardDetailAttachments & CardDetailActivity", () => {
 
     it("validates 0-byte file and prevents upload", async () => {
       const handleUpload = vi.fn();
-      render(
-        <CardDetailAttachments
+      render(<CardDetailAttachments
           card={testAttachmentCard}
           onUploadAttachment={handleUpload}
-        />
-      );
+        />, { wrapper: MemoryRouter });
 
       const fileInput = screen.getByLabelText(/Upload attachment file/i);
       const emptyFile = new File([""], "empty.pdf", { type: "application/pdf" });
@@ -395,12 +391,10 @@ describe("CardDetailAttachments & CardDetailActivity", () => {
 
     it("validates file larger than 25MB and prevents upload", async () => {
       const handleUpload = vi.fn();
-      render(
-        <CardDetailAttachments
+      render(<CardDetailAttachments
           card={testAttachmentCard}
           onUploadAttachment={handleUpload}
-        />
-      );
+        />, { wrapper: MemoryRouter });
 
       const fileInput = screen.getByLabelText(/Upload attachment file/i);
       const largeFile = new File(["huge"], "huge.pdf", { type: "application/pdf" });
@@ -412,12 +406,10 @@ describe("CardDetailAttachments & CardDetailActivity", () => {
 
     it("validates unsupported file extension and prevents upload", async () => {
       const handleUpload = vi.fn();
-      render(
-        <CardDetailAttachments
+      render(<CardDetailAttachments
           card={testAttachmentCard}
           onUploadAttachment={handleUpload}
-        />
-      );
+        />, { wrapper: MemoryRouter });
 
       const fileInput = screen.getByLabelText(/Upload attachment file/i);
       const scriptFile = new File(["code"], "script.sh", { type: "application/x-sh" });
@@ -428,12 +420,10 @@ describe("CardDetailAttachments & CardDetailActivity", () => {
 
     it("uploads valid file when selected", async () => {
       const handleUpload = vi.fn().mockResolvedValue(undefined);
-      render(
-        <CardDetailAttachments
+      render(<CardDetailAttachments
           card={testAttachmentCard}
           onUploadAttachment={handleUpload}
-        />
-      );
+        />, { wrapper: MemoryRouter });
 
       const fileInput = screen.getByLabelText(/Upload attachment file/i);
       const validFile = new File(["valid content"], "document.pdf", { type: "application/pdf" });
@@ -452,12 +442,10 @@ describe("CardDetailAttachments & CardDetailActivity", () => {
         window.URL.revokeObjectURL = vi.fn();
 
         const handleDownload = vi.fn().mockResolvedValue(mockBlob);
-        render(
-          <CardDetailAttachments
+        render(<CardDetailAttachments
             card={testAttachmentCard}
             onDownloadAttachment={handleDownload}
-          />
-        );
+          />, { wrapper: MemoryRouter });
 
         const downloadButtons = screen.getAllByRole("button", { name: /Download/i });
         expect(downloadButtons).toHaveLength(2);
@@ -487,13 +475,11 @@ describe("CardDetailAttachments & CardDetailActivity", () => {
       });
       const handleDelete = vi.fn().mockReturnValue(deletePromise);
 
-      render(
-        <CardDetailAttachments
+      render(<CardDetailAttachments
           card={testAttachmentCard}
           onDeleteAttachment={handleDelete}
           currentUserId="user-author-1"
-        />
-      );
+        />, { wrapper: MemoryRouter });
 
       // Trigger inline confirmation banner
       const deleteBtn = screen.getByRole("button", { name: /Delete/i });
@@ -519,13 +505,11 @@ describe("CardDetailAttachments & CardDetailActivity", () => {
 
     it("renders delete button for author and confirms delete", async () => {
       const handleDelete = vi.fn().mockResolvedValue(undefined);
-      render(
-        <CardDetailAttachments
+      render(<CardDetailAttachments
           card={testAttachmentCard}
           onDeleteAttachment={handleDelete}
           currentUserId="user-author-1"
-        />
-      );
+        />, { wrapper: MemoryRouter });
 
       // att-1 is authored by user-author-1, so delete button is visible
       const deleteButtons = screen.getAllByRole("button", { name: /Delete/i });
@@ -545,15 +529,13 @@ describe("CardDetailAttachments & CardDetailActivity", () => {
     });
 
     it("allows Workspace Owner not in board.members to delete any attachment", () => {
-      render(
-        <CardDetailAttachments
+      render(<CardDetailAttachments
           card={testAttachmentCard}
           onDeleteAttachment={vi.fn()}
           currentUserId="owner-outside-board"
           currentUserRole={undefined}
           isWorkspaceOwner={true}
-        />
-      );
+        />, { wrapper: MemoryRouter });
 
       // Both attachments can be deleted by Workspace Owner even when not in board.members
       const deleteButtons = screen.getAllByRole("button", { name: /Delete/i });
@@ -561,15 +543,13 @@ describe("CardDetailAttachments & CardDetailActivity", () => {
     });
 
     it("allows Workspace Owner with Board role MEMBER to delete any attachment", () => {
-      render(
-        <CardDetailAttachments
+      render(<CardDetailAttachments
           card={testAttachmentCard}
           onDeleteAttachment={vi.fn()}
           currentUserId="owner-as-member"
           currentUserRole="MEMBER"
           isWorkspaceOwner={true}
-        />
-      );
+        />, { wrapper: MemoryRouter });
 
       // Both attachments can be deleted by Workspace Owner even if board role is ordinary MEMBER
       const deleteButtons = screen.getAllByRole("button", { name: /Delete/i });
@@ -577,15 +557,13 @@ describe("CardDetailAttachments & CardDetailActivity", () => {
     });
 
     it("allows Board PM to delete any attachment even when not workspace owner", () => {
-      render(
-        <CardDetailAttachments
+      render(<CardDetailAttachments
           card={testAttachmentCard}
           onDeleteAttachment={vi.fn()}
           currentUserId="pm-user-99"
           currentUserRole="PM"
           isWorkspaceOwner={false}
-        />
-      );
+        />, { wrapper: MemoryRouter });
 
       // Both attachments can be deleted by Board PM
       const deleteButtons = screen.getAllByRole("button", { name: /Delete/i });
@@ -593,15 +571,13 @@ describe("CardDetailAttachments & CardDetailActivity", () => {
     });
 
     it("allows uploader to delete own attachment even when not owner or PM", () => {
-      render(
-        <CardDetailAttachments
+      render(<CardDetailAttachments
           card={testAttachmentCard}
           onDeleteAttachment={vi.fn()}
           currentUserId="user-author-1"
           currentUserRole="MEMBER"
           isWorkspaceOwner={false}
-        />
-      );
+        />, { wrapper: MemoryRouter });
 
       // Only att-1 is authored by user-author-1, att-2 is authored by otherUser
       const deleteButtons = screen.getAllByRole("button", { name: /Delete/i });
@@ -609,39 +585,33 @@ describe("CardDetailAttachments & CardDetailActivity", () => {
     });
 
     it("hides delete button when user is a regular member and not author, PM, or Workspace Owner", () => {
-      render(
-        <CardDetailAttachments
+      render(<CardDetailAttachments
           card={testAttachmentCard}
           onDeleteAttachment={vi.fn()}
           currentUserId="non-author-3"
           currentUserRole="MEMBER"
           isWorkspaceOwner={false}
-        />
-      );
+        />, { wrapper: MemoryRouter });
 
       expect(screen.queryByRole("button", { name: /Delete/i })).toBeNull();
     });
 
     it("renders loading skeletons when isLoadingAttachments is true", () => {
-      render(
-        <CardDetailAttachments
+      render(<CardDetailAttachments
           card={testAttachmentCard}
           isLoadingAttachments={true}
-        />
-      );
+        />, { wrapper: MemoryRouter });
 
       expect(screen.queryByText("design_system.pdf")).toBeNull();
     });
 
     it("renders error banner and retries when onRetryAttachments is clicked", () => {
       const handleRetry = vi.fn();
-      render(
-        <CardDetailAttachments
+      render(<CardDetailAttachments
           card={testAttachmentCard}
           attachmentsError="Failed to load attachments"
           onRetryAttachments={handleRetry}
-        />
-      );
+        />, { wrapper: MemoryRouter });
 
       expect(screen.getByText("Failed to load attachments")).toBeDefined();
       const retryBtn = screen.getByRole("button", { name: /Retry/i });
@@ -651,7 +621,7 @@ describe("CardDetailAttachments & CardDetailActivity", () => {
 
     it("renders empty state message when card has 0 attachments", () => {
       const emptyCard = { ...testAttachmentCard, attachments: [] };
-      render(<CardDetailAttachments card={emptyCard} />);
+      render(<CardDetailAttachments card={emptyCard} />, { wrapper: MemoryRouter });
 
       expect(screen.getByText("No attachments uploaded.")).toBeDefined();
     });
@@ -919,12 +889,10 @@ describe("CardDetailAttachments & CardDetailActivity", () => {
         ],
       };
 
-      const { unmount } = render(
-        <CardDetailAttachments
+      const { unmount } = render(<CardDetailAttachments
           card={cardWithAttachments}
           onDownloadAttachment={onDownload}
-        />
-      );
+        />, { wrapper: MemoryRouter });
 
       await waitFor(() => {
         const img = screen.getByRole("img", { name: "preview.png" });
@@ -1021,9 +989,7 @@ describe("CardDetailAttachments & CardDetailActivity", () => {
         ],
       };
 
-      const { unmount } = render(
-        <CardDetailAttachments card={edgeCard} onDownloadAttachment={onDownload} />
-      );
+      const { unmount } = render(<CardDetailAttachments card={edgeCard} onDownloadAttachment={onDownload} />, { wrapper: MemoryRouter });
 
       await waitFor(() => {
         expect(screen.getByRole("img", { name: "ok.png" })).toBeDefined();
@@ -1064,12 +1030,9 @@ describe("CardDetailAttachments & CardDetailActivity", () => {
       };
       const cardB: KanbanCard = { ...card101, id: "card-b", attachments: [] };
 
-      const { rerender } = render(
-        <CardDetailAttachments card={cardA} onDownloadAttachment={onDownload} />
-      );
+      const { rerender } = render(<CardDetailAttachments card={cardA} onDownloadAttachment={onDownload} />, { wrapper: MemoryRouter });
       rerender(
-        <CardDetailAttachments card={cardB} onDownloadAttachment={onDownload} />
-      );
+        <CardDetailAttachments card={cardB} onDownloadAttachment={onDownload} />, { wrapper: MemoryRouter });
       await act(async () => {
         resolveBlob(new Blob(["img"], { type: "image/png" }));
       });

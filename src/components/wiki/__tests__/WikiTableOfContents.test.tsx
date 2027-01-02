@@ -16,11 +16,13 @@ describe("WikiTableOfContents", () => {
 
     const headings = extractHeadings(md);
     expect(headings).toEqual([
-      { id: "kiến-trúc-hệ-thống", level: 1, text: "Kiến trúc hệ thống" },
-      { id: "xác-thực-phân-quyền", level: 2, text: "Xác thực & phân quyền" },
+      { id: "kien-truc-he-thong", level: 1, text: "Kiến trúc hệ thống" },
+      { id: "xac-thuc-phan-quyen", level: 2, text: "Xác thực & phân quyền" },
       { id: "token-rotation", level: 3, text: "Token rotation" },
     ]);
-    expect(slugifyHeading("Kiến trúc hệ thống")).toBe("kiến-trúc-hệ-thống");
+    expect(slugifyHeading("Kiến trúc hệ thống")).toBe("kien-truc-he-thong");
+    expect(slugifyHeading("CI / CD")).toBe("ci-cd");
+    expect(slugifyHeading("Triển khai dịch vụ")).toBe("trien-khai-dich-vu");
   });
 
   it("renders On this page outline and invokes onSelectHeading on click", () => {

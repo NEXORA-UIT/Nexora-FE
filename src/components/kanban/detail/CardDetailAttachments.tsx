@@ -1,5 +1,7 @@
 import * as React from "react";
+import { Link } from "react-router-dom";
 import { toast } from "sonner";
+import { ROUTES } from "@/constants/routes";
 import {
   FileText,
   Image as ImageIcon,
@@ -29,7 +31,7 @@ export interface CardDetailAttachmentsProps {
   isWorkspaceOwner?: boolean;
 }
 
-const ALLOWED_EXTENSIONS = [".pdf", ".docx", ".txt", ".png", ".jpg", ".jpeg"];
+const ALLOWED_EXTENSIONS = [".pdf", ".docx", ".md", ".txt", ".png", ".jpg", ".jpeg"];
 const WIKI_INDEXABLE_EXTENSIONS = new Set([".pdf", ".docx", ".md", ".txt"]);
 
 function isWikiIndexable(fileName: string): boolean {
@@ -340,16 +342,22 @@ export const CardDetailAttachments: React.FC<CardDetailAttachmentsProps> = ({
 
                   {/* Actions: Wiki Files link, Download & Delete */}
                   <div className="flex items-center gap-1 shrink-0">
-                    {isWikiIndexable(att.fileName) && (
-                      <a
-                        href={`/knowledge/files?boardId=${encodeURIComponent(card.boardId ?? "")}&q=${encodeURIComponent(att.fileName)}`}
-                        className="inline-flex items-center gap-1 rounded px-1.5 py-1 text-[10px] font-medium text-slate-500 hover:bg-slate-100 hover:text-[#2563EB]"
-                        title="View in Wiki Files"
-                      >
-                        <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                        <span className="hidden sm:inline">View in Wiki Files</span>
-                      </a>
-                    )}
+                    {isWikiIndexable(att.fileName) && (() => {
+                      const params = new URLSearchParams();
+                      if (card.boardId) params.set("boardId", card.boardId);
+                      params.set("q", att.fileName);
+                      return (
+                        <Link
+                          to={`${ROUTES.WIKI_FILES}?${params.toString()}`}
+                          aria-label={`View ${att.fileName} in Wiki Files`}
+                          className="inline-flex items-center gap-1 rounded px-1.5 py-1 text-[10px] font-medium text-slate-500 hover:bg-slate-100 hover:text-[#2563EB]"
+                          title="View in Wiki Files"
+                        >
+                          <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                          <span className="hidden sm:inline">View in Wiki Files</span>
+                        </Link>
+                      );
+                    })()}
                     {onDownloadAttachment && (
                       <button
                         type="button"

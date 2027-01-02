@@ -225,8 +225,8 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
             <div className="mb-2.5 flex items-start gap-2 rounded-lg border border-amber-200/80 bg-amber-50 p-2.5 text-xs text-amber-800">
               <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
               <div>
-                <span className="font-semibold">Insufficient evidence:</span> Data in this board
-                may not contain enough details to fully answer this question.
+                <span className="font-semibold">Insufficient evidence:</span> Data in the selected
+                scope may not contain enough details to fully answer this question.
               </div>
             </div>
           )}

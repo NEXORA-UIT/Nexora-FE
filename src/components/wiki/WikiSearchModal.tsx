@@ -50,8 +50,11 @@ export const WikiSearchModal: React.FC<WikiSearchModalProps> = ({
   const [query, setQuery] = React.useState(initialQuery);
   const [typeFilter, setTypeFilter] = React.useState<TypeFilter>("all");
   const [results, setResults] = React.useState<SearchResultItem[]>([]);
+  const [isLoading, setIsLoading] = React.useState(false);
+  const [searchError, setSearchError] = React.useState<string | null>(null);
   const [activeIndex, setActiveIndex] = React.useState(0);
   const inputRef = React.useRef<HTMLInputElement>(null);
+  const requestSeqRef = React.useRef(0);
 
   React.useEffect(() => {
     if (!isOpen) return;
@@ -63,7 +66,10 @@ export const WikiSearchModal: React.FC<WikiSearchModalProps> = ({
   React.useEffect(() => {
     if (!isOpen) return;
     const trimmed = query.trim();
+    const seq = ++requestSeqRef.current;
+    setSearchError(null);
     if (!trimmed) {
+      setIsLoading(false);
       setResults(
         localPages.slice(0, 8).map((p) => ({
           id: p.id,
@@ -95,8 +101,10 @@ export const WikiSearchModal: React.FC<WikiSearchModalProps> = ({
     const timer = window.setTimeout(() => {
       if (!workspaceId) {
         setResults(fallbackLocal());
+        setIsLoading(false);
         return;
       }
+      setIsLoading(true);
       void wikiApi
         .searchWorkspace(workspaceId, {
           q: trimmed,
@@ -104,16 +112,24 @@ export const WikiSearchModal: React.FC<WikiSearchModalProps> = ({
           limit: 15,
         })
         .then((res) => {
+          if (seq !== requestSeqRef.current) return;
           setResults(res.items ?? []);
           setActiveIndex(0);
         })
         .catch(() => {
+          if (seq !== requestSeqRef.current) return;
+          setSearchError("Could not reach search service. Showing local matches.");
           setResults(fallbackLocal());
           setActiveIndex(0);
+        })
+        .finally(() => {
+          if (seq === requestSeqRef.current) setIsLoading(false);
         });
     }, 200);
 
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+    };
   }, [isOpen, query, typeFilter, workspaceId, localPages]);
 
   if (!isOpen) return null;
@@ -200,8 +216,16 @@ export const WikiSearchModal: React.FC<WikiSearchModalProps> = ({
           })}
         </div>
 
+        {searchError && (
+          <div role="alert" className="border-b border-amber-200 bg-amber-50 px-3.5 py-1.5 text-[11px] text-amber-800">
+            {searchError}
+          </div>
+        )}
+
         <ul role="listbox" aria-label="Search results" className="max-h-72 overflow-y-auto p-1.5">
-          {results.length === 0 ? (
+          {isLoading ? (
+            <li className="px-3 py-6 text-center text-xs text-slate-500">Searching…</li>
+          ) : results.length === 0 ? (
             <li className="px-3 py-6 text-center text-xs text-slate-500">
               No matching pages, files, or cards.
             </li>

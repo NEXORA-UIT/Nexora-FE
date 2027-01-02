@@ -4,6 +4,7 @@ import type { Components } from "react-markdown";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
 import { cn } from "@/lib/utils";
+import { slugifyHeading } from "@/components/wiki/wiki-headings";
 import type { BoardMember } from "@/types";
 import { ALLOWED_IMAGE_PROTOCOLS, ALLOWED_PROTOCOLS, parseSafeUrl } from "@/utils/markdown";
 import { createRemarkMentions } from "@/utils/mentions";
@@ -33,19 +34,38 @@ const CodeBlockAwareCode: NonNullable<Components["code"]> = ({
   );
 };
 
-const markdownComponents: Components = {
+function extractReactNodeText(node: React.ReactNode): string {
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(extractReactNodeText).join("");
+  if (React.isValidElement<{ children?: React.ReactNode }>(node)) {
+    return extractReactNodeText(node.props.children);
+  }
+  return "";
+}
+
+function createMarkdownComponents(nextHeadingId: (children: React.ReactNode) => string): Components {
+  return {
   h1: ({ children }) => (
-    <h1 className="mb-2 mt-3 text-base font-bold tracking-tight text-neutral-900 first:mt-0">
+    <h1
+      id={nextHeadingId(children)}
+      className="mb-2 mt-3 scroll-mt-16 text-base font-bold tracking-tight text-neutral-900 first:mt-0"
+    >
       {children}
     </h1>
   ),
   h2: ({ children }) => (
-    <h2 className="mb-1.5 mt-3 text-sm font-bold tracking-tight text-neutral-900 first:mt-0">
+    <h2
+      id={nextHeadingId(children)}
+      className="mb-1.5 mt-3 scroll-mt-16 text-sm font-bold tracking-tight text-neutral-900 first:mt-0"
+    >
       {children}
     </h2>
   ),
   h3: ({ children }) => (
-    <h3 className="mb-1 mt-2.5 text-xs font-semibold uppercase tracking-wide text-neutral-700 first:mt-0">
+    <h3
+      id={nextHeadingId(children)}
+      className="mb-1 mt-2.5 scroll-mt-16 text-xs font-semibold uppercase tracking-wide text-neutral-700 first:mt-0"
+    >
       {children}
     </h3>
   ),
@@ -159,7 +179,8 @@ const markdownComponents: Components = {
     }
     return null;
   },
-};
+  };
+}
 
 export interface MentionRenderContext {
   members: readonly BoardMember[];
@@ -193,6 +214,22 @@ export const SafeMarkdown: React.FC<SafeMarkdownProps> = ({
     }
     return list;
   }, [breaks, mentionContext]);
+
+  const markdownComponents = React.useMemo(() => {
+    const seen = new Map<string, number>();
+    const nextHeadingId = (children: React.ReactNode): string => {
+      const text = extractReactNodeText(children)
+        .replace(/[`*_[\]()]/g, "")
+        .trim();
+      const base = slugifyHeading(text);
+      const count = seen.get(base) ?? 0;
+      seen.set(base, count + 1);
+      return count === 0 ? base : `${base}-${count}`;
+    };
+    return createMarkdownComponents(nextHeadingId);
+    // Reset per-render heading counter whenever content changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [content]);
 
   return (
     <div
