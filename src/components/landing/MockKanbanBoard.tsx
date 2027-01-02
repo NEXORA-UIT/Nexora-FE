@@ -297,7 +297,7 @@ export const MockKanbanBoard: React.FC<MockKanbanBoardProps> = ({
           {/* Simulated Live Collab Cursors (GSAP Animated) */}
           <div
             ref={cursorClaraRef}
-            className="pointer-events-none absolute top-12 left-1/3 z-20 hidden md:flex items-center gap-1 will-change-transform"
+            className="pointer-events-none absolute left-[38%] top-28 z-20 hidden items-center gap-1 will-change-transform md:flex"
           >
             <MousePointer className="h-4 w-4 text-[#7C3AED] fill-[#7C3AED]" />
             <span className="rounded-full bg-[#7C3AED] px-2 py-0.5 text-[10px] font-bold text-white shadow-sm">

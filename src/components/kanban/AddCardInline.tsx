@@ -52,7 +52,7 @@ export const AddCardInline: React.FC<AddCardInlineProps> = ({
         onKeyDown={handleKeyDown}
         placeholder="Enter card title..."
         rows={2}
-        className="w-full resize-none bg-transparent text-xs text-neutral-900 placeholder:text-neutral-400 focus:outline-hidden"
+        className="w-full resize-none bg-transparent text-xs text-neutral-900 placeholder:text-neutral-400 focus:outline-none"
       />
 
       <div className="flex items-center justify-between pt-1">

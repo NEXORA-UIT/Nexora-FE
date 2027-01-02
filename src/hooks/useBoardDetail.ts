@@ -67,7 +67,7 @@ export function useBoardDetail(boardId?: string) {
     null
   );
   const cardFilterRequestId = React.useRef(0);
-  const [activeView, setActiveView] = React.useState<"board" | "calendar" | "planning">("board");
+  const [activeView, setActiveView] = React.useState<"board" | "list" | "calendar" | "planning">("board");
 
   // Selected Card for Drawer
   const [selectedCardId, setSelectedCardId] = React.useState<string | null>(null);

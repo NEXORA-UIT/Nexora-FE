@@ -364,6 +364,9 @@ apiClient.interceptors.response.use(
 );
 
 function transformAxiosError(error: AxiosError<ApiErrorResponse>): ApiError {
+  if (axios.isCancel(error) || error.code === "ERR_CANCELED") {
+    return new ApiError("Request canceled.", "ERR_CANCELED", 0);
+  }
   const responseData = error.response?.data;
   const status = error.response?.status || 500;
 

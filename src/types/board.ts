@@ -59,6 +59,8 @@ export interface CreateBoardInput {
   description?: string;
   workspaceId: string;
   coverColor?: string;
+  /** Omitted uses server defaults. An explicit empty array creates a blank board. */
+  templateColumns?: Array<{ name: string; category: "TODO" | "IN_PROGRESS" | "DONE" }>;
 }
 
 export interface BoardToolbarProps {

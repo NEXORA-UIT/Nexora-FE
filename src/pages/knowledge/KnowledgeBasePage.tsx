@@ -1,3 +1,4 @@
+import { useCreateIntent } from "@/hooks/useCreateIntent";
 import * as React from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -194,6 +195,7 @@ export const KnowledgeBasePage: React.FC = () => {
     };
   }, [activeBoard, resolvedWorkspaceId, currentUserId]);
 
+  useCreateIntent("upload",Boolean(activeBoardId && canManageDocuments),()=>{setActiveTab("rag");setIsUploadOpen(true);});
   // Keep previewTarget document synced with latest store updates (e.g. after Retry)
   const activePreviewDocument = React.useMemo(() => {
     if (!previewTarget) return null;
@@ -215,11 +217,28 @@ export const KnowledgeBasePage: React.FC = () => {
     });
   }, [category, query]);
 
+  const uploadController = React.useRef<AbortController | null>(null);
+  React.useEffect(() => () => uploadController.current?.abort(), [activeBoardId]);
+  const openExisting = async (id: string) => {
+    if (!activeBoardId) return;
+    let document = documents.find(d => d.id === id);
+    if (!document) {
+      await loadDocuments(activeBoardId);
+      const state = useKnowledgeBaseStore.getState();
+      if (state.activeBoardId !== activeBoardId) return;
+      document = state.documents.find(d => d.id === id);
+    }
+    if (document) setPreviewTarget({ document, initialPage: null });
+    else toast.error("This document is no longer available.");
+  };
   const handleUpload = async (file: File): Promise<KnowledgeDocument> => {
     if (!activeBoardId) {
       throw new Error("Please select a board before uploading documents.");
     }
-    const created = await uploadDocument(activeBoardId, file);
+    const controller = new AbortController();
+    uploadController.current = controller;
+    const created = await uploadDocument(activeBoardId, file, controller.signal);
+    if (controller.signal.aborted) throw new DOMException("Canceled", "AbortError");
     if (created.status === "FAILED") {
       toast.error(created.errorMessage || "Document uploaded, but ingestion failed.");
     } else if (created.status === "READY") {
@@ -344,21 +363,21 @@ export const KnowledgeBasePage: React.FC = () => {
           <ArrowLeft aria-hidden="true" className="h-4 w-4" /> Back to knowledge base
         </Button>
         <article className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
-          <div className="bg-gradient-to-br from-[#172554] via-[#1E40AF] to-[#2563EB] px-6 py-8 text-white sm:px-10 sm:py-10">
-            <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
-              <span className="rounded-full bg-white/15 px-3 py-1">{selectedArticle.category}</span>
-              <span className="rounded-full border border-cyan-200/40 bg-cyan-300/15 px-3 py-1 text-cyan-50">
+          <div className="border-b border-neutral-200 bg-neutral-50/70 px-6 py-7 sm:px-10 sm:py-9">
+            <div className="flex flex-wrap items-center gap-2 text-xs font-medium">
+              <span className="rounded-md border border-neutral-200 bg-white px-2.5 py-0.5 text-neutral-700">{selectedArticle.category}</span>
+              <span className="rounded-md border border-primary-200 bg-primary-50 px-2.5 py-0.5 text-primary-700">
                 Static guide
               </span>
             </div>
-            <h1 className="mt-5 max-w-3xl text-3xl font-semibold tracking-tight text-white sm:text-4xl">
+            <h1 className="mt-4 max-w-3xl text-2xl font-semibold tracking-tight text-neutral-900 sm:text-3xl">
               {selectedArticle.title}
             </h1>
-            <p className="mt-3 max-w-2xl text-sm leading-6 text-blue-100">
+            <p className="mt-2.5 max-w-2xl text-sm leading-6 text-neutral-600">
               {selectedArticle.summary}
             </p>
-            <p className="mt-5 flex items-center gap-2 text-xs text-blue-100">
-              <Clock3 aria-hidden="true" className="h-4 w-4" /> {selectedArticle.readMinutes} min
+            <p className="mt-4 flex items-center gap-2 text-xs text-neutral-500">
+              <Clock3 aria-hidden="true" className="h-3.5 w-3.5" /> {selectedArticle.readMinutes} min
               read
               <span aria-hidden="true">·</span> Updated {formatDate(selectedArticle.updatedAt)}
             </p>
@@ -377,19 +396,15 @@ export const KnowledgeBasePage: React.FC = () => {
 
   return (
     <div className="mx-auto max-w-7xl space-y-6 pb-16">
-      {/* Compact Hero Header */}
-      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#172554] via-[#1E40AF] to-[#2563EB] px-6 py-7 text-white shadow-lg shadow-blue-950/10 sm:px-8 sm:py-8">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -right-12 -top-24 h-72 w-72 rounded-full border border-white/10 bg-white/5"
-        />
-        <div className="relative flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+      {/* Compact Header */}
+      <section className="rounded-2xl border border-neutral-200 bg-white px-6 py-6 shadow-xs sm:px-8 sm:py-7">
+        <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
           <div className="max-w-2xl">
-            <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-semibold text-blue-50">
-              <Database aria-hidden="true" className="h-3.5 w-3.5" /> AI Knowledge Center
+            <span className="inline-flex items-center gap-2 rounded-md border border-neutral-200 bg-neutral-50 px-2.5 py-1 text-xs font-medium text-neutral-700">
+              <Database aria-hidden="true" className="h-3.5 w-3.5 text-primary-600" /> AI Knowledge Center
             </span>
-            <h1 className="mt-3 text-3xl font-bold tracking-tight text-white">Knowledge Base</h1>
-            <p className="mt-1.5 text-sm leading-6 text-blue-100">
+            <h1 className="mt-3 text-2xl font-semibold tracking-tight text-neutral-900 sm:text-3xl">Knowledge Base</h1>
+            <p className="mt-1.5 text-sm leading-6 text-neutral-600">
               Manage board documents on the left and ask grounded RAG questions with live citations
               on the right.
             </p>
@@ -398,20 +413,20 @@ export const KnowledgeBasePage: React.FC = () => {
             <div
               role="tablist"
               aria-label="Knowledge Base sections"
-              className="mt-5 flex w-fit items-center gap-1.5 rounded-xl border border-white/20 bg-white/15 p-1"
+              className="mt-5 flex w-fit flex-wrap items-center gap-1 rounded-xl border border-neutral-200 bg-neutral-100/80 p-1"
             >
               <button
                 type="button"
                 role="tab"
                 aria-selected={activeTab === "rag"}
                 onClick={() => setActiveTab("rag")}
-                className={`flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all ${
+                className={`flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-medium transition-colors ${
                   activeTab === "rag"
-                    ? "bg-white text-blue-900 shadow-sm"
-                    : "text-white/80 hover:text-white"
+                    ? "bg-white text-neutral-900 shadow-xs"
+                    : "text-neutral-600 hover:text-neutral-900"
                 }`}
               >
-                <Sparkles className="h-3.5 w-3.5" />
+                <Database className="h-3.5 w-3.5" />
                 <span>Project Documents & RAG</span>
               </button>
               <button
@@ -419,10 +434,10 @@ export const KnowledgeBasePage: React.FC = () => {
                 role="tab"
                 aria-selected={activeTab === "playbook"}
                 onClick={() => setActiveTab("playbook")}
-                className={`flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all ${
+                className={`flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-medium transition-colors ${
                   activeTab === "playbook"
-                    ? "bg-white text-blue-900 shadow-sm"
-                    : "text-white/80 hover:text-white"
+                    ? "bg-white text-neutral-900 shadow-xs"
+                    : "text-neutral-600 hover:text-neutral-900"
                 }`}
               >
                 <BookOpen className="h-3.5 w-3.5" />
@@ -435,7 +450,7 @@ export const KnowledgeBasePage: React.FC = () => {
             <Button
               type="button"
               onClick={() => setIsUploadOpen(true)}
-              className="w-fit shrink-0 gap-2 rounded-xl bg-white text-blue-900 shadow-sm hover:bg-blue-50"
+              className="w-fit shrink-0 gap-2 rounded-lg bg-primary-600 text-white shadow-xs hover:bg-primary-700"
             >
               <UploadCloud className="h-4 w-4" />
               <span>Upload Document</span>
@@ -673,6 +688,8 @@ export const KnowledgeBasePage: React.FC = () => {
         open={isUploadOpen}
         onOpenChange={setIsUploadOpen}
         onUpload={handleUpload}
+        onCancelUpload={() => uploadController.current?.abort()}
+        onOpenExistingDocument={openExisting}
         onRetry={handleRetryDocument}
         isUploading={isUploading}
         retryingIds={retryingIds}

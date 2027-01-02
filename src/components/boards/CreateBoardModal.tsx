@@ -13,7 +13,45 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { getUserFacingApiError } from "@/utils/api-error-message";
-import type { CreateBoardModalProps } from "@/types";
+import type { CreateBoardInput, CreateBoardModalProps } from "@/types";
+
+const BOARD_TEMPLATES: Array<{
+  id: string;
+  label: string;
+  columns: NonNullable<CreateBoardInput["templateColumns"]>;
+}> = [
+  { id: "blank", label: "Blank", columns: [] },
+  {
+    id: "kanban",
+    label: "Kanban",
+    columns: [
+      { name: "To Do", category: "TODO" },
+      { name: "In Progress", category: "IN_PROGRESS" },
+      { name: "Done", category: "DONE" },
+    ],
+  },
+  {
+    id: "sprint",
+    label: "Sprint Dev",
+    columns: [
+      { name: "Backlog", category: "TODO" },
+      { name: "To Do", category: "TODO" },
+      { name: "In Progress", category: "IN_PROGRESS" },
+      { name: "In Review", category: "IN_PROGRESS" },
+      { name: "Done", category: "DONE" },
+    ],
+  },
+  {
+    id: "qa",
+    label: "Review / QA",
+    columns: [
+      { name: "Ready for QA", category: "TODO" },
+      { name: "Testing", category: "IN_PROGRESS" },
+      { name: "Needs Fix", category: "TODO" },
+      { name: "Approved", category: "DONE" },
+    ],
+  },
+];
 
 export const CreateBoardModal: React.FC<CreateBoardModalProps> = ({
   isOpen,
@@ -24,12 +62,14 @@ export const CreateBoardModal: React.FC<CreateBoardModalProps> = ({
 }) => {
   const [title, setTitle] = React.useState("");
   const [description, setDescription] = React.useState("");
+  const [selectedTemplate, setSelectedTemplate] = React.useState("kanban");
   const [error, setError] = React.useState("");
 
   React.useEffect(() => {
     if (isOpen) {
       setTitle("");
       setDescription("");
+      setSelectedTemplate("kanban");
       setError("");
     }
   }, [isOpen]);
@@ -42,11 +82,14 @@ export const CreateBoardModal: React.FC<CreateBoardModalProps> = ({
       return;
     }
 
+    const template = BOARD_TEMPLATES.find((t) => t.id === selectedTemplate);
+
     try {
       await onSubmit({
         workspaceId,
         name: cleanTitle,
         description: description.trim(),
+        templateColumns: template?.columns,
       });
       onClose();
     } catch (err) {
@@ -141,6 +184,32 @@ export const CreateBoardModal: React.FC<CreateBoardModalProps> = ({
                 className="w-full rounded-xl border border-neutral-300 bg-white p-3 text-sm text-neutral-800 placeholder-neutral-400 outline-none transition-colors focus:border-primary-500 focus:ring-1 focus:ring-primary-500/20"
               />
             </label>
+            <fieldset className="space-y-1.5">
+              <legend className="text-xs font-semibold text-neutral-700">Board template</legend>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {BOARD_TEMPLATES.map((tpl) => {
+                  const active = selectedTemplate === tpl.id;
+                  return (
+                    <button
+                      key={tpl.id}
+                      type="button"
+                      onClick={() => setSelectedTemplate(tpl.id)}
+                      aria-pressed={active}
+                      className={`rounded-lg border px-2.5 py-2 text-left text-xs font-medium transition-colors ${
+                        active
+                          ? "text-primary-700 border-primary-500 bg-primary-50"
+                          : "border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50"
+                      }`}
+                    >
+                      <span className="block font-semibold">{tpl.label}</span>
+                      <span className="block text-[10px] font-normal text-neutral-500">
+                        {tpl.columns.length > 0 ? `${tpl.columns.length} columns` : "No columns"}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </fieldset>
             {error && (
               <p role="alert" className="text-sm font-medium text-error-600">
                 {error}

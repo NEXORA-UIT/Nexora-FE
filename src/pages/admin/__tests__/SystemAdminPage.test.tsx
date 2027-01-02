@@ -645,6 +645,7 @@ describe("SystemAdminPage", () => {
       fireEvent.click(screen.getByRole("button", { name: /test key/i }));
       await waitFor(() => {
         expect(testKeySpy).toHaveBeenCalledWith("ws-2", {
+          target: "primary",
           provider: "deepseek",
           apiKey: "AIzaTestKey12345678",
         });

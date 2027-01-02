@@ -1,3 +1,5 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { boardApi } from "@/apis/board.api";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
@@ -22,17 +24,22 @@ function CurrentPath() {
 
 function renderNavigation() {
   return render(
-    <MemoryRouter initialEntries={["/home"]}>
-      <CurrentPath />
-      <Topbar />
-      <Sidebar />
-    </MemoryRouter>
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
+      <MemoryRouter initialEntries={["/home"]}>
+        <CurrentPath />
+        <Topbar />
+        <Sidebar />
+      </MemoryRouter>
+    </QueryClientProvider>
   );
 }
 
 describe("app navigation", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.spyOn(boardApi, "getBoards").mockResolvedValue([]);
     useWorkspaceStore.getState().resetWorkspaceState();
     useWorkspaceStore.setState({
       isInitialized: true,
@@ -52,6 +59,15 @@ describe("app navigation", () => {
     });
   });
 
+  it("opens search and reports sidebar load failures", async () => {
+    vi.mocked(boardApi.getBoards).mockRejectedValue(new Error("offline"));
+    const open = vi.fn();
+    window.addEventListener("nexora:open-palette", open, { once: true });
+    renderNavigation();
+    fireEvent.click(screen.getByLabelText(/Search and jump/));
+    expect(open).toHaveBeenCalled();
+    expect(await screen.findByText(/Could not load boards/)).toBeTruthy();
+  });
   it("links each product area to its real route including AI Assistant", () => {
     renderNavigation();
 
@@ -73,7 +89,10 @@ describe("app navigation", () => {
   it("routes Create to Boards and opens the functional notification center", async () => {
     renderNavigation();
 
-    fireEvent.click(within(screen.getByRole("banner")).getByLabelText("Create board"));
+    fireEvent.keyDown(within(screen.getByRole("banner")).getByLabelText("Create menu"), {
+      key: "Enter",
+    });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "New Board" }));
     expect(screen.getByTestId("current-path").textContent).toBe("/boards");
     expect(screen.queryByPlaceholderText(/search projects/i)).toBeNull();
     fireEvent.keyDown(screen.getByRole("button", { name: /notifications/i }), { key: "Enter" });

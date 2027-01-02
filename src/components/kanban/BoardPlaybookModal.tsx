@@ -330,24 +330,42 @@ export const BoardPlaybookModal: React.FC<BoardPlaybookModalProps> = ({
             </Tabs.Content>
 
             <Tabs.Content value="srs" className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
-              <div className="space-y-2">
-                <input
-                  type="text"
-                  value={goal}
-                  onChange={(e) => setGoal(e.target.value)}
-                  placeholder="Optional sprint goal (e.g., Ship Wave 2 MVP)"
-                  className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs text-neutral-800 focus:border-primary-500 focus:outline-none"
-                />
-                <textarea
-                  value={srsText}
-                  onChange={(e) => {
-                    setSrsText(e.target.value);
-                    if (!e.target.value.trim()) setSrsError(null);
-                  }}
-                  rows={5}
-                  placeholder={`Paste SRS requirements (one per line):\n- Build REST API for user authentication\n- Design responsive dashboard modal UI\n- Write QA integration tests for login flow`}
-                  className="w-full rounded-xl border border-neutral-200 p-3 text-xs leading-relaxed text-neutral-800 focus:border-primary-500 focus:outline-none"
-                />
+              <div className="space-y-3">
+                <div className="space-y-1">
+                  <label
+                    htmlFor="srs-sprint-goal"
+                    className="block text-xs font-semibold text-neutral-700"
+                  >
+                    Sprint goal <span className="font-normal text-neutral-400">(optional)</span>
+                  </label>
+                  <input
+                    id="srs-sprint-goal"
+                    type="text"
+                    value={goal}
+                    onChange={(e) => setGoal(e.target.value)}
+                    placeholder="e.g., Ship Wave 2 MVP"
+                    className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs text-neutral-800 focus:border-primary-500 focus:outline-none"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label
+                    htmlFor="srs-requirements-input"
+                    className="block text-xs font-semibold text-neutral-700"
+                  >
+                    SRS requirements
+                  </label>
+                  <textarea
+                    id="srs-requirements-input"
+                    value={srsText}
+                    onChange={(e) => {
+                      setSrsText(e.target.value);
+                      if (!e.target.value.trim()) setSrsError(null);
+                    }}
+                    rows={5}
+                    placeholder={`Paste SRS requirements (one per line):\n- Build REST API for user authentication\n- Design responsive dashboard modal UI\n- Write QA integration tests for login flow`}
+                    className="w-full rounded-xl border border-neutral-200 p-3 text-xs leading-relaxed text-neutral-800 focus:border-primary-500 focus:outline-none"
+                  />
+                </div>
                 <div className="flex items-center justify-between gap-2">
                   {isGenerating ? (
                     <span

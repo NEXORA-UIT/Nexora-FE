@@ -60,6 +60,7 @@ export interface ListBoardsQuery {
 }
 
 export interface CreateBoardRequest {
+  templateColumns?: import("../board").CreateBoardInput["templateColumns"];
   name: string;
   description?: string | null;
   coverColor?: string | null;
