@@ -31,10 +31,7 @@ export interface BoardDetailHeaderProps {
   onManageMembers?: () => void;
   onOpenGitHubConfig?: () => void;
   onOpenPlaybook?: () => void;
-  onShareClick?: () => void;
-  onOptionsClick?: () => void;
   onEditBoard?: () => void;
-  onEditBoardClick?: () => void;
   onArchiveBoard?: () => void;
   onLeaveBoard?: () => void;
 }
@@ -50,10 +47,7 @@ export const BoardDetailHeader: React.FC<BoardDetailHeaderProps> = ({
   onManageMembers,
   onOpenGitHubConfig,
   onOpenPlaybook,
-  onShareClick,
-  onOptionsClick,
   onEditBoard,
-  onEditBoardClick,
   onArchiveBoard,
   onLeaveBoard,
 }) => {
@@ -62,28 +56,28 @@ export const BoardDetailHeader: React.FC<BoardDetailHeaderProps> = ({
   const remainingCount = Math.max(0, members.length - 4);
 
   return (
-    <div className="select-none space-y-3 rounded-2xl border border-neutral-200/80 bg-white p-3.5 shadow-sm sm:p-5">
+    <div className="select-none space-y-3 rounded-xl border border-neutral-200/80 bg-white p-3.5 shadow-sm sm:p-5">
       {/* 1. Breadcrumb Hierarchy */}
-      <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-neutral-500">
+      <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-xs text-neutral-500">
         <Link
           to={ROUTES.BOARDS}
           className="font-medium text-neutral-500 transition-colors hover:text-neutral-900"
         >
           {workspaceName}
         </Link>
-        <ChevronRight className="h-3 w-3 text-neutral-400" />
-        <span className="font-semibold text-neutral-900">{board.name}</span>
+        <ChevronRight className="h-3 w-3 shrink-0 text-neutral-400" />
+        <span className="min-w-0 truncate font-semibold text-neutral-900">{board.name}</span>
       </nav>
 
       {/* 2. Title, Description, and Header Actions */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         {/* Left: Board Title & Active Badge */}
-        <div>
-          <div className="flex items-center gap-3">
-            <h1 className="text-2xl font-bold tracking-tight text-neutral-900">{board.name}</h1>
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-balance text-2xl font-bold tracking-tight text-neutral-900">{board.name}</h1>
 
             {board.status === "ACTIVE" && (
-              <span className="text-primary-700 inline-flex items-center gap-1.5 rounded-full border border-primary-200/60 bg-primary-50 px-2.5 py-0.5 text-xs font-semibold">
+              <span className="text-primary-700 inline-flex shrink-0 items-center gap-1.5 rounded-full border border-primary-200/60 bg-primary-50 px-2.5 py-0.5 text-xs font-semibold">
                 <span className="h-1.5 w-1.5 rounded-full bg-primary-600" />
                 Active
               </span>
@@ -97,16 +91,16 @@ export const BoardDetailHeader: React.FC<BoardDetailHeaderProps> = ({
           )}
         </div>
 
-        {/* Right: Members Stack, Share Button, and Options */}
-        <div className="flex shrink-0 items-center gap-2.5 self-start sm:self-auto">
+        {/* Right: Members Stack, Actions, and Options */}
+        <div className="flex min-w-0 flex-wrap items-center gap-2 self-start xl:shrink-0 xl:justify-end lg:self-auto">
           {/* Avatar stack */}
-          <div className="flex items-center -space-x-2">
+          <div className="flex items-center -space-x-1.5 pr-1">
             {visibleMembers.map((member) => (
               <div
                 key={member.id}
                 title={member.name}
                 aria-label={member.name}
-                className="shadow-2xs flex h-7 w-7 cursor-default items-center justify-center rounded-full border-2 border-white bg-primary-600 text-[11px] font-bold text-white transition-transform hover:z-10 hover:scale-110"
+                className="shadow-2xs flex h-7 w-7 cursor-default items-center justify-center rounded-full bg-primary-600 text-[11px] font-bold leading-none text-white ring-2 ring-white transition-transform hover:z-10 hover:scale-110"
               >
                 {member.initials}
               </div>
@@ -116,7 +110,7 @@ export const BoardDetailHeader: React.FC<BoardDetailHeaderProps> = ({
               <div
                 title={`${remainingCount} more members`}
                 aria-label={`${remainingCount} more members`}
-                className="shadow-2xs flex h-7 min-w-7 cursor-default items-center justify-center rounded-full border-2 border-white bg-neutral-100 px-1 text-[11px] font-semibold text-neutral-700 hover:z-10"
+                className="shadow-2xs flex h-7 min-w-7 cursor-default items-center justify-center rounded-full bg-neutral-100 px-1 text-[11px] font-semibold leading-none tabular-nums text-neutral-700 ring-2 ring-white hover:z-10"
               >
                 +{remainingCount}
               </div>
@@ -156,7 +150,7 @@ export const BoardDetailHeader: React.FC<BoardDetailHeaderProps> = ({
             type="button"
             variant="outline"
             size="sm"
-            onClick={onManageMembers ?? onShareClick}
+            onClick={onManageMembers}
             className="h-8 gap-1.5 rounded-lg border-neutral-300 text-xs font-semibold text-neutral-700 hover:bg-neutral-50"
           >
             <UserPlus className="h-3.5 w-3.5 text-neutral-500" />
@@ -168,8 +162,7 @@ export const BoardDetailHeader: React.FC<BoardDetailHeaderProps> = ({
             <DropdownMenuTrigger asChild>
               <button
                 type="button"
-                onClick={onOptionsClick}
-                className="flex h-8 w-8 items-center justify-center rounded-lg border border-neutral-300 text-neutral-600 transition-colors hover:bg-neutral-50"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-neutral-300 text-neutral-600 transition-colors hover:bg-neutral-50"
                 aria-label="Board options"
               >
                 <MoreHorizontal className="h-4 w-4" />
@@ -183,7 +176,7 @@ export const BoardDetailHeader: React.FC<BoardDetailHeaderProps> = ({
                     ? "Only Workspace Owners and Board PMs can edit board details."
                     : editDisabledReason
                 }
-                onSelect={() => (onEditBoard ?? onEditBoardClick)?.()}
+                onSelect={() => onEditBoard?.()}
                 className="gap-2 text-xs"
               >
                 <Pencil className="h-3.5 w-3.5" />

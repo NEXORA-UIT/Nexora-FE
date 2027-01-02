@@ -97,4 +97,48 @@ describe("BoardDetailToolbar filters", () => {
 
     expect(onBackgroundChange).toHaveBeenCalledWith("coast");
   });
+
+  it("hides Background and Archived lists controls on Calendar and Planning views", () => {
+    const filters: BoardCardFilters = {
+      statusGroup: "ALL",
+      priority: "ALL",
+      assigneeIds: [],
+      dueDate: "ALL",
+      labelIds: [],
+    };
+    const { rerender } = render(
+      <BoardDetailToolbar
+        activeView="calendar"
+        onViewChange={vi.fn()}
+        backgroundPreset="aurora"
+        onBackgroundChange={vi.fn()}
+        searchQuery=""
+        onSearchChange={vi.fn()}
+        filters={filters}
+        onFiltersChange={vi.fn()}
+        members={[]}
+        labels={[]}
+      />
+    );
+    expect(screen.queryByRole("combobox", { name: "Board background" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Archived lists/i })).toBeNull();
+    expect(screen.getByPlaceholderText("Search cards...")).toBeDefined();
+
+    rerender(
+      <BoardDetailToolbar
+        activeView="planning"
+        onViewChange={vi.fn()}
+        backgroundPreset="aurora"
+        onBackgroundChange={vi.fn()}
+        searchQuery=""
+        onSearchChange={vi.fn()}
+        filters={filters}
+        onFiltersChange={vi.fn()}
+        members={[]}
+        labels={[]}
+      />
+    );
+    expect(screen.queryByRole("combobox", { name: "Board background" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Archived lists/i })).toBeNull();
+  });
 });
