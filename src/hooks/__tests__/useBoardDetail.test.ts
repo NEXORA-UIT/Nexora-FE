@@ -2523,4 +2523,18 @@ describe("useBoardDetail Live Read Integration & State Orchestration", () => {
       expect(activitiesResult).toEqual(mockResult);
     });
   });
+
+  it("ignores late cover responses after switching boards",async()=>{
+    let finish!: (value: Awaited<ReturnType<typeof boardApi.uploadBoardCover>>) => void;
+    vi.spyOn(boardApi,"uploadBoardCover").mockImplementation(()=>new Promise(resolve=>{finish=resolve}));
+    vi.mocked(boardApi.getBoard).mockImplementation(async id=>({...mockBoard,id,coverUrl:null}));
+    const {result,rerender}=renderHook(({id})=>useBoardDetail(id),{initialProps:{id:"b-uuid-1"}});
+    await waitFor(()=>expect(result.current.board?.id).toBe("b-uuid-1"));
+    let pending!: Promise<string|null>;
+    act(()=>{pending=result.current.handleUploadBoardCover(new File(["ok"],"a.jpg"))});
+    rerender({id:"b-uuid-2"});
+    await waitFor(()=>expect(result.current.board?.id).toBe("b-uuid-2"));
+    await act(async()=>{finish({coverUrl:"https://cdn.example.com/a.jpg"} as Awaited<ReturnType<typeof boardApi.uploadBoardCover>>);await pending;});
+    expect(result.current.board?.coverUrl).toBeFalsy();
+  });
 });

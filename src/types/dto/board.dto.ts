@@ -1,4 +1,4 @@
-import type { FunctionalRole } from "@/types/board";
+import type { BoardBackgroundPreset, FunctionalRole } from "@/types/board";
 
 export type BackendBoardStatus = "ACTIVE" | "ARCHIVED";
 
@@ -9,11 +9,22 @@ export interface BoardDto {
   description: string | null;
   coverColor: string | null;
   coverUrl: string | null;
+  backgroundUrl?: string | null;
+  backgroundPreset?: BoardBackgroundPreset | null;
   status: BackendBoardStatus;
   pmId: string | null;
   archivedAt: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface BoardMediaPayload {
+  id: string;
+  coverUrl: string | null;
+  coverStorageKey: string | null;
+  backgroundUrl: string | null;
+  backgroundStorageKey: string | null;
+  backgroundPreset: BoardBackgroundPreset | null;
 }
 
 export interface BoardMemberDto {
@@ -54,6 +65,8 @@ export interface CreateBoardRequest {
   description?: string | null;
   coverColor?: string | null;
   coverUrl?: string | null;
+  backgroundUrl?: string | null;
+  backgroundPreset?: BoardBackgroundPreset | null;
   pmId?: string;
 }
 
@@ -62,6 +75,8 @@ export interface UpdateBoardRequest {
   description?: string | null;
   coverColor?: string | null;
   coverUrl?: string | null;
+  backgroundUrl?: string | null;
+  backgroundPreset?: BoardBackgroundPreset | null;
 }
 
 export interface ConfirmDeleteBoardRequest {

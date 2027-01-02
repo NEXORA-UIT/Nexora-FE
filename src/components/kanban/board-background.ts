@@ -1,14 +1,9 @@
 import type { CSSProperties } from "react";
+import type { BoardBackgroundPreset } from "@/types/board";
+
+export type { BoardBackgroundPreset };
 
 export const BOARD_BACKGROUNDS = {
-  neutral: {
-    label: "Clean",
-    swatch: "linear-gradient(135deg, #f8fafc, #e2e8f0)",
-    style: {
-      backgroundColor: "#f4f6f8",
-      backgroundImage: "none",
-    },
-  },
   aurora: {
     label: "Aurora",
     swatch: "linear-gradient(135deg, #b9e7e4, #83b6d8 52%, #9b9bd3)",
@@ -47,22 +42,10 @@ export const BOARD_BACKGROUNDS = {
   },
 } satisfies Record<string, { label: string; swatch: string; style: CSSProperties }>;
 
-export type BoardBackgroundPreset = keyof typeof BOARD_BACKGROUNDS;
+export const DEFAULT_BOARD_BACKGROUND: BoardBackgroundPreset = "aurora";
 
-export const DEFAULT_BOARD_BACKGROUND: BoardBackgroundPreset = "neutral";
-
-const getPreferenceKey = (boardId: string) => `nexora:board-background:${boardId}`;
-
-export const getBoardBackgroundPreference = (boardId: string): BoardBackgroundPreset => {
-  const savedPreset = window.localStorage.getItem(getPreferenceKey(boardId));
-  return savedPreset && savedPreset in BOARD_BACKGROUNDS
-    ? (savedPreset as BoardBackgroundPreset)
-    : DEFAULT_BOARD_BACKGROUND;
-};
-
-export const saveBoardBackgroundPreference = (
-  boardId: string,
-  preset: BoardBackgroundPreset,
-): void => {
-  window.localStorage.setItem(getPreferenceKey(boardId), preset);
+export const resolveBoardBackgroundPreset = (
+  preset?: BoardBackgroundPreset | null
+): BoardBackgroundPreset => {
+  return preset && preset in BOARD_BACKGROUNDS ? preset : DEFAULT_BOARD_BACKGROUND;
 };

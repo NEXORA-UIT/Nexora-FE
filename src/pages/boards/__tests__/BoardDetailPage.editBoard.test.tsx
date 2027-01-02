@@ -9,11 +9,20 @@ import * as hooksModule from "@/hooks";
 import type { BoardDetail, BoardCardFilters, ListWorkspaceMembersResponse } from "@/types";
 
 // Mock heavy sub-components
+const capturedToolbarProps = vi.hoisted(() => ({ current: null as Record<string, unknown> | null }));
+const capturedKanbanProps = vi.hoisted(() => ({ current: null as Record<string, unknown> | null }));
+
 vi.mock("@/components/kanban/BoardDetailToolbar", () => ({
-  BoardDetailToolbar: () => <div data-testid="board-toolbar">Toolbar</div>,
+  BoardDetailToolbar: (props: Record<string, unknown>) => {
+    capturedToolbarProps.current = props;
+    return <div data-testid="board-toolbar">Toolbar</div>;
+  },
 }));
 vi.mock("@/components/kanban/KanbanBoard", () => ({
-  KanbanBoard: () => <div data-testid="kanban-board">Board</div>,
+  KanbanBoard: (props: Record<string, unknown>) => {
+    capturedKanbanProps.current = props;
+    return <div data-testid="kanban-board">Board</div>;
+  },
 }));
 vi.mock("@/components/kanban/BoardCalendar", () => ({
   BoardCalendar: () => <div data-testid="board-calendar">Calendar</div>,
@@ -310,5 +319,51 @@ describe("BoardDetailPage Edit Board Flow & Access Checks", () => {
     expect(editMenuItem?.getAttribute("title")).toBe(
       "This workspace is frozen and cannot be modified."
     );
+  });
+
+  it("reads background from DB (ignoring localStorage) and clears backgroundUrl when switching preset", async () => {
+    localStorage.setItem("nexora:board-background:board-101", "dusk");
+
+    const handleUpdateBoardMock = vi.fn().mockResolvedValue(undefined);
+    vi.spyOn(hooksModule, "useBoardDetail").mockImplementation(() =>
+      createMockHookReturn({
+        board: {
+          ...mockBoard,
+          backgroundPreset: "meadow",
+          backgroundUrl: "/api/v1/boards/board-101/background/custom.webp",
+        },
+        handleUpdateBoard: handleUpdateBoardMock,
+        handleUploadBoardCover: vi.fn(),
+        handleDeleteBoardCover: vi.fn(),
+        handleUploadBoardBackground: vi.fn(),
+        handleDeleteBoardBackground: vi.fn(),
+      })
+    );
+
+    renderPage();
+    expect(await screen.findByRole("heading", { name: "Sprint Alpha" })).toBeTruthy();
+
+    expect(capturedToolbarProps.current?.backgroundPreset).toBe("meadow");
+    expect(capturedToolbarProps.current?.backgroundUrl).toBe(
+      "/api/v1/boards/board-101/background/custom.webp"
+    );
+    expect(capturedKanbanProps.current?.backgroundPreset).toBe("meadow");
+    expect(capturedKanbanProps.current?.backgroundUrl).toBe(
+      "/api/v1/boards/board-101/background/custom.webp"
+    );
+
+    const onBackgroundChange = capturedToolbarProps.current?.onBackgroundChange as (
+      preset: string
+    ) => void;
+    onBackgroundChange("coast");
+
+    await waitFor(() => {
+      expect(handleUpdateBoardMock).toHaveBeenCalledWith({
+        backgroundPreset: "coast",
+        backgroundUrl: null,
+      });
+    });
+
+    localStorage.clear();
   });
 });

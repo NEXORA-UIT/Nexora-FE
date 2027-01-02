@@ -14,6 +14,7 @@ import { AddColumnInline } from "./AddColumnInline";
 import { MobileColumnSelector } from "./MobileColumnSelector";
 import { useKanbanDnd } from "@/hooks/useKanbanDnd";
 import { LIST_DROP_TARGET_PREFIX } from "@/hooks/useKanbanDnd";
+import { useAuthenticatedBoardMedia } from "@/hooks/useAuthenticatedBoardMedia";
 import type {
   KanbanList,
   KanbanCard as KanbanCardType,
@@ -24,6 +25,7 @@ import type {
 import {
   BOARD_BACKGROUNDS,
   DEFAULT_BOARD_BACKGROUND,
+  resolveBoardBackgroundPreset,
   type BoardBackgroundPreset,
 } from "./board-background";
 
@@ -61,6 +63,7 @@ export interface KanbanBoardProps {
     payload?: { moveCardsToListId?: string; archiveCards?: boolean }
   ) => Promise<void> | void;
   backgroundPreset?: BoardBackgroundPreset;
+  backgroundUrl?: string | null;
   isSelectionMode?: boolean;
   selectedCardIds?: ReadonlySet<string>;
   onToggleCard?: (
@@ -127,12 +130,29 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   onMoveList,
   onArchiveList,
   backgroundPreset = DEFAULT_BOARD_BACKGROUND,
+  backgroundUrl = null,
   isSelectionMode = false,
   selectedCardIds,
   onToggleCard,
 }) => {
   const [addingCardListId, setAddingCardListId] = React.useState<string | null>(null);
   const [activeColumnId, setActiveColumnId] = React.useState<string | null>(lists[0]?.id || null);
+  const { resolvedUrl: resolvedBackgroundUrl, hasError: backgroundLoadError } =
+    useAuthenticatedBoardMedia(backgroundUrl);
+  const activePreset = resolveBoardBackgroundPreset(backgroundPreset);
+  const canvasBackgroundStyle: React.CSSProperties =
+    resolvedBackgroundUrl && !backgroundLoadError
+      ? {
+          backgroundImage: `url(${JSON.stringify(resolvedBackgroundUrl)})`,
+          backgroundSize: "cover",
+          backgroundPosition: "center",
+          backgroundRepeat: "no-repeat",
+        }
+      : {
+          ...BOARD_BACKGROUNDS[activePreset].style,
+          backgroundSize: "cover",
+          backgroundAttachment: "fixed",
+        };
 
   React.useEffect(() => {
     if (!activeColumnId && lists[0]?.id) {
@@ -273,11 +293,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
           className={`scrollbar-thin flex min-h-[calc(100vh-230px)] snap-x snap-mandatory items-start gap-4 overflow-x-auto rounded-3xl border border-white/70 p-3 pb-6 pr-6 shadow-inner sm:snap-none sm:gap-5 sm:p-4 sm:pb-6 sm:pr-10 ${
             isPanning ? "cursor-grabbing select-none" : "cursor-grab"
           }`}
-          style={{
-            ...BOARD_BACKGROUNDS[backgroundPreset].style,
-            backgroundSize: "cover",
-            backgroundAttachment: "fixed",
-          }}
+          style={canvasBackgroundStyle}
           role="region"
           aria-label="Board canvas"
         >

@@ -1,6 +1,7 @@
 import * as React from "react";
 import { ArrowUpRight, Clock3, LayoutGrid, UsersRound } from "lucide-react";
 import { BoardActionMenu } from "./BoardActionMenu";
+import { useAuthenticatedBoardMedia } from "@/hooks/useAuthenticatedBoardMedia";
 import type { BoardCardProps } from "@/types";
 
 function formatUpdatedAt(value: string): string {
@@ -21,6 +22,14 @@ export const BoardCard: React.FC<BoardCardProps> = ({ board, onArchive, onDelete
   const remainingCount = Math.max(0, members.length - maxVisible);
   const hasStats = board.openTasksCount !== undefined || board.completedPercent !== undefined;
   const coverStyle = board.coverColor ? { backgroundColor: board.coverColor } : undefined;
+  const { resolvedUrl: resolvedCoverUrl, hasError: coverLoadError } = useAuthenticatedBoardMedia(
+    board.coverUrl
+  );
+  const [failedCoverUrl, setFailedCoverUrl] = React.useState<string | null>(null);
+
+  const showCoverImage = Boolean(
+    resolvedCoverUrl && !coverLoadError && failedCoverUrl !== resolvedCoverUrl
+  );
 
   return (
     <article className="shadow-xs group relative flex min-h-72 flex-col overflow-hidden rounded-2xl border border-neutral-200/90 bg-white transition-colors hover:border-primary-300 hover:shadow-md">
@@ -34,10 +43,11 @@ export const BoardCard: React.FC<BoardCardProps> = ({ board, onArchive, onDelete
           className={`relative h-28 w-full overflow-hidden ${board.coverColor ? "" : "bg-primary-100"}`}
           style={coverStyle}
         >
-          {board.coverUrl ? (
+          {showCoverImage ? (
             <img
-              src={board.coverUrl}
+              src={resolvedCoverUrl!}
               alt=""
+              onError={() => setFailedCoverUrl(resolvedCoverUrl)}
               className="absolute inset-0 h-full w-full object-cover"
             />
           ) : (

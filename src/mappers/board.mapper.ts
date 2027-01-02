@@ -42,6 +42,8 @@ export function mapBoardDtoToBoard(
     status: deriveBoardStatus(dto),
     coverColor: dto.coverColor,
     coverUrl: dto.coverUrl,
+    ...(dto.backgroundUrl !== undefined ? { backgroundUrl: dto.backgroundUrl } : {}),
+    ...(dto.backgroundPreset !== undefined ? { backgroundPreset: dto.backgroundPreset } : {}),
     members: overrides?.members ?? [],
     openTasksCount: overrides?.openTasksCount,
     completedPercent: overrides?.completedPercent,

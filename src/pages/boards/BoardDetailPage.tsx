@@ -35,6 +35,7 @@ import { useWorkspaceStore } from "@/stores/workspace.store";
 import { useAiCopilotStore } from "@/stores/ai-copilot.store";
 import { canUserManageDependencies } from "@/utils";
 import { getUserFacingApiError } from "@/utils/api-error-message";
+import { getBoardMediaErrorMessage } from "@/utils/board-media";
 import { computeMovedListPosition } from "./list-position";
 import {
   isWorkspaceArchived,
@@ -44,9 +45,7 @@ import {
 import { useWorkspaceOwnership } from "@/hooks/useWorkspaceOwnership";
 import { useGSAP, gsap, MOTION_TIMING, isReducedMotion } from "@/lib/motion";
 import {
-  DEFAULT_BOARD_BACKGROUND,
-  getBoardBackgroundPreference,
-  saveBoardBackgroundPreference,
+  resolveBoardBackgroundPreset,
   type BoardBackgroundPreset,
 } from "@/components/kanban/board-background";
 
@@ -125,6 +124,10 @@ export const BoardDetailPage: React.FC = () => {
     handleAddDependency,
     handleDeleteDependency,
     handleUpdateBoard,
+    handleUploadBoardCover,
+    handleDeleteBoardCover,
+    handleUploadBoardBackground,
+    handleDeleteBoardBackground,
   } = useBoardDetail(boardId);
 
   // Auto-open card detail if cardId is provided in URL
@@ -157,8 +160,8 @@ export const BoardDetailPage: React.FC = () => {
   const workspace = useWorkspaceStore((state) =>
     state.workspaces.find((w) => w.id === board?.workspaceId)
   );
-  const [backgroundPreset, setBackgroundPreset] =
-    React.useState<BoardBackgroundPreset>(DEFAULT_BOARD_BACKGROUND);
+  const backgroundPreset = resolveBoardBackgroundPreset(board?.backgroundPreset);
+  const [isUpdatingBackground, setIsUpdatingBackground] = React.useState(false);
   useGSAP(
     () => {
       if (isReducedMotion() || !board) return;
@@ -186,15 +189,6 @@ export const BoardDetailPage: React.FC = () => {
     "archive" | "restore" | "leave" | null
   >(null);
   const [isConfirmingBoardAction, setIsConfirmingBoardAction] = React.useState(false);
-
-  React.useEffect(() => {
-    if (board?.id) setBackgroundPreset(getBoardBackgroundPreference(board.id));
-  }, [board?.id]);
-
-  const handleBackgroundChange = (preset: BoardBackgroundPreset) => {
-    setBackgroundPreset(preset);
-    if (board?.id) saveBoardBackgroundPreference(board.id, preset);
-  };
 
   const currentUserRole = React.useMemo(() => {
     if (!board || !currentUser) return undefined;
@@ -394,6 +388,81 @@ export const BoardDetailPage: React.FC = () => {
     toast.success("Board updated successfully.");
   };
 
+  const handleBackgroundChange = async (preset: BoardBackgroundPreset) => {
+    if (!board || !canManageBoard || isEditDisabled || isUpdatingBackground) return;
+    if (!workspace || !assertWorkspaceIsOperable(workspace, "modify")) return;
+    setIsUpdatingBackground(true);
+    try {
+      await handleUpdateBoard({
+        backgroundPreset: preset,
+        ...(board.backgroundUrl ? { backgroundUrl: null } : {}),
+      });
+      toast.success("Board background updated.");
+    } catch (err) {
+      toast.error(getUserFacingApiError(err, "Failed to update board background."));
+    } finally {
+      setIsUpdatingBackground(false);
+    }
+  };
+
+  const handleUploadBackgroundFile = async (file: File) => {
+    if (!board || !canManageBoard || isEditDisabled || isUpdatingBackground) return;
+    if (!workspace || !assertWorkspaceIsOperable(workspace, "modify")) return;
+    setIsUpdatingBackground(true);
+    try {
+      await handleUploadBoardBackground(file);
+      toast.success("Background image uploaded.");
+    } catch (err) {
+      toast.error(getBoardMediaErrorMessage(err, "Failed to upload background image."));
+    } finally {
+      setIsUpdatingBackground(false);
+    }
+  };
+
+  const handleDeleteBackgroundImage = async () => {
+    if (!board || !canManageBoard || isEditDisabled || isUpdatingBackground || !board.backgroundUrl) {
+      return;
+    }
+    if (!workspace || !assertWorkspaceIsOperable(workspace, "modify")) return;
+    setIsUpdatingBackground(true);
+    try {
+      await handleDeleteBoardBackground();
+      toast.success("Background image removed.");
+    } catch (err) {
+      toast.error(getBoardMediaErrorMessage(err, "Failed to remove background image."));
+    } finally {
+      setIsUpdatingBackground(false);
+    }
+  };
+
+  const handleUploadCoverFile = async (file: File): Promise<string | null> => {
+    if (!board || !canManageBoard || isEditDisabled) {
+      throw new Error("You do not have permission to edit the board cover.");
+    }
+    if (!workspace || !assertWorkspaceIsOperable(workspace, "modify")) {
+      throw new Error(
+        isWorkspaceArchivedVal
+          ? "Cannot modify boards in an archived workspace."
+          : "This workspace is frozen and cannot be modified."
+      );
+    }
+    return handleUploadBoardCover(file);
+  };
+
+  const handleDeleteCoverImage = async (): Promise<void> => {
+    if (!board || !canManageBoard || isEditDisabled) {
+      throw new Error("You do not have permission to edit the board cover.");
+    }
+    if (!workspace || !assertWorkspaceIsOperable(workspace, "modify")) {
+      throw new Error(
+        isWorkspaceArchivedVal
+          ? "Cannot modify boards in an archived workspace."
+          : "This workspace is frozen and cannot be modified."
+      );
+    }
+    await handleDeleteBoardCover();
+  };
+
   const handleArchiveOrRestoreBoard = () => {
     if (!board || !canManageBoard || !workspace || !assertWorkspaceIsOperable(workspace)) return;
     setConfirmBoardAction(board.status === "ARCHIVED" ? "restore" : "archive");
@@ -579,7 +648,20 @@ export const BoardDetailPage: React.FC = () => {
               activeView={activeView}
               onViewChange={setActiveView}
               backgroundPreset={backgroundPreset}
-              onBackgroundChange={handleBackgroundChange}
+              backgroundUrl={board.backgroundUrl}
+              onBackgroundChange={(preset) => {
+                void handleBackgroundChange(preset);
+              }}
+              onUploadBackground={handleUploadBackgroundFile}
+              onDeleteBackground={handleDeleteBackgroundImage}
+              onBackgroundValidationError={(message) => toast.error(message)}
+              canManageBackground={canManageBoard && !isEditDisabled}
+              backgroundDisabledReason={
+                !canManageBoard
+                  ? "Only the workspace owner or board PM can change the background."
+                  : editDisabledReason
+              }
+              isUpdatingBackground={isUpdatingBackground}
               searchQuery={searchQuery}
               onSearchChange={setSearchQuery}
               filters={cardFilters}
@@ -662,6 +744,7 @@ export const BoardDetailPage: React.FC = () => {
                   refreshVersion={boardRefreshVersion}
                   onCheckMove={reload}
                   backgroundPreset={backgroundPreset}
+                  backgroundUrl={board.backgroundUrl}
                   onCommitMoveCard={handleCommitMoveCard}
                   onAddCard={handleAddCard}
                   onAddColumn={handleAddColumn}
@@ -796,6 +879,16 @@ export const BoardDetailPage: React.FC = () => {
               onSubmit={handleSubmitEditBoard}
               initialName={board.name}
               initialDescription={board.description}
+              initialCoverColor={board.coverColor}
+              initialCoverUrl={board.coverUrl}
+              onUploadCover={handleUploadCoverFile}
+              onDeleteCover={handleDeleteCoverImage}
+              isCoverDisabled={!canManageBoard || isEditDisabled}
+              coverDisabledReason={
+                !canManageBoard
+                  ? "Only the workspace owner or board PM can edit the board cover."
+                  : editDisabledReason
+              }
             />
           )}
 

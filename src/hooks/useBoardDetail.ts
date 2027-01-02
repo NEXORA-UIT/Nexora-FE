@@ -3,7 +3,13 @@ import { toast } from "sonner";
 import { boardApi, cardApi, listApi } from "@/apis";
 import { associateCardsWithLists } from "@/mappers/card.mapper";
 import { filterCards, filterCardsByQuery, getUserFacingApiError } from "@/utils";
-import type { BoardCardFilters, BoardDetail, KanbanCard, KanbanList } from "@/types";
+import type {
+  BoardCardFilters,
+  BoardDetail,
+  KanbanCard,
+  KanbanList,
+  UpdateBoardRequest,
+} from "@/types";
 import { useBoardCardMutations, useCardSubEntities } from "./board";
 import { useBoardRealtime } from "@/providers/realtime-hooks";
 import { getAuthSessionGeneration } from "@/apis/client";
@@ -111,6 +117,10 @@ export function useBoardDetail(boardId?: string) {
       name: boardData.name || boardData.title,
       description: boardData.description,
       status: boardData.status === "active" ? "ACTIVE" : "ARCHIVED",
+      coverColor: boardData.coverColor ?? null,
+      coverUrl: boardData.coverUrl ?? null,
+      backgroundUrl: boardData.backgroundUrl ?? null,
+      backgroundPreset: boardData.backgroundPreset ?? null,
       members,
       labels: boardLabels,
       lists: refreshedLists,
@@ -407,7 +417,7 @@ export function useBoardDetail(boardId?: string) {
   });
 
   const handleUpdateBoard = React.useCallback(
-    async (payload: { name: string; description?: string | null }) => {
+    async (payload: UpdateBoardRequest) => {
       if (!boardId) return;
       const requestSessionGeneration = getAuthSessionGeneration();
       beginBoardMutation();
@@ -415,13 +425,27 @@ export function useBoardDetail(boardId?: string) {
         const updated = await boardApi.updateBoard(boardId, payload);
         if (requestSessionGeneration !== getAuthSessionGeneration()) return;
         setBoardFromMutation((prev) =>
-          prev
+          prev && prev.id === boardId
             ? {
                 ...prev,
                 name: updated.name,
                 description: updated.description ?? null,
+                coverColor: updated.coverColor ?? null,
+                coverUrl: updated.coverUrl ?? null,
+                backgroundUrl:
+                  updated.backgroundUrl !== undefined
+                    ? updated.backgroundUrl
+                    : payload.backgroundUrl !== undefined
+                      ? payload.backgroundUrl
+                      : prev.backgroundUrl,
+                backgroundPreset:
+                  updated.backgroundPreset !== undefined
+                    ? updated.backgroundPreset
+                    : payload.backgroundPreset !== undefined
+                      ? payload.backgroundPreset
+                      : prev.backgroundPreset,
               }
-            : null
+            : prev
         );
       } finally {
         finishBoardMutation();
@@ -430,8 +454,102 @@ export function useBoardDetail(boardId?: string) {
     [beginBoardMutation, boardId, finishBoardMutation, setBoardFromMutation]
   );
 
+  const handleUploadBoardCover = React.useCallback(
+    async (file: File): Promise<string | null> => {
+      if (!boardId) return null;
+      const requestSessionGeneration = getAuthSessionGeneration();
+      beginBoardMutation();
+      try {
+        const media = await boardApi.uploadBoardCover(boardId, file);
+        if (requestSessionGeneration !== getAuthSessionGeneration()) return null;
+        setBoardFromMutation((prev) =>
+          prev && prev.id === boardId
+            ? {
+                ...prev,
+                coverUrl: media.coverUrl,
+              }
+            : prev
+        );
+        return media.coverUrl;
+      } finally {
+        finishBoardMutation();
+      }
+    },
+    [beginBoardMutation, boardId, finishBoardMutation, setBoardFromMutation]
+  );
+
+  const handleDeleteBoardCover = React.useCallback(async () => {
+    if (!boardId) return;
+    const requestSessionGeneration = getAuthSessionGeneration();
+    beginBoardMutation();
+    try {
+      const media = await boardApi.deleteBoardCover(boardId);
+      if (requestSessionGeneration !== getAuthSessionGeneration()) return;
+      setBoardFromMutation((prev) =>
+        prev && prev.id === boardId
+          ? {
+              ...prev,
+              coverUrl: media.coverUrl,
+            }
+          : prev
+      );
+    } finally {
+      finishBoardMutation();
+    }
+  }, [beginBoardMutation, boardId, finishBoardMutation, setBoardFromMutation]);
+
+  const handleUploadBoardBackground = React.useCallback(
+    async (file: File): Promise<string | null> => {
+      if (!boardId) return null;
+      const requestSessionGeneration = getAuthSessionGeneration();
+      beginBoardMutation();
+      try {
+        const media = await boardApi.uploadBoardBackground(boardId, file);
+        if (requestSessionGeneration !== getAuthSessionGeneration()) return null;
+        setBoardFromMutation((prev) =>
+          prev && prev.id === boardId
+            ? {
+                ...prev,
+                backgroundUrl: media.backgroundUrl,
+                backgroundPreset: media.backgroundPreset ?? prev.backgroundPreset,
+              }
+            : prev
+        );
+        return media.backgroundUrl;
+      } finally {
+        finishBoardMutation();
+      }
+    },
+    [beginBoardMutation, boardId, finishBoardMutation, setBoardFromMutation]
+  );
+
+  const handleDeleteBoardBackground = React.useCallback(async () => {
+    if (!boardId) return;
+    const requestSessionGeneration = getAuthSessionGeneration();
+    beginBoardMutation();
+    try {
+      const media = await boardApi.deleteBoardBackground(boardId);
+      if (requestSessionGeneration !== getAuthSessionGeneration()) return;
+      setBoardFromMutation((prev) =>
+        prev && prev.id === boardId
+          ? {
+              ...prev,
+              backgroundUrl: media.backgroundUrl,
+              backgroundPreset: media.backgroundPreset ?? prev.backgroundPreset,
+            }
+          : prev
+      );
+    } finally {
+      finishBoardMutation();
+    }
+  }, [beginBoardMutation, boardId, finishBoardMutation, setBoardFromMutation]);
+
   return {
     handleUpdateBoard,
+    handleUploadBoardCover,
+    handleDeleteBoardCover,
+    handleUploadBoardBackground,
+    handleDeleteBoardBackground,
     board,
     filteredLists,
     allBoardCards,

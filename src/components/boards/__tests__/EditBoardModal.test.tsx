@@ -100,12 +100,7 @@ describe("EditBoardModal", () => {
     const onSubmit = vi.fn();
 
     render(
-      <EditBoardModal
-        isOpen={true}
-        onClose={vi.fn()}
-        onSubmit={onSubmit}
-        initialName="Old Name"
-      />
+      <EditBoardModal isOpen={true} onClose={vi.fn()} onSubmit={onSubmit} initialName="Old Name" />
     );
 
     const nameInput = screen.getByLabelText(/Board Name/i);
@@ -121,12 +116,7 @@ describe("EditBoardModal", () => {
     const onSubmit = vi.fn();
 
     render(
-      <EditBoardModal
-        isOpen={true}
-        onClose={vi.fn()}
-        onSubmit={onSubmit}
-        initialName="Old Name"
-      />
+      <EditBoardModal isOpen={true} onClose={vi.fn()} onSubmit={onSubmit} initialName="Old Name" />
     );
 
     const nameInput = screen.getByLabelText(/Board Name/i);
@@ -142,12 +132,7 @@ describe("EditBoardModal", () => {
     const onSubmit = vi.fn();
 
     render(
-      <EditBoardModal
-        isOpen={true}
-        onClose={vi.fn()}
-        onSubmit={onSubmit}
-        initialName="Old Name"
-      />
+      <EditBoardModal isOpen={true} onClose={vi.fn()} onSubmit={onSubmit} initialName="Old Name" />
     );
 
     const descInput = screen.getByLabelText(/Description/i);
@@ -161,9 +146,11 @@ describe("EditBoardModal", () => {
 
   it("retains input values and displays error message without closing dialog when onSubmit fails", async () => {
     const onClose = vi.fn();
-    const onSubmit = vi.fn().mockRejectedValueOnce(
-      new ApiError("This workspace is frozen and cannot be modified.", "WORKSPACE_FROZEN", 403)
-    );
+    const onSubmit = vi
+      .fn()
+      .mockRejectedValueOnce(
+        new ApiError("This workspace is frozen and cannot be modified.", "WORKSPACE_FROZEN", 403)
+      );
 
     render(
       <EditBoardModal
@@ -222,20 +209,113 @@ describe("EditBoardModal", () => {
     expect(descInput.value).toBe("Desc 2");
   });
 
-  it("blocks Escape close while submitting and closes via Escape when idle", async () => {
-    let resolveSubmit!: () => void;
-    const onSubmit = vi.fn(
-      () => new Promise<void>((resolve) => { resolveSubmit = resolve; })
-    );
-    const onClose = vi.fn();
+  it("uploads valid cover image, rejects SVG/oversize client-side, surfaces 415, and removes cover", async () => {
+    const onUploadCover = vi
+      .fn()
+      .mockResolvedValueOnce("https://cdn.example.com/cover.png")
+      .mockRejectedValueOnce(new ApiError("Unsupported media type", "UNSUPPORTED_MEDIA_TYPE", 415));
+    const onDeleteCover = vi.fn().mockResolvedValueOnce(undefined);
 
     render(
       <EditBoardModal
         isOpen={true}
-        onClose={onClose}
-        onSubmit={onSubmit}
-        initialName="Board A"
+        onClose={vi.fn()}
+        onSubmit={vi.fn()}
+        initialName="Board Cover Test"
+        initialDescription=""
+        onUploadCover={onUploadCover}
+        onDeleteCover={onDeleteCover}
       />
+    );
+
+    const fileInput = screen.getByLabelText("Upload board cover") as HTMLInputElement;
+
+    // Reject SVG client-side
+    const svgFile = new File(["<svg/>"], "bad.svg", { type: "image/svg+xml" });
+    fireEvent.change(fileInput, { target: { files: [svgFile] } });
+    expect(screen.getByRole("alert").textContent).toMatch(/SVG/i);
+    expect(onUploadCover).not.toHaveBeenCalled();
+
+    // Reject >10 MB client-side
+    const bigFile = new File([new Uint8Array(10 * 1024 * 1024 + 1)], "huge.png", {
+      type: "image/png",
+    });
+    fireEvent.change(fileInput, { target: { files: [bigFile] } });
+    expect(screen.getByRole("alert").textContent).toMatch(/10 MB/i);
+    expect(onUploadCover).not.toHaveBeenCalled();
+
+    // Accept valid PNG
+    const validFile = new File(["png"], "cover.png", { type: "image/png" });
+    fireEvent.change(fileInput, { target: { files: [validFile] } });
+    await waitFor(() => {
+      expect(onUploadCover).toHaveBeenCalledWith(validFile);
+    });
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /Remove Cover/i })).toBeTruthy();
+    });
+
+    // Surface 415 server error on spoofed file
+    fireEvent.change(fileInput, { target: { files: [validFile] } });
+    await waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toMatch(/Unsupported image format/i);
+    });
+
+    // Remove cover
+    fireEvent.click(screen.getByRole("button", { name: /Remove Cover/i }));
+    await waitFor(() => {
+      expect(onDeleteCover).toHaveBeenCalled();
+    });
+  });
+
+  it("preserves unsaved name and description edits when initialCoverUrl updates while open", () => {
+    const { rerender } = render(
+      <EditBoardModal
+        isOpen={true}
+        onClose={vi.fn()}
+        onSubmit={vi.fn()}
+        initialName="Original Name"
+        initialDescription="Original Description"
+        initialCoverUrl={null}
+        onUploadCover={vi.fn()}
+        onDeleteCover={vi.fn()}
+      />
+    );
+
+    const nameInput = screen.getByLabelText(/Board Name/i) as HTMLInputElement;
+    const descInput = screen.getByLabelText(/Description/i) as HTMLTextAreaElement;
+
+    fireEvent.change(nameInput, { target: { value: "Unsaved Name" } });
+    fireEvent.change(descInput, { target: { value: "Unsaved Description" } });
+
+    rerender(
+      <EditBoardModal
+        isOpen={true}
+        onClose={vi.fn()}
+        onSubmit={vi.fn()}
+        initialName="Original Name"
+        initialDescription="Original Description"
+        initialCoverUrl="https://cdn.example.com/new-cover.png"
+        onUploadCover={vi.fn()}
+        onDeleteCover={vi.fn()}
+      />
+    );
+
+    expect(nameInput.value).toBe("Unsaved Name");
+    expect(descInput.value).toBe("Unsaved Description");
+    expect(screen.getByRole("button", { name: /Remove Cover/i })).toBeTruthy();
+  });
+  it("blocks Escape close while submitting and closes via Escape when idle", async () => {
+    let resolveSubmit!: () => void;
+    const onSubmit = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveSubmit = resolve;
+        })
+    );
+    const onClose = vi.fn();
+
+    render(
+      <EditBoardModal isOpen={true} onClose={onClose} onSubmit={onSubmit} initialName="Board A" />
     );
 
     const dialog = screen.getByRole("dialog");
@@ -255,4 +335,27 @@ describe("EditBoardModal", () => {
     fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+});
+
+it("blocks dismissal while uploading the cover", async () => {
+  const close = vi.fn();
+  const upload = vi.fn(() => new Promise<string>(() => {}));
+  render(
+    <EditBoardModal
+      isOpen
+      onClose={close}
+      onSubmit={vi.fn()}
+      initialName="Test"
+      initialDescription=""
+      onUploadCover={upload}
+    />
+  );
+  fireEvent.change(screen.getByLabelText("Upload board cover"), {
+    target: { files: [new File(["ok"], "pic.png", { type: "image/png" })] },
+  });
+  expect(upload).toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(close).not.toHaveBeenCalled();
 });

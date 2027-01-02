@@ -6,9 +6,11 @@ import {
   mapBoardDashboardDtoToBoardDashboard,
 } from "@/mappers/board.mapper";
 import { normalizeSkills } from "@/constants/domain-specialties";
+import { stripApiV1Prefix } from "@/utils/board-media";
 import type {
   Board,
   BoardDto,
+  BoardMediaPayload,
   BoardMember,
   BoardMemberDto,
   CreateBoardInput,
@@ -169,6 +171,12 @@ export const boardApi = {
     if (rawBody.coverUrl !== undefined && rawBody.coverUrl !== "") {
       cleanBody.coverUrl = rawBody.coverUrl;
     }
+    if (rawBody.backgroundUrl !== undefined && rawBody.backgroundUrl !== "") {
+      cleanBody.backgroundUrl = rawBody.backgroundUrl;
+    }
+    if (rawBody.backgroundPreset !== undefined) {
+      cleanBody.backgroundPreset = rawBody.backgroundPreset;
+    }
     if (rawBody.pmId !== undefined && rawBody.pmId !== "") {
       cleanBody.pmId = rawBody.pmId;
     }
@@ -199,6 +207,12 @@ export const boardApi = {
     if (data.coverUrl !== undefined) {
       cleanBody.coverUrl = data.coverUrl;
     }
+    if (data.backgroundUrl !== undefined) {
+      cleanBody.backgroundUrl = data.backgroundUrl;
+    }
+    if (data.backgroundPreset !== undefined) {
+      cleanBody.backgroundPreset = data.backgroundPreset;
+    }
 
     const response = await apiClient.patch<ApiSuccessResponse<BoardDto>>(
       `/boards/${boardId}`,
@@ -206,6 +220,87 @@ export const boardApi = {
     );
 
     return mapBoardDtoToBoard(response.data.data);
+  },
+
+  /**
+   * Uploads or replaces a board cover image (<= 10 MB, PNG/JPEG/WEBP)
+   * POST /api/v1/boards/:boardId/cover
+   */
+  async uploadBoardCover(boardId: string, file: File): Promise<BoardMediaPayload> {
+    const formData = new FormData();
+    formData.append("file", file);
+
+    const response = await apiClient.post<ApiSuccessResponse<BoardMediaPayload>>(
+      `/boards/${boardId}/cover`,
+      formData,
+      {
+        timeout: 120_000,
+        headers: {
+          "Content-Type": "multipart/form-data",
+        },
+      }
+    );
+
+    return response.data.data;
+  },
+
+  /**
+   * Removes the board cover image
+   * DELETE /api/v1/boards/:boardId/cover
+   */
+  async deleteBoardCover(boardId: string): Promise<BoardMediaPayload> {
+    const response = await apiClient.delete<ApiSuccessResponse<BoardMediaPayload>>(
+      `/boards/${boardId}/cover`
+    );
+
+    return response.data.data;
+  },
+
+  /**
+   * Uploads or replaces a board canvas background image (<= 10 MB, PNG/JPEG/WEBP)
+   * POST /api/v1/boards/:boardId/background
+   */
+  async uploadBoardBackground(boardId: string, file: File): Promise<BoardMediaPayload> {
+    const formData = new FormData();
+    formData.append("file", file);
+
+    const response = await apiClient.post<ApiSuccessResponse<BoardMediaPayload>>(
+      `/boards/${boardId}/background`,
+      formData,
+      {
+        timeout: 120_000,
+        headers: {
+          "Content-Type": "multipart/form-data",
+        },
+      }
+    );
+
+    return response.data.data;
+  },
+
+  /**
+   * Removes the custom board canvas background image
+   * DELETE /api/v1/boards/:boardId/background
+   */
+  async deleteBoardBackground(boardId: string): Promise<BoardMediaPayload> {
+    const response = await apiClient.delete<ApiSuccessResponse<BoardMediaPayload>>(
+      `/boards/${boardId}/background`
+    );
+
+    return response.data.data;
+  },
+
+  /**
+   * Fetches an authenticated board media binary (cover/background) as a Blob.
+   * Strips leading `/api/v1` so `apiClient` does not double-prefix.
+   */
+  async fetchBoardMediaBlob(mediaUrl: string, signal?: AbortSignal): Promise<Blob> {
+    const path = stripApiV1Prefix(mediaUrl);
+    const response = await apiClient.get<Blob>(path, {
+      responseType: "blob",
+      signal,
+    });
+    return response.data;
   },
 
   /**

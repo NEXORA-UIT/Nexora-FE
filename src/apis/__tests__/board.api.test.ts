@@ -570,4 +570,102 @@ describe("boardApi Suite", () => {
       );
     });
   });
+
+  describe("boardApi media & background", () => {
+    const mediaPayload = {
+      id: "board-uuid-1",
+      coverUrl: "/api/v1/boards/board-uuid-1/cover/cover-key.png",
+      coverStorageKey: "cover-key.png",
+      backgroundUrl: "/api/v1/boards/board-uuid-1/background/bg-key.webp",
+      backgroundStorageKey: "bg-key.webp",
+      backgroundPreset: "coast" as const,
+    };
+
+    it("uploads board cover via multipart/form-data with field 'file'", async () => {
+      vi.spyOn(apiClient, "post").mockResolvedValueOnce({
+        data: { success: true, data: mediaPayload },
+      });
+
+      const file = new File(["png"], "cover.png", { type: "image/png" });
+      const result = await boardApi.uploadBoardCover("board-uuid-1", file);
+
+      expect(apiClient.post).toHaveBeenCalledWith(
+        "/boards/board-uuid-1/cover",
+        expect.any(FormData),
+        { timeout: 120_000, headers: { "Content-Type": "multipart/form-data" } }
+      );
+      const sentFormData = vi.mocked(apiClient.post).mock.calls[0]![1] as FormData;
+      expect(sentFormData.get("file")).toBe(file);
+      expect(result).toEqual(mediaPayload);
+    });
+
+    it("deletes board cover", async () => {
+      vi.spyOn(apiClient, "delete").mockResolvedValueOnce({
+        data: { success: true, data: { ...mediaPayload, coverUrl: null, coverStorageKey: null } },
+      });
+
+      const result = await boardApi.deleteBoardCover("board-uuid-1");
+      expect(apiClient.delete).toHaveBeenCalledWith("/boards/board-uuid-1/cover");
+      expect(result.coverUrl).toBeNull();
+    });
+
+    it("uploads and deletes board background", async () => {
+      vi.spyOn(apiClient, "post").mockResolvedValueOnce({
+        data: { success: true, data: mediaPayload },
+      });
+      const file = new File(["webp"], "bg.webp", { type: "image/webp" });
+      const uploaded = await boardApi.uploadBoardBackground("board-uuid-1", file);
+      expect(apiClient.post).toHaveBeenCalledWith(
+        "/boards/board-uuid-1/background",
+        expect.any(FormData),
+        { timeout: 120_000, headers: { "Content-Type": "multipart/form-data" } }
+      );
+      const sentFormData = vi.mocked(apiClient.post).mock.calls[0]![1] as FormData;
+      expect(sentFormData.get("file")).toBe(file);
+      expect(uploaded.backgroundUrl).toBe(mediaPayload.backgroundUrl);
+
+      vi.spyOn(apiClient, "delete").mockResolvedValueOnce({
+        data: {
+          success: true,
+          data: { ...mediaPayload, backgroundUrl: null, backgroundStorageKey: null },
+        },
+      });
+      const deleted = await boardApi.deleteBoardBackground("board-uuid-1");
+      expect(apiClient.delete).toHaveBeenCalledWith("/boards/board-uuid-1/background");
+      expect(deleted.backgroundUrl).toBeNull();
+    });
+
+    it("sends backgroundPreset and backgroundUrl on updateBoard", async () => {
+      vi.spyOn(apiClient, "patch").mockResolvedValueOnce({
+        data: {
+          success: true,
+          data: { ...mockBoardDto, backgroundPreset: "dusk", backgroundUrl: null },
+        },
+      });
+
+      const result = await boardApi.updateBoard("board-uuid-1", {
+        backgroundPreset: "dusk",
+        backgroundUrl: null,
+      });
+
+      expect(apiClient.patch).toHaveBeenCalledWith("/boards/board-uuid-1", {
+        backgroundPreset: "dusk",
+        backgroundUrl: null,
+      });
+      expect(result.backgroundPreset).toBe("dusk");
+      expect(result.backgroundUrl).toBeNull();
+    });
+
+    it("fetches authenticated board media blob with /api/v1 stripped", async () => {
+      const mockBlob = new Blob(["img"], { type: "image/png" });
+      vi.spyOn(apiClient, "get").mockResolvedValueOnce({ data: mockBlob });
+
+      const result = await boardApi.fetchBoardMediaBlob("/api/v1/boards/board-uuid-1/cover/k.png");
+
+      expect(apiClient.get).toHaveBeenCalledWith("/boards/board-uuid-1/cover/k.png", {
+        responseType: "blob",
+      });
+      expect(result).toBe(mockBlob);
+    });
+  });
 });
