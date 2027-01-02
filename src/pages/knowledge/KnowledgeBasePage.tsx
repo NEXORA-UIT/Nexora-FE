@@ -60,6 +60,13 @@ import type {
   WikiPageSummary,
 } from "@/types/wiki";
 
+const GRAPH_NODE_TYPE_LABELS: Record<string, string> = {
+  WIKI_PAGE: "Wiki page",
+  CARD: "Card",
+  GITHUB_PR: "Pull request",
+  DOCUMENT: "Document",
+};
+
 function formatDate(value: string): string {
   return new Intl.DateTimeFormat("en", { month: "short", day: "numeric", year: "numeric" }).format(
     new Date(`${value}T00:00:00`)
@@ -275,25 +282,40 @@ export const KnowledgeBasePage: React.FC = () => {
 
   React.useEffect(() => {
     if (!resolvedWorkspaceId) return;
+    let cancelled = false;
     if (wikiView.kind === "trash") {
       void wikiApi
         .getTrash(resolvedWorkspaceId)
-        .then(setTrashPages)
-        .catch(() => setTrashPages([]));
+        .then((pages) => {
+          if (!cancelled) setTrashPages(pages);
+        })
+        .catch(() => {
+          if (!cancelled) setTrashPages([]);
+        });
     } else if (wikiView.kind === "graph") {
       void wikiApi
         .getGraph(resolvedWorkspaceId)
-        .then(setGraphData)
-        .catch(() => setGraphData({ nodes: [], edges: [] }));
+        .then((graph) => {
+          if (!cancelled) setGraphData(graph);
+        })
+        .catch(() => {
+          if (!cancelled) setGraphData({ nodes: [], edges: [] });
+        });
     } else if (wikiView.kind === "page") {
       void wikiApi
         .getPage(resolvedWorkspaceId, wikiView.pageId)
-        .then(setActiveWikiPage)
+        .then((page) => {
+          if (!cancelled) setActiveWikiPage(page);
+        })
         .catch((err) => {
+          if (cancelled) return;
           toast.error(getUserFacingApiError(err, "Could not load wiki page."));
           setActiveWikiPage(null);
         });
     }
+    return () => {
+      cancelled = true;
+    };
   }, [resolvedWorkspaceId, wikiView]);
 
   const hasAnyWikiPages =
@@ -644,13 +666,13 @@ export const KnowledgeBasePage: React.FC = () => {
             </p>
             <div className="grid grid-cols-2 gap-3 sm:max-w-sm">
               <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-3">
-                <div className="text-xl font-bold text-neutral-900">
+                <div className="text-xl font-bold tabular-nums text-neutral-900">
                   {graphData?.nodes.length ?? 0}
                 </div>
                 <div className="text-xs text-neutral-500">Nodes</div>
               </div>
               <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-3">
-                <div className="text-xl font-bold text-neutral-900">
+                <div className="text-xl font-bold tabular-nums text-neutral-900">
                   {graphData?.edges.length ?? 0}
                 </div>
                 <div className="text-xs text-neutral-500">Edges</div>
@@ -665,7 +687,7 @@ export const KnowledgeBasePage: React.FC = () => {
                   >
                     <span className="truncate font-medium text-neutral-800">{node.label}</span>
                     <span className="shrink-0 rounded-full bg-neutral-100 px-2 py-0.5 text-[10px] font-semibold text-neutral-600">
-                      {node.type}
+                      {GRAPH_NODE_TYPE_LABELS[node.type] ?? node.type}
                     </span>
                   </li>
                 ))}

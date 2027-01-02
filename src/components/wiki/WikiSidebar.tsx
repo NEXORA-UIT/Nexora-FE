@@ -52,7 +52,13 @@ function PageTreeItems({
   activePageId: string | null;
   onSelectPage: (pageId: string) => void;
 }) {
-  const children = pages.filter((p) => (p.parentId ?? null) === parentId);
+  const visibleIds = new Set(pages.map((p) => p.id));
+  const children = pages.filter((p) => {
+    if (parentId === null) {
+      return !p.parentId || !visibleIds.has(p.parentId);
+    }
+    return p.parentId === parentId;
+  });
   if (children.length === 0) return null;
 
   return (
@@ -184,15 +190,18 @@ export const WikiSidebar: React.FC<WikiSidebarProps> = ({
         <button
           type="button"
           onClick={() => onAskAi(searchQuery.trim())}
-          className="flex h-7 w-full items-center justify-between rounded-lg border border-primary-100 bg-primary-50/70 px-2.5 text-[11px] font-semibold text-primary-700 transition hover:bg-primary-100"
+          className="flex h-8 w-full items-center justify-between rounded-lg border border-primary-100 bg-primary-50/70 px-2.5 text-[11px] font-semibold text-primary-700 transition hover:bg-primary-100"
         >
           <span className="inline-flex items-center gap-1.5">
             <Sparkles className="h-3 w-3" aria-hidden="true" />
             Ask AI
           </span>
-          <span aria-hidden="true" className="text-[10px] opacity-75">
+          <kbd
+            aria-hidden="true"
+            className="rounded border border-primary-200/80 bg-white/80 px-1 py-px font-mono text-[10px] text-primary-600"
+          >
             ↵
-          </span>
+          </kbd>
         </button>
       </div>
 
@@ -278,7 +287,7 @@ export const WikiSidebar: React.FC<WikiSidebarProps> = ({
                       <ChevronRight className="h-3 w-3 shrink-0 text-neutral-400" />
                     )}
                     <span className="truncate">{space.boardName}</span>
-                    <span className="ml-auto text-[10px] text-neutral-400">
+                    <span className="ml-auto text-[10px] tabular-nums text-neutral-400">
                       {space.pages.length}
                     </span>
                   </button>
@@ -319,7 +328,7 @@ export const WikiSidebar: React.FC<WikiSidebarProps> = ({
           >
             <FolderOpen className="h-3.5 w-3.5 shrink-0 text-neutral-400" aria-hidden="true" />
             <span className="flex-1 text-left">Documents & RAG</span>
-            <span className="rounded-full bg-neutral-100 px-1.5 py-0.5 text-[10px] font-semibold text-neutral-600">
+            <span className="rounded-full bg-neutral-100 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-neutral-600">
               {uploadedFilesCount}
             </span>
           </button>

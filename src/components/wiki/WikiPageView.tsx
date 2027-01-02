@@ -3,7 +3,30 @@ import { AlertTriangle, Clock3, Link2, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SafeMarkdown } from "@/components/ui/SafeMarkdown";
 import { WikiPermissionPicker } from "./WikiPermissionPicker";
-import type { UpdateWikiPageInput, WikiPageDetail } from "@/types/wiki";
+import type { UpdateWikiPageInput, WikiIndexStatus, WikiPageDetail } from "@/types/wiki";
+
+const INDEX_STATUS_META: Record<WikiIndexStatus, { label: string; className: string }> = {
+  IDLE: {
+    label: "Not indexed",
+    className: "border-neutral-200 bg-neutral-100 text-neutral-600",
+  },
+  QUEUED: {
+    label: "Queued",
+    className: "border-sky-200 bg-sky-50 text-sky-700",
+  },
+  INDEXING: {
+    label: "Indexing",
+    className: "border-sky-200 bg-sky-50 text-sky-700",
+  },
+  READY: {
+    label: "Indexed",
+    className: "border-emerald-200 bg-emerald-50 text-emerald-700",
+  },
+  FAILED: {
+    label: "Index failed",
+    className: "border-error-200 bg-error-50 text-error-700",
+  },
+};
 
 export interface WikiPageViewProps {
   page: WikiPageDetail;
@@ -78,8 +101,13 @@ export const WikiPageView: React.FC<WikiPageViewProps> = ({
             Updated {formatUpdatedAt(page.updatedAt)}
           </span>
           <span>v{page.version}</span>
-          <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-600">
-            {page.indexStatus}
+          <span
+            className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${
+              INDEX_STATUS_META[page.indexStatus]?.className ??
+              "border-neutral-200 bg-neutral-100 text-neutral-600"
+            }`}
+          >
+            {INDEX_STATUS_META[page.indexStatus]?.label ?? page.indexStatus}
           </span>
         </div>
 

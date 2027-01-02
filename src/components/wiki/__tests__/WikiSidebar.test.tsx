@@ -72,4 +72,33 @@ describe("WikiSidebar", () => {
     fireEvent.click(screen.getByRole("button", { name: /Ask AI/i }));
     expect(onAskAi).toHaveBeenCalled();
   });
+
+  it("shows matching child pages whose parent is filtered out or inaccessible", () => {
+    render(
+      <WikiSidebar
+        workspacePages={[
+          makePage({ id: "parent-1", slug: "hidden-parent", title: "Hidden Parent" }),
+          makePage({
+            id: "child-1",
+            parentId: "parent-1",
+            slug: "deploy-guide",
+            title: "Deploy Guide",
+          }),
+        ]}
+        boardSpaces={[]}
+        uploadedFilesCount={0}
+        activeView={{ kind: "home" }}
+        searchQuery="deploy"
+        onSearchChange={vi.fn()}
+        onAskAi={vi.fn()}
+        onSelectView={vi.fn()}
+        onNewPage={vi.fn()}
+        isMobileOpen={false}
+        onCloseMobile={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText("Deploy Guide")).toBeDefined();
+    expect(screen.queryByText("Hidden Parent")).toBeNull();
+  });
 });

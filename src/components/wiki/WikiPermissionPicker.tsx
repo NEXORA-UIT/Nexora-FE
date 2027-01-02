@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Globe, Kanban, Loader2, Lock, ShieldCheck, X } from "lucide-react";
+import { ChevronDown, Globe, Kanban, Loader2, Lock, ShieldCheck, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { getUserFacingApiError } from "@/utils/api-error-message";
 import type { FunctionalRole } from "@/types/board";
@@ -126,9 +126,11 @@ export const WikiPermissionPicker: React.FC<WikiPermissionPickerProps> = ({
         onClick={() => setIsOpen((open) => !open)}
         aria-label="Edit page permissions"
         aria-expanded={isOpen}
-        className="inline-flex items-center gap-1.5 rounded-full transition hover:ring-2 hover:ring-primary-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+        title="Change page visibility"
+        className="inline-flex items-center gap-1 rounded-full transition hover:ring-2 hover:ring-primary-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
       >
         <WikiVisibilityBadge visibility={page.visibility} />
+        <ChevronDown className="h-3.5 w-3.5 text-neutral-400" aria-hidden="true" />
       </button>
 
       {isOpen && (
