@@ -158,9 +158,6 @@ export function useBoardPlanningDependencies(
 
     activeBatchCountRef.current += 1;
     setIsLoading(true);
-    if (!isIncremental) {
-      setPartialFailureCount(0);
-    }
 
     let failures = 0;
     let batchCompleted = false;
