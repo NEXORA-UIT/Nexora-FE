@@ -36,12 +36,13 @@ export interface KnowledgeBaseState {
   searchQuery: string;
   selectedFilterStatus: DocumentStatus | "ALL";
   errorMessage: string | null;
+  pollingError: string | null;
   accessDenied: boolean;
 
   setActiveBoard: (boardId: string) => void;
   clearActiveBoard: () => void;
   loadDocuments: (boardId: string) => Promise<void>;
-  uploadDocument: (boardId: string, file: File) => Promise<KnowledgeDocument>;
+  uploadDocument: (boardId: string, file: File, signal?: AbortSignal) => Promise<KnowledgeDocument>;
   retryDocument: (documentId: string) => Promise<KnowledgeDocument>;
   deleteDocument: (documentId: string) => Promise<void>;
   queryRAG: (boardId: string, question: string) => Promise<void>;
@@ -81,10 +82,12 @@ const initialState = {
   searchQuery: "",
   selectedFilterStatus: "ALL" as DocumentStatus | "ALL",
   errorMessage: null as string | null,
+  pollingError: null as string | null,
   accessDenied: false,
 };
 
 const POLL_INTERVAL_MS = 2000;
+const MAX_POLL_ERRORS = 5;
 
 let activePollingTimer: ReturnType<typeof setTimeout> | null = null;
 let pollToken = 0;
@@ -164,6 +167,7 @@ export const useKnowledgeBaseStore = create<KnowledgeBaseState>((set, get) => ({
         deletingHistoryIds: [],
         isClearingHistory: false,
         errorMessage: null,
+        pollingError: null,
         accessDenied: false,
         retryingIds: [],
         deletingIds: [],
@@ -188,7 +192,7 @@ export const useKnowledgeBaseStore = create<KnowledgeBaseState>((set, get) => ({
   loadDocuments: async (boardId: string) => {
     const session = captureAuthSession();
     const reqId = ++documentsRequestSeq;
-    set({ isLoading: true, errorMessage: null, accessDenied: false, activeBoardId: boardId });
+    set({ isLoading: true, errorMessage: null, pollingError: null, accessDenied: false, activeBoardId: boardId });
     try {
       const rawDocs = await knowledgeBaseApi.listDocuments(boardId);
       const docs = Array.isArray(rawDocs) ? rawDocs : [];
@@ -222,7 +226,7 @@ export const useKnowledgeBaseStore = create<KnowledgeBaseState>((set, get) => ({
     }
   },
 
-  uploadDocument: async (boardId: string, file: File) => {
+  uploadDocument: async (boardId: string, file: File, signal?: AbortSignal) => {
     const session = captureAuthSession();
     const isStillActive = () => isCurrentAuthSession(session) && get().activeBoardId === boardId;
 
@@ -232,7 +236,7 @@ export const useKnowledgeBaseStore = create<KnowledgeBaseState>((set, get) => ({
         if (isStillActive()) {
           set({ uploadProgress: pct });
         }
-      });
+      }, signal);
       if (isStillActive()) {
         documentsRequestSeq += 1;
         const current = get().documents;
@@ -253,7 +257,7 @@ export const useKnowledgeBaseStore = create<KnowledgeBaseState>((set, get) => ({
     } catch (err) {
       if (isStillActive()) {
         set({
-          errorMessage: formatKbErrorMessage(err, "Failed to upload document."),
+          errorMessage: signal?.aborted ? null : formatKbErrorMessage(err, "Failed to upload document."),
           isUploading: false,
           uploadProgress: 0,
         });
@@ -589,8 +593,10 @@ export const useKnowledgeBaseStore = create<KnowledgeBaseState>((set, get) => ({
     const session = captureAuthSession();
     clearPolling();
     const token = pollToken;
+    let consecutiveErrors = 0;
+    set({ pollingError: null });
 
-    const scheduleNext = () => {
+    const scheduleNext = (delayMs = POLL_INTERVAL_MS) => {
       if (
         token !== pollToken ||
         !isCurrentAuthSession(session) ||
@@ -620,24 +626,58 @@ export const useKnowledgeBaseStore = create<KnowledgeBaseState>((set, get) => ({
             if (
               token !== pollToken ||
               !isCurrentAuthSession(session) ||
-              get().activeBoardId !== boardId ||
-              reqId !== documentsRequestSeq
+              get().activeBoardId !== boardId
             ) {
               return;
             }
-            set({ documents: refreshed });
+            if (reqId !== documentsRequestSeq) {
+              scheduleNext();
+              return;
+            }
+            consecutiveErrors = 0;
+            set({ documents: refreshed, pollingError: null });
             if (refreshed.some((d) => d.status === "PENDING" || d.status === "PROCESSING")) {
               scheduleNext();
             } else {
               clearPolling();
             }
-          } catch {
-            if (token === pollToken) {
-              clearPolling();
+          } catch (err) {
+            if (
+              token !== pollToken ||
+              !isCurrentAuthSession(session) ||
+              get().activeBoardId !== boardId
+            ) {
+              return;
             }
+            if (reqId !== documentsRequestSeq) {
+              scheduleNext();
+              return;
+            }
+            const denied =
+              err instanceof ApiError && (err.status === 403 || err.code === "RESOURCE_ARCHIVED");
+            if (denied) {
+              clearPolling();
+              set({
+                documents: [],
+                accessDenied: true,
+                errorMessage: formatKbErrorMessage(err, "Failed to load documents."),
+                pollingError: null,
+              });
+              return;
+            }
+            consecutiveErrors += 1;
+            if (consecutiveErrors >= MAX_POLL_ERRORS) {
+              clearPolling();
+              set({
+                pollingError:
+                  "Could not refresh document status automatically. Please refresh to check progress.",
+              });
+              return;
+            }
+            scheduleNext(POLL_INTERVAL_MS * Math.min(consecutiveErrors, 4));
           }
         })();
-      }, POLL_INTERVAL_MS);
+      }, delayMs);
     };
 
     scheduleNext();

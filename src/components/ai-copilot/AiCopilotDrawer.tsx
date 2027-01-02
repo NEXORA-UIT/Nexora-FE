@@ -127,13 +127,13 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && !event.defaultPrevented && !previewTarget && !isProposalsPanelOpen && !document.querySelector('[role="dialog"],[role="alertdialog"],dialog[open],[role="menu"]')) {
         useAiCopilotStore.getState().closeDrawer();
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen]);
+  }, [isOpen, previewTarget, isProposalsPanelOpen]);
 
   const conversationProposals = useMemo(
     () =>

@@ -151,7 +151,7 @@ describe("KnowledgeBasePage", () => {
     renderPage();
 
     await waitFor(() => {
-      expect(screen.getByText("Architecture.pdf")).toBeDefined();
+      expect(screen.getAllByText("Architecture.pdf").length).toBeGreaterThan(0);
     });
     expect(screen.queryByRole("button", { name: /Upload Document/i })).toBeNull();
   });
@@ -160,9 +160,10 @@ describe("KnowledgeBasePage", () => {
     vi.spyOn(boardApi, "getBoardMembers").mockResolvedValue([]);
     vi.spyOn(workspaceApi, "listWorkspaceMembers").mockResolvedValue({ items: [] });
 
-    renderPage();
+    const { container } = renderPage();
+    expect(container.querySelector("main")).toBeNull();
     await waitFor(() => {
-      expect(screen.getByText("Architecture.pdf")).toBeDefined();
+      expect(screen.getAllByText("Architecture.pdf").length).toBeGreaterThan(0);
     });
 
     act(() => {
@@ -174,7 +175,7 @@ describe("KnowledgeBasePage", () => {
     expect(
       await screen.findByText(/AI services are temporarily disabled for maintenance\./i)
     ).toBeDefined();
-    expect(screen.getByText("Architecture.pdf")).toBeDefined();
+    expect(screen.getAllByText("Architecture.pdf").length).toBeGreaterThan(0);
   });
 
   it("opens preview drawer on citation click and shows toast if source document is missing", async () => {
@@ -204,9 +205,10 @@ describe("KnowledgeBasePage", () => {
       ],
     };
 
-    renderPage();
+    const { container } = renderPage();
+    expect(container.querySelector("main")).toBeNull();
     await waitFor(() => {
-      expect(screen.getByText("Architecture.pdf")).toBeDefined();
+      expect(screen.getAllByText("Architecture.pdf").length).toBeGreaterThan(0);
     });
 
     act(() => {
@@ -234,9 +236,10 @@ describe("KnowledgeBasePage", () => {
       },
     ];
 
-    renderPage();
+    const { container } = renderPage();
+    expect(container.querySelector("main")).toBeNull();
     await waitFor(() => {
-      expect(screen.getByText("Architecture.pdf")).toBeDefined();
+      expect(screen.getAllByText("Architecture.pdf").length).toBeGreaterThan(0);
     });
 
     act(() => {
@@ -289,7 +292,7 @@ describe("KnowledgeBasePage", () => {
     });
 
     renderPage();
-    fireEvent.click(await screen.findByLabelText(/Preview Architecture\.pdf/i));
+    fireEvent.click((await screen.findAllByLabelText(/Preview Architecture\.pdf/i))[0]);
     const drawer = await screen.findByRole("dialog", { name: /Architecture\.pdf/i });
     expect(drawer).toBeDefined();
 
@@ -340,7 +343,7 @@ describe("KnowledgeBasePage", () => {
 
     const { rerender } = renderPage();
     await waitFor(() => {
-      expect(screen.getByText("Architecture.pdf")).toBeDefined();
+      expect(screen.getAllByText("Architecture.pdf").length).toBeGreaterThan(0);
     });
 
     mockUseWorkspaceBoards.mockReturnValue({
@@ -367,9 +370,10 @@ describe("KnowledgeBasePage", () => {
     vi.spyOn(boardApi, "getBoardMembers").mockResolvedValue([]);
     vi.spyOn(workspaceApi, "listWorkspaceMembers").mockResolvedValue({ items: [] });
 
-    renderPage();
+    const { container } = renderPage();
+    expect(container.querySelector("main")).toBeNull();
     await waitFor(() => {
-      expect(screen.getByText("Architecture.pdf")).toBeDefined();
+      expect(screen.getAllByText("Architecture.pdf").length).toBeGreaterThan(0);
     });
 
     act(() => {
@@ -382,5 +386,35 @@ describe("KnowledgeBasePage", () => {
     });
     fireEvent.click(await screen.findByRole("button", { name: /Try again/i }));
     expect(useKnowledgeBaseStore.getState().aiDisabledMessage).toBeNull();
+  });
+
+  it("shows pollingError warning banner and reloads documents on Refresh click", async () => {
+    vi.spyOn(boardApi, "getBoardMembers").mockResolvedValue([]);
+    vi.spyOn(workspaceApi, "listWorkspaceMembers").mockResolvedValue({ items: [] });
+    const listSpy = vi
+      .spyOn(knowledgeBaseApi, "listDocuments")
+      .mockResolvedValue([makeDoc()]);
+
+    renderPage();
+    await waitFor(() => {
+      expect(screen.getAllByText("Architecture.pdf").length).toBeGreaterThan(0);
+    });
+    const baselineCalls = listSpy.mock.calls.length;
+
+    act(() => {
+      useKnowledgeBaseStore.setState({
+        pollingError:
+          "Could not refresh document status automatically. Please refresh to check progress.",
+      });
+    });
+
+    const banner = await screen.findByRole("status");
+    expect(banner.textContent).toContain("Could not refresh document status automatically");
+    fireEvent.click(screen.getByRole("button", { name: /^Refresh$/i }));
+
+    await waitFor(() => {
+      expect(listSpy.mock.calls.length).toBeGreaterThan(baselineCalls);
+      expect(useKnowledgeBaseStore.getState().pollingError).toBeNull();
+    });
   });
 });

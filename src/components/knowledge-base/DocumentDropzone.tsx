@@ -75,11 +75,12 @@ export const DocumentDropzone: React.FC<DocumentDropzoneProps> = ({
 
   return (
     <div
+      aria-disabled={isUploading}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
       onClick={() => !isUploading && fileInputRef.current?.click()}
-      className={`relative cursor-pointer rounded-2xl border-2 border-dashed p-7 text-center transition-all ${
+      className={`relative cursor-pointer rounded-xl border-2 border-dashed p-7 text-center transition-[background-color,border-color,transform] duration-150 ease-out ${
         isDragOver
           ? "border-primary-500 bg-primary-50/50 scale-[1.005]"
           : "border-neutral-200/90 bg-neutral-50/50 hover:border-primary-400 hover:bg-neutral-50"
@@ -122,12 +123,12 @@ export const DocumentDropzone: React.FC<DocumentDropzoneProps> = ({
         {isUploading && (
           <div className="w-full max-w-xs space-y-1.5 pt-1">
             <div className="flex items-center justify-between text-[11px] font-medium text-neutral-600">
-              <span>Uploading and queueing for ingestion... {progress}%</span>
+              <span>Uploading and queueing for ingestion...</span>
               <span className="tabular-nums">{progress}%</span>
             </div>
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-neutral-200">
               <div
-                className="h-full rounded-full bg-primary-600 transition-[width] duration-300"
+                className="h-full bg-primary-600 transition-[width] duration-300 ease-out rounded-full"
                 style={{ width: `${progress}%` }}
               />
             </div>

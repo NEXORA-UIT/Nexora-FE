@@ -55,8 +55,8 @@ export const CardAssigneeSelector: React.FC<CardAssigneeSelectorProps> = ({
 
   return (
     <div className="flex flex-col gap-1">
-      <div className="flex items-center">
-        <span className="flex w-28 items-center gap-1.5 font-medium text-neutral-500">
+      <div className="flex min-w-0 items-center">
+        <span className="flex w-28 shrink-0 items-center gap-1.5 font-medium text-neutral-500">
           <UserIcon className="h-3.5 w-3.5" />
           <span>Assignee</span>
         </span>
@@ -66,7 +66,12 @@ export const CardAssigneeSelector: React.FC<CardAssigneeSelectorProps> = ({
               type="button"
               disabled={isLoadingAssignments}
               aria-label="Assign member"
-              className="inline-flex items-center gap-1.5 rounded-md border border-neutral-200/80 bg-neutral-50/80 px-2 py-1 text-xs font-medium text-neutral-700 transition-colors hover:bg-neutral-100 hover:text-neutral-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 disabled:opacity-60"
+              title={
+                assignees.length > 0
+                  ? assignees.map((a) => a.name).join(", ")
+                  : "Unassigned"
+              }
+              className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-md border border-neutral-200/80 bg-neutral-50/80 px-2 py-1 text-xs font-medium text-neutral-700 transition-colors hover:bg-neutral-100 hover:text-neutral-900 focus:outline-none focus:ring-2 focus:ring-primary-500/20 disabled:opacity-60"
             >
               {isLoadingAssignments ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin text-neutral-400" />
@@ -81,7 +86,7 @@ export const CardAssigneeSelector: React.FC<CardAssigneeSelectorProps> = ({
                     <img
                       src={primaryAssignee.avatarUrl}
                       alt={primaryAssignee.name}
-                      className="h-4 w-4 rounded-full object-cover shrink-0"
+                      className="h-4 w-4 shrink-0 rounded-full object-cover outline outline-1 -outline-offset-1 outline-black/10"
                     />
                   ) : (
                     <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-primary-100 text-[9px] font-semibold text-primary-700">
@@ -136,7 +141,7 @@ export const CardAssigneeSelector: React.FC<CardAssigneeSelectorProps> = ({
                         <img
                           src={m.avatarUrl}
                           alt={m.name}
-                          className="h-5 w-5 rounded-full object-cover shrink-0"
+                          className="h-5 w-5 shrink-0 rounded-full object-cover outline outline-1 -outline-offset-1 outline-black/10"
                         />
                       ) : (
                         <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary-100 text-[10px] font-semibold text-primary-700">

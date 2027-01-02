@@ -67,6 +67,7 @@ export const DocumentUploadModal: React.FC<DocumentUploadModalProps> = ({
       }
       onOpenChange(false);
     } catch (err) {
+      if ((err instanceof ApiError && err.code === "ERR_CANCELED") || (err instanceof Error && err.name === "AbortError")) return;
       if (
         err instanceof ApiError &&
         (err.status === 409 || err.code === "DOCUMENT_DUPLICATE")

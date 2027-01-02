@@ -30,7 +30,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ROUTES } from "@/constants/routes";
 import { useWorkspaceBoards } from "@/hooks";
-import { KNOWLEDGE_BASE_ARTICLES } from "@/mocks/data/knowledge-base.mock";
+import { KNOWLEDGE_BASE_ARTICLES } from "@/constants/knowledge-base-articles";
 import { useAuthStore } from "@/stores/auth.store";
 import { formatKbErrorMessage, useKnowledgeBaseStore } from "@/stores/knowledge-base.store";
 import type {
@@ -99,9 +99,11 @@ export const KnowledgeBasePage: React.FC = () => {
     searchQuery,
     selectedFilterStatus,
     errorMessage,
+    pollingError,
     accessDenied,
     setActiveBoard,
     clearActiveBoard,
+    loadDocuments,
     uploadDocument,
     retryDocument,
     deleteDocument,
@@ -213,11 +215,28 @@ export const KnowledgeBasePage: React.FC = () => {
     });
   }, [category, query]);
 
+  const uploadController = React.useRef<AbortController | null>(null);
+  React.useEffect(() => () => uploadController.current?.abort(), [activeBoardId]);
+  const openExisting = async (id: string) => {
+    if (!activeBoardId) return;
+    let document = documents.find(d => d.id === id);
+    if (!document) {
+      await loadDocuments(activeBoardId);
+      const state = useKnowledgeBaseStore.getState();
+      if (state.activeBoardId !== activeBoardId) return;
+      document = state.documents.find(d => d.id === id);
+    }
+    if (document) setPreviewTarget({ document, initialPage: null });
+    else toast.error("This document is no longer available.");
+  };
   const handleUpload = async (file: File): Promise<KnowledgeDocument> => {
     if (!activeBoardId) {
       throw new Error("Please select a board before uploading documents.");
     }
-    const created = await uploadDocument(activeBoardId, file);
+    const controller = new AbortController();
+    uploadController.current = controller;
+    const created = await uploadDocument(activeBoardId, file, controller.signal);
+    if (controller.signal.aborted) throw new DOMException("Canceled", "AbortError");
     if (created.status === "FAILED") {
       toast.error(created.errorMessage || "Document uploaded, but ingestion failed.");
     } else if (created.status === "READY") {
@@ -332,7 +351,7 @@ export const KnowledgeBasePage: React.FC = () => {
   // Article reading view inside Playbook tab
   if (selectedArticle && activeTab === "playbook") {
     return (
-      <main className="mx-auto max-w-5xl space-y-6 pb-12">
+      <div className="mx-auto max-w-5xl space-y-6 pb-12">
         <Button
           type="button"
           variant="ghost"
@@ -369,12 +388,12 @@ export const KnowledgeBasePage: React.FC = () => {
             </div>
           </div>
         </article>
-      </main>
+      </div>
     );
   }
 
   return (
-    <main className="mx-auto max-w-7xl space-y-6 pb-16">
+    <div className="mx-auto max-w-7xl space-y-6 pb-16">
       {/* Compact Hero Header */}
       <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#172554] via-[#1E40AF] to-[#2563EB] px-6 py-7 text-white shadow-lg shadow-blue-950/10 sm:px-8 sm:py-8">
         <div
@@ -479,6 +498,26 @@ export const KnowledgeBasePage: React.FC = () => {
                 errorMessage={errorMessage}
                 accessDenied={accessDenied}
               />
+              {pollingError && activeBoardId && (
+                <div
+                  role="status"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800"
+                >
+                  <div className="flex items-center gap-2">
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600" aria-hidden="true" />
+                    <span>{pollingError}</span>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void loadDocuments(activeBoardId)}
+                    className="h-7 shrink-0 border-amber-300 bg-white px-2.5 text-[11px] text-amber-900 hover:bg-amber-100"
+                  >
+                    Refresh
+                  </Button>
+                </div>
+              )}
             </div>
 
             {/* Right Column (5/12, 4/12 on xl): Ask RAG + Answer Card + History */}
@@ -651,6 +690,8 @@ export const KnowledgeBasePage: React.FC = () => {
         open={isUploadOpen}
         onOpenChange={setIsUploadOpen}
         onUpload={handleUpload}
+        onCancelUpload={() => uploadController.current?.abort()}
+        onOpenExistingDocument={openExisting}
         onRetry={handleRetryDocument}
         isUploading={isUploading}
         retryingIds={retryingIds}
@@ -679,6 +720,6 @@ export const KnowledgeBasePage: React.FC = () => {
         onClose={() => setDeleteTarget(null)}
         onConfirm={() => void handleConfirmDelete()}
       />
-    </main>
+    </div>
   );
 };
