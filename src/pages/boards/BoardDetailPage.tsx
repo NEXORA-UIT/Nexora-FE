@@ -8,6 +8,7 @@ import {
   ArchivedListsModal,
   BoardDetailHeader,
   BoardDetailToolbar,
+  BoardListView,
   BoardRealtimeStatus,
   BoardMembersDialog,
   BulkCardActionBar,
@@ -261,7 +262,7 @@ export const BoardDetailPage: React.FC = () => {
   const bulkSelection = useBulkCardSelection({
     boardId: board?.id,
     lists: filteredLists,
-    enabled: canBulkManage && activeView === "board",
+    enabled: canBulkManage && (activeView === "board" || activeView === "list"),
     isSubmitting: isBulkSubmitting,
   });
   const unassignableMembers = React.useMemo(() => {
@@ -598,7 +599,18 @@ export const BoardDetailPage: React.FC = () => {
             />
 
             {/* Canvas Views */}
-            {activeView === "calendar" ? (
+            {activeView === "list" ? (
+              <div className="min-h-0 flex-1">
+                <BoardListView
+                  boardId={board.id}
+                  lists={filteredLists}
+                  onCardClick={handleSelectCard}
+                  selectedIds={bulkSelection.selectedIds}
+                  onSelect={canBulkManage && !isEditDisabled ? bulkSelection.setSelectedIds : undefined}
+                  isSubmitting={isBulkSubmitting}
+                />
+              </div>
+            ) : activeView === "calendar" ? (
               <div className="min-h-0 flex-1">
                 <BoardCalendar
                   lists={filteredLists}
@@ -797,7 +809,7 @@ export const BoardDetailPage: React.FC = () => {
           )}
 
           {/* Floating Bulk Card Action Bar */}
-          {canBulkManage && activeView === "board" && (
+          {canBulkManage && (activeView === "board" || activeView === "list") && (
             <BulkCardActionBar
               selectedCount={bulkSelection.selectedCount}
               lists={board.lists}

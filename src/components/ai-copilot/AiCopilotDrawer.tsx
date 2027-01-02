@@ -150,8 +150,8 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({
 
   if (!isOpen && !isProposalsPanelOpen) return null;
 
-  const handleSend = (text: string) => {
-    void sendMessage(text, boardId);
+  const handleSend = (text: string,options?:{githubEnabled:boolean}) => {
+    void sendMessage(text, boardId, options);
   };
 
   const handleExpandToFullPage = () => {

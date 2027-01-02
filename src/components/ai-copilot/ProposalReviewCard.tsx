@@ -230,28 +230,34 @@ export const ProposalReviewCard: React.FC<ProposalReviewCardProps> = ({
           )}
         </div>
 
-        {isActionable && draft.items.length > 0 && proposal.actionType !== "LINK_DEPENDENCIES" && (
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => setIsEditing((prev) => !prev)}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-800"
-            >
-              <Pencil className="h-3 w-3" />
-              {isEditing ? "Done" : "Edit"}
-            </button>
-            {built.isDirty && (
+        {isActionable &&
+          draft.items.length > 0 &&
+          proposal.actionType !== "LINK_DEPENDENCIES" &&
+          proposal.actionType !== "ARCHIVE_CARD" && (
+            <div className="flex items-center gap-1">
               <button
                 type="button"
-                onClick={handleResetEdits}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-700"
-                title="Reset edits"
+                onClick={() => setIsEditing((prev) => !prev)}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-800"
               >
-                <RotateCcw className="h-3 w-3" />
-                Reset
+                <Pencil className="h-3 w-3" />
+                {isEditing ? "Done" : "Edit"}
               </button>
-            )}
-          </div>
+              {built.isDirty && (
+                <button
+                  type="button"
+                  onClick={handleResetEdits}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-700"
+                  title="Reset edits"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  Reset
+                </button>
+              )}
+            </div>
+          )}
+        {isActionable && proposal.actionType === "LINK_DEPENDENCIES" && (
+          <span className="text-[10px] text-neutral-400">Select links to include</span>
         )}
       </div>
 
