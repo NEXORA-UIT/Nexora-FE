@@ -4,11 +4,9 @@ import { useLocation, useNavigate, useParams, useSearchParams } from "react-rout
 import {
   ArrowLeft,
   Clock3,
-  FileText,
   FolderKanban,
   RotateCcw,
   Trash2,
-  UploadCloud,
 } from "lucide-react";
 import { toast } from "sonner";
 import { boardApi } from "@/apis/board.api";
@@ -18,11 +16,11 @@ import { workspaceApi } from "@/apis/workspace.api";
 import {
   DocumentDeleteDialog,
   DocumentPreviewDrawer,
-  DocumentTable,
   DocumentUploadModal,
 } from "@/components/knowledge-base";
 import {
   WikiAiDiffModal,
+  WikiFilesView,
   WikiGraphView,
   WikiHomeView,
   WikiHorizontalHeader,
@@ -213,16 +211,11 @@ export const KnowledgeBasePage: React.FC = () => {
   // Knowledge Base document store
   const {
     documents,
-    isLoading: isDocsLoading,
     isUploading,
     uploadProgress,
     retryingIds,
     activeBoardId,
-    searchQuery,
-    selectedFilterStatus,
-    errorMessage,
     pollingError,
-    accessDenied,
     setActiveBoard,
     clearActiveBoard,
     loadDocuments,
@@ -230,8 +223,6 @@ export const KnowledgeBasePage: React.FC = () => {
     retryDocument,
     deleteDocument,
     cancelRAGQuery,
-    setSearchQuery,
-    setStatusFilter,
     stopPolling,
   } = useKnowledgeBaseStore();
 
@@ -1183,65 +1174,28 @@ export const KnowledgeBasePage: React.FC = () => {
           </section>
         )}
 
-        {/* ZERO-SCROLL FILES TAB (/knowledge/files) */}
+        {/* ZERO-SCROLL WORKSPACE FILES TAB (/knowledge/files) */}
         {!params.pageId && activeRouteTab === "files" && (
-          <section className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <FileText className="h-4 w-4 text-slate-500" aria-hidden="true" />
-                <h2 className="text-sm font-medium text-slate-900">Files</h2>
-                <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] tabular-nums text-slate-600">
-                  {documents.length}
-                </span>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                {activeBoards.length > 0 && (
-                  <select
-                    aria-label="Filter files by board"
-                    value={activeBoardId ?? ""}
-                    onChange={(e) => {
-                      if (e.target.value) setActiveBoard(e.target.value);
-                    }}
-                    className="h-8 rounded-md border border-slate-200 bg-white px-2.5 text-xs text-slate-700 focus:border-[#2563EB] focus:outline-none"
-                  >
-                    {activeBoards.map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {b.name || b.title}
-                      </option>
-                    ))}
-                  </select>
-                )}
-
-                {canManageDocuments && activeBoardId && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={() => setIsUploadOpen(true)}
-                    className="h-8 gap-1.5 rounded-md bg-[#2563EB] px-3 text-xs font-medium text-white shadow-none hover:bg-blue-700"
-                  >
-                    <UploadCloud className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Upload</span>
-                  </Button>
-                )}
-              </div>
-            </div>
-
-            <DocumentTable
-              documents={documents}
-              searchQuery={searchQuery}
-              statusFilter={selectedFilterStatus}
-              onSearchChange={setSearchQuery}
-              onStatusFilterChange={setStatusFilter}
+          <div className="space-y-3">
+            <WikiFilesView
+              workspaceId={resolvedWorkspaceId}
+              boards={activeBoards.map((b) => ({ id: b.id, name: b.name || b.title }))}
               canManage={canManageDocuments}
-              retryingIds={retryingIds}
-              onPreview={(doc) => setPreviewTarget({ document: doc, initialPage: null })}
-              onDownload={(doc) => void handleDownloadDocument(doc)}
-              onRetry={(doc) => void handleRetryDocument(doc)}
-              onRequestDelete={(doc) => setDeleteTarget(doc)}
-              isLoading={isDocsLoading}
-              errorMessage={errorMessage}
-              accessDenied={accessDenied}
+              initialBoardId={searchParams.get("boardId") ?? ""}
+              initialQuery={searchParams.get("q") ?? ""}
+              onUploadClick={() => setIsUploadOpen(true)}
+              onOpenCard={(boardId, cardId) => navigate(getBoardDetailRoute(boardId, cardId))}
+              onOpenFile={(file) => {
+                const matched = documents.find((d) => d.id === file.id);
+                if (matched) {
+                  setPreviewTarget({ document: matched, initialPage: null });
+                } else {
+                  if (file.boardId && file.boardId !== activeBoardId) {
+                    setActiveBoard(file.boardId);
+                  }
+                  void openExisting(file.id);
+                }
+              }}
             />
             {pollingError && activeBoardId && (
               <div
@@ -1260,7 +1214,7 @@ export const KnowledgeBasePage: React.FC = () => {
                 </Button>
               </div>
             )}
-          </section>
+          </div>
         )}
 
         {/* Upload Document Modal */}

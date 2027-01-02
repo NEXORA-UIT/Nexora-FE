@@ -151,7 +151,7 @@ export const DocumentTable: React.FC<DocumentTableProps> = ({
                 {searchQuery || statusFilter !== "ALL"
                   ? "Try clearing filters or search terms."
                   : canManage
-                    ? "Upload project specifications or notes to enable AI RAG citations."
+                    ? "Upload project specifications or notes to make them searchable across your workspace."
                     : "No documents have been uploaded to this board yet."}
               </p>
             </div>
@@ -222,7 +222,7 @@ export const DocumentTable: React.FC<DocumentTableProps> = ({
                       {searchQuery || statusFilter !== "ALL"
                         ? "Try clearing filters or search terms."
                         : canManage
-                          ? "Upload project specifications or notes to enable AI RAG citations."
+                          ? "Upload project specifications or notes to make them searchable across your workspace."
                           : "No documents have been uploaded to this board yet."}
                     </p>
                   </td>

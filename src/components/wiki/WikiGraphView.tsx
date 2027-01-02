@@ -90,10 +90,11 @@ function layoutNodes(nodes: WikiGraphNode[]): Map<string, { x: number; y: number
   const wikiNodes = grouped.get("WIKI_PAGE") ?? [];
   wikiNodes.forEach((node, idx) => {
     const angle = (2 * Math.PI * idx) / Math.max(1, wikiNodes.length) - Math.PI / 2;
-    const radius = wikiNodes.length === 1 ? 0 : 105;
+    const rx = wikiNodes.length === 1 ? 0 : Math.min(250, Math.max(155, wikiNodes.length * 36));
+    const ry = wikiNodes.length === 1 ? 0 : Math.min(165, Math.max(125, wikiNodes.length * 28));
     positions.set(node.id, {
-      x: cx + Math.cos(angle) * radius,
-      y: cy + Math.sin(angle) * radius,
+      x: cx + Math.cos(angle) * rx,
+      y: cy + Math.sin(angle) * ry,
     });
   });
 
@@ -104,8 +105,8 @@ function layoutNodes(nodes: WikiGraphNode[]): Map<string, { x: number; y: number
   ];
   outerNodes.forEach((node, idx) => {
     const angle = (2 * Math.PI * idx) / Math.max(1, outerNodes.length) - Math.PI / 4;
-    const rx = Math.min(340, 220 + outerNodes.length * 6);
-    const ry = Math.min(205, 165 + outerNodes.length * 3);
+    const rx = Math.min(355, 250 + outerNodes.length * 6);
+    const ry = Math.min(220, 185 + outerNodes.length * 3);
     positions.set(node.id, {
       x: cx + Math.cos(angle) * rx,
       y: cy + Math.sin(angle) * ry,
