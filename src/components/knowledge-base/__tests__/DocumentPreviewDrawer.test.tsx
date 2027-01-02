@@ -1,9 +1,13 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import * as React from "react";
+import { fireEvent, render as rtlRender, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/apis/client";
 import { knowledgeBaseApi } from "@/apis/knowledge-base.api";
 import type { KnowledgeDocument } from "@/types/knowledge-base";
 import { DocumentPreviewDrawer, MAX_TEXT_PREVIEW_BYTES } from "../DocumentPreviewDrawer";
+
+const render = (ui: React.ReactElement) => rtlRender(<MemoryRouter>{ui}</MemoryRouter>);
 
 function makeDoc(overrides: Partial<KnowledgeDocument> = {}): KnowledgeDocument {
   return {

@@ -55,6 +55,8 @@ export interface CreateBoardInput {
   description?: string;
   workspaceId: string;
   coverColor?: string;
+  /** Optional column template names created right after board creation. */
+  templateColumns?: string[];
 }
 
 export interface BoardToolbarProps {

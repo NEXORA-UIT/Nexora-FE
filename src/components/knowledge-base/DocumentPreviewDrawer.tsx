@@ -1,4 +1,5 @@
 import * as React from "react";
+import { useNavigate } from "react-router-dom";
 import {
   AlertCircle,
   Clock,
@@ -6,11 +7,13 @@ import {
   FileText,
   Loader2,
   RefreshCw,
+  Sparkles,
   Trash2,
   X,
 } from "lucide-react";
 import { ApiError } from "@/apis/client";
 import { knowledgeBaseApi } from "@/apis/knowledge-base.api";
+import { ROUTES } from "@/constants/routes";
 import { Button } from "@/components/ui/button";
 import {
   DialogContent,
@@ -68,6 +71,7 @@ export const DocumentPreviewDrawer: React.FC<DocumentPreviewDrawerProps> = ({
   onRetry,
   onDelete,
 }) => {
+  const navigate = useNavigate();
   const [isLoading, setIsLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [blobUrl, setBlobUrl] = React.useState<string | null>(null);
@@ -185,6 +189,8 @@ export const DocumentPreviewDrawer: React.FC<DocumentPreviewDrawerProps> = ({
                 <span>{document.fileExtension.toUpperCase()}</span>
                 <span>•</span>
                 <span>{formatBytes(document.fileSize)}</span>
+                <span>•</span>
+                <span>{document.chunkCount ?? 0} chunks</span>
                 {initialPage && initialPage > 0 && isPdf && (
                   <>
                     <span>•</span>
@@ -208,6 +214,21 @@ export const DocumentPreviewDrawer: React.FC<DocumentPreviewDrawerProps> = ({
 
           {/* Actions Bar */}
           <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-neutral-100 bg-neutral-50/70 px-5 py-2.5">
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => {
+                onClose();
+                const params = new URLSearchParams();
+                if (document.boardId) params.set("boardId", document.boardId);
+                params.set("docId", document.id);
+                navigate(`${ROUTES.AI_ASSISTANT}?${params.toString()}`);
+              }}
+              className="h-8 gap-1.5 bg-primary-600 text-xs text-white hover:bg-primary-700"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              Ask AI about this doc
+            </Button>
             <Button
               type="button"
               size="sm"
