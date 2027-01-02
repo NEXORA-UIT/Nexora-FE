@@ -83,9 +83,10 @@ export interface WikiPageViewProps {
 
 function slugifyHeading(text: string): string {
   return text
+    .normalize("NFC")
     .toLowerCase()
     .trim()
-    .replace(/[^a-z0-9\s-]/g, "")
+    .replace(/[^\p{L}\p{N}\s-]/gu, "")
     .replace(/\s+/g, "-");
 }
 
@@ -224,7 +225,10 @@ export const WikiPageView: React.FC<WikiPageViewProps> = ({
     if (viewMode !== "read") return;
     const selection = window.getSelection();
     const raw = selection?.toString().trim() ?? "";
-    if (!raw) return;
+    if (!raw) {
+      setSelectedText("");
+      return;
+    }
     const container = readBodyRef.current;
     if (
       container &&

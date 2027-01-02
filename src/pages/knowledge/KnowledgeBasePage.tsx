@@ -427,16 +427,20 @@ export const KnowledgeBasePage: React.FC = () => {
 
   const handleRequestAiUpdate = async () => {
     if (!resolvedWorkspaceId || !activeWikiPage || isRequestingAiUpdate) return;
+    const targetWsId = resolvedWorkspaceId;
+    const targetPageId = activeWikiPage.id;
     setIsRequestingAiUpdate(true);
     try {
-      const enqueued = await wikiApi.requestAiUpdate(resolvedWorkspaceId, activeWikiPage.id);
+      const enqueued = await wikiApi.requestAiUpdate(targetWsId, targetPageId);
       let resolvedProposalId: string | undefined;
+      let jobCompleted = false;
 
       for (let attempt = 0; attempt < 20; attempt += 1) {
         if (!isMountedRef.current) return;
-        const job = await wikiApi.getJob(enqueued.jobId);
+        const job = await wikiApi.getJob(targetWsId, enqueued.jobId);
         if (job.status === "COMPLETED") {
           resolvedProposalId = job.resultJson?.proposalId;
+          jobCompleted = true;
           break;
         }
         if (job.status === "FAILED" || job.status === "CANCELLED") {
@@ -446,20 +450,31 @@ export const KnowledgeBasePage: React.FC = () => {
       }
 
       if (!isMountedRef.current) return;
-      const proposals = await wikiApi.getPageProposals(resolvedWorkspaceId, activeWikiPage.id);
-      const matched =
-        (resolvedProposalId ? proposals.find((p) => p.id === resolvedProposalId) : undefined) ??
-        proposals.find((p) => p.status === "PENDING");
-
-      if (!matched) {
+      if (!jobCompleted) {
         toast.info("AI update draft is still processing. Check back shortly.");
         return;
       }
-      setActiveProposal(matched);
-      setIsDiffModalOpen(true);
+
+      const proposals = await wikiApi.getPageProposals(targetWsId, targetPageId);
+      const matched = resolvedProposalId
+        ? proposals.find((p) => p.id === resolvedProposalId)
+        : undefined;
+
+      if (!matched) {
+        toast.info("AI update draft finished without a pending proposal.");
+        return;
+      }
+      if (isMountedRef.current) {
+        setActiveProposal(matched);
+        setIsDiffModalOpen(true);
+      }
     } catch (err) {
       if (isMountedRef.current) {
-        toast.error(getUserFacingApiError(err, "Failed to generate AI update draft."));
+        const message =
+          err instanceof Error && err.message
+            ? err.message
+            : getUserFacingApiError(err, "Failed to generate AI update draft.");
+        toast.error(message);
       }
     } finally {
       if (isMountedRef.current) {
@@ -470,12 +485,16 @@ export const KnowledgeBasePage: React.FC = () => {
 
   const handleDismissStale = async () => {
     if (!resolvedWorkspaceId || !activeWikiPage) return;
+    const targetWsId = resolvedWorkspaceId;
+    const targetPageId = activeWikiPage.id;
     try {
-      await wikiApi.dismissStale(resolvedWorkspaceId, activeWikiPage.id);
+      await wikiApi.dismissStale(targetWsId, targetPageId);
       setActiveWikiPage((prev) =>
-        prev ? { ...prev, isPotentiallyStale: false, staleReason: null } : prev
+        prev && prev.id === targetPageId
+          ? { ...prev, isPotentiallyStale: false, staleReason: null }
+          : prev
       );
-      void loadWikiTree(resolvedWorkspaceId);
+      void loadWikiTree(targetWsId);
       toast.success("Stale flag dismissed.");
     } catch (err) {
       toast.error(getUserFacingApiError(err, "Could not dismiss stale flag."));
@@ -484,16 +503,16 @@ export const KnowledgeBasePage: React.FC = () => {
 
   const handleApproveProposal = async (proposalId: string) => {
     if (!resolvedWorkspaceId) return;
-    const res = await wikiApi.decideProposal(resolvedWorkspaceId, proposalId, {
+    const targetWsId = resolvedWorkspaceId;
+    const targetPageId = activeWikiPage?.id;
+    await wikiApi.decideProposal(targetWsId, proposalId, {
       decision: "APPROVE",
     });
-    if (res.page) {
-      setActiveWikiPage((prev) => (prev ? { ...prev, ...res.page } : res.page!));
-    } else if (activeWikiPage) {
-      const refreshed = await wikiApi.getPage(resolvedWorkspaceId, activeWikiPage.id);
-      setActiveWikiPage(refreshed);
+    if (targetPageId) {
+      const refreshed = await wikiApi.getPage(targetWsId, targetPageId);
+      setActiveWikiPage((prev) => (prev?.id === targetPageId ? refreshed : prev));
     }
-    void loadWikiTree(resolvedWorkspaceId);
+    void loadWikiTree(targetWsId);
     setIsDiffModalOpen(false);
     setActiveProposal(null);
     toast.success("AI update approved and applied.");

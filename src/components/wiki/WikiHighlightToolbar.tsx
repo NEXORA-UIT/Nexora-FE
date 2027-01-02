@@ -34,11 +34,23 @@ export const WikiHighlightToolbar: React.FC<WikiHighlightToolbarProps> = ({
 
   React.useEffect(() => {
     if (!isCreateOpen) return;
+    const quoted = selectedText
+      .trim()
+      .split("\n")
+      .map((line) => `> ${line}`)
+      .join("\n");
     setTitle(selectedText.trim().slice(0, 100));
-    setDescription(`> ${selectedText.trim()}\n\nFrom wiki: [[${pageSlug}]]`);
-    const nextBoard = boardId || boards[0]?.id || "";
-    setBoardId(nextBoard);
-  }, [isCreateOpen, selectedText, pageSlug, boardId, boards]);
+    setDescription(`${quoted}\n\nFrom wiki: [[${pageSlug}]]`);
+    setBoardId((current) => current || boards[0]?.id || "");
+    // Intentionally exclude boardId/boards so switching boards doesn't wipe typed draft
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isCreateOpen, selectedText, pageSlug]);
+
+  React.useEffect(() => {
+    setBoardId((current) =>
+      boards.some((b) => b.id === current) ? current : (boards[0]?.id ?? "")
+    );
+  }, [boards]);
 
   React.useEffect(() => {
     if (!isCreateOpen || !boardId) {
@@ -67,7 +79,12 @@ export const WikiHighlightToolbar: React.FC<WikiHighlightToolbarProps> = ({
   }, [isCreateOpen, boardId]);
 
   const handleCopyQuote = async () => {
-    const formatted = `> ${selectedText.trim()}\n\nFrom wiki: [[${pageSlug}]]`;
+    const quoted = selectedText
+      .trim()
+      .split("\n")
+      .map((line) => `> ${line}`)
+      .join("\n");
+    const formatted = `${quoted}\n\nFrom wiki: [[${pageSlug}]]`;
     try {
       await navigator.clipboard.writeText(formatted);
       toast.success("Quote copied to clipboard.");
