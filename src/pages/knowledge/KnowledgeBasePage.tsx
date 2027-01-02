@@ -96,9 +96,10 @@ export const KnowledgeBasePage: React.FC = () => {
       const qs = next.toString();
       navigate(`${ROUTES.WIKI_PAGES}/${encodeURIComponent(legacyPageId)}${qs ? `?${qs}` : ""}`, {
         replace: true,
+        state: urlHighlight ? { highlightSnippet: urlHighlight } : undefined,
       });
     }
-  }, [location.pathname, searchParams, urlAnchor, urlProposalId, navigate]);
+  }, [location.pathname, searchParams, urlAnchor, urlProposalId, urlHighlight, navigate]);
 
   React.useEffect(() => {
     isMountedRef.current = true;
@@ -121,7 +122,8 @@ export const KnowledgeBasePage: React.FC = () => {
   // Living Wiki shell states
   const [wikiView, setWikiView] = React.useState<WikiActiveView>({ kind: "home" });
   const [wikiSearch, setWikiSearch] = React.useState("");
-  const [pinnedIds, setPinnedIds] = React.useState<Set<string>>(new Set());
+  const [pinOverrides, setPinOverrides] = React.useState<Record<string, boolean>>({});
+  const [pageRetryNonce, setPageRetryNonce] = React.useState(0);
 
   const navigateToWikiView = React.useCallback(
     (view: WikiActiveView) => {
@@ -166,8 +168,12 @@ export const KnowledgeBasePage: React.FC = () => {
   const [trashPages, setTrashPages] = React.useState<WikiPageSummary[]>([]);
   const [graphData, setGraphData] = React.useState<WikiGraphResponse | null>(null);
   const [activeWikiPage, setActiveWikiPage] = React.useState<WikiPageDetail | null>(null);
-  const [treeFailed,setTreeFailed]=React.useState(false);
-  const [pageFailed,setPageFailed]=React.useState(false);
+  const [treeFailed, setTreeFailed] = React.useState(false);
+  const [pageFailed, setPageFailed] = React.useState(false);
+  const [trashFailed, setTrashFailed] = React.useState(false);
+  const [graphFailed, setGraphFailed] = React.useState(false);
+  const [trashRetryNonce, setTrashRetryNonce] = React.useState(0);
+  const [graphRetryNonce, setGraphRetryNonce] = React.useState(0);
   const [isWikiTreeLoading, setIsWikiTreeLoading] = React.useState(false);
   const [isSeedingWiki, setIsSeedingWiki] = React.useState(false);
   const [isCreatingWikiPage, setIsCreatingWikiPage] = React.useState(false);
@@ -175,12 +181,6 @@ export const KnowledgeBasePage: React.FC = () => {
   const [isRequestingAiUpdate, setIsRequestingAiUpdate] = React.useState(false);
   const [activeProposal, setActiveProposal] = React.useState<WikiProposal | null>(null);
   const [isDiffModalOpen, setIsDiffModalOpen] = React.useState(false);
-
-  React.useEffect(() => {
-    if (urlPageId) {
-      setWikiView({ kind: "page", pageId: urlPageId });
-    }
-  }, [urlPageId]);
 
   // Playbook states (static guides)
   const [selectedArticle, setSelectedArticle] = React.useState<KnowledgeBaseArticle | null>(null);
@@ -254,22 +254,57 @@ export const KnowledgeBasePage: React.FC = () => {
   );
   const resolvedWorkspaceId = activeBoard?.workspaceId || workspace?.id || "";
 
-  // Hydrate per-workspace pinned wiki pages from localStorage
+  // Hydrate per-workspace pin overrides from localStorage
   React.useEffect(() => {
     if (!resolvedWorkspaceId) {
-      setPinnedIds(new Set());
+      setPinOverrides({});
       return;
     }
     try {
-      const raw = localStorage.getItem(`nexora:wiki:pins:${resolvedWorkspaceId}`);
-      const parsed = raw ? (JSON.parse(raw) as unknown) : [];
-      setPinnedIds(
-        new Set(Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === "string") : [])
-      );
+      const raw = localStorage.getItem(`nexora:wiki:pin-overrides:${resolvedWorkspaceId}`);
+      const parsed = raw ? (JSON.parse(raw) as unknown) : {};
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        setPinOverrides(parsed as Record<string, boolean>);
+      } else {
+        setPinOverrides({});
+      }
     } catch {
-      setPinnedIds(new Set());
+      setPinOverrides({});
     }
   }, [resolvedWorkspaceId]);
+
+  const effectivePinnedIds = React.useMemo(() => {
+    const all = [...workspacePages, ...boardSpaces.flatMap((s) => s.pages)];
+    const set = new Set<string>();
+    for (const p of all) {
+      const override = pinOverrides[p.id];
+      if (override !== undefined ? override : p.isPinned) {
+        set.add(p.id);
+      }
+    }
+    return set;
+  }, [workspacePages, boardSpaces, pinOverrides]);
+
+  const handleTogglePin = React.useCallback(
+    (pageId: string) => {
+      const isCurrentlyPinned = effectivePinnedIds.has(pageId);
+      setPinOverrides((prev) => {
+        const next = { ...prev, [pageId]: !isCurrentlyPinned };
+        try {
+          if (resolvedWorkspaceId) {
+            localStorage.setItem(
+              `nexora:wiki:pin-overrides:${resolvedWorkspaceId}`,
+              JSON.stringify(next)
+            );
+          }
+        } catch {
+          // Ignore storage quota errors
+        }
+        return next;
+      });
+    },
+    [effectivePinnedIds, resolvedWorkspaceId]
+  );
 
   // Resolve workspace membership even when there are no active boards. Board PM
   // permissions remain scoped to the selected active board.
@@ -352,6 +387,8 @@ export const KnowledgeBasePage: React.FC = () => {
   }, []);
 
   const prevWikiWorkspaceRef = React.useRef<string>("");
+  const currentRouteParamsRef = React.useRef({ pageId: params.pageId, boardId: params.boardId });
+  currentRouteParamsRef.current = { pageId: params.pageId, boardId: params.boardId };
   React.useEffect(() => {
     if (!resolvedWorkspaceId) {
       wikiTreeRequestRef.current += 1;
@@ -373,34 +410,47 @@ export const KnowledgeBasePage: React.FC = () => {
     setGraphData(null);
     if (workspaceChanged) {
       setWikiView({ kind: "home" });
-      if (params.pageId) navigate(ROUTES.KNOWLEDGE_BASE, { replace: true });
+      if (currentRouteParamsRef.current.pageId || currentRouteParamsRef.current.boardId) {
+        navigate(ROUTES.KNOWLEDGE_BASE, { replace: true });
+      }
     }
     void loadWikiTree(resolvedWorkspaceId);
-  }, [resolvedWorkspaceId, loadWikiTree, params.pageId, navigate]);
+    // Intentionally exclude params/navigate so navigating between pages never refetches the tree
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resolvedWorkspaceId, loadWikiTree]);
 
   React.useEffect(() => {
     if (!resolvedWorkspaceId) return;
     let cancelled = false;
     if (wikiView.kind === "trash") {
+      setTrashFailed(false);
       void wikiApi
         .getTrash(resolvedWorkspaceId)
         .then((pages) => {
           if (!cancelled) setTrashPages(pages);
         })
         .catch(() => {
-          if (!cancelled) setTrashPages([]);
+          if (!cancelled) {
+            setTrashFailed(true);
+            setTrashPages([]);
+          }
         });
     } else if (wikiView.kind === "graph") {
+      setGraphFailed(false);
       void wikiApi
         .getGraph(resolvedWorkspaceId)
         .then((graph) => {
           if (!cancelled) setGraphData(graph);
         })
         .catch(() => {
-          if (!cancelled) setGraphData({ nodes: [], edges: [] });
+          if (!cancelled) {
+            setGraphFailed(true);
+            setGraphData({ nodes: [], edges: [] });
+          }
         });
     } else if (wikiView.kind === "page") {
-      setActiveWikiPage(null);setPageFailed(false);
+      setActiveWikiPage(null);
+      setPageFailed(false);
       void wikiApi
         .getPage(resolvedWorkspaceId, wikiView.pageId)
         .then((page) => {
@@ -416,7 +466,7 @@ export const KnowledgeBasePage: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [resolvedWorkspaceId, wikiView]);
+  }, [resolvedWorkspaceId, wikiView, pageRetryNonce, trashRetryNonce, graphRetryNonce]);
 
   React.useEffect(() => {
     if (!urlProposalId || !urlPageId || !resolvedWorkspaceId) return;
@@ -431,7 +481,9 @@ export const KnowledgeBasePage: React.FC = () => {
           setIsDiffModalOpen(true);
         }
       })
-      .catch(() => undefined);
+      .catch((err) => {
+        if (!cancelled) toast.error(getUserFacingApiError(err, "Could not load proposal."));
+      });
     return () => {
       cancelled = true;
     };
@@ -488,7 +540,9 @@ export const KnowledgeBasePage: React.FC = () => {
         .then((page) => {
           if (!cancelled) setActiveWikiPage((prev) => (prev?.id === targetPageId ? page : prev));
         })
-        .catch(() => undefined);
+        .catch((err) => {
+        if (!cancelled) toast.error(getUserFacingApiError(err, "Could not load proposal."));
+      });
     }, 3000);
     return () => {
       cancelled = true;
@@ -586,6 +640,12 @@ export const KnowledgeBasePage: React.FC = () => {
     void loadWikiTree(targetWsId);
     setIsDiffModalOpen(false);
     setActiveProposal(null);
+    if (searchParams.has("proposalId")) {
+      const next = new URLSearchParams(searchParams);
+      next.delete("proposalId");
+      const qs = next.toString();
+      navigate(`${location.pathname}${qs ? `?${qs}` : ""}`, { replace: true });
+    }
     toast.success("AI update approved and applied.");
   };
 
@@ -594,6 +654,12 @@ export const KnowledgeBasePage: React.FC = () => {
     await wikiApi.decideProposal(resolvedWorkspaceId, proposalId, { decision: "REJECT" });
     setIsDiffModalOpen(false);
     setActiveProposal(null);
+    if (searchParams.has("proposalId")) {
+      const next = new URLSearchParams(searchParams);
+      next.delete("proposalId");
+      const qs = next.toString();
+      navigate(`${location.pathname}${qs ? `?${qs}` : ""}`, { replace: true });
+    }
     toast.success("AI proposal rejected.");
   };
 
@@ -695,7 +761,11 @@ export const KnowledgeBasePage: React.FC = () => {
     return match?.boardName || "Board Space";
   }, [activeWikiPage, boardSpaces]);
 
-  useCreateIntent("upload",Boolean(activeBoardId && canManageDocuments),()=>{setActiveTab("rag");setIsUploadOpen(true);});
+  useCreateIntent("upload", Boolean(activeBoardId && canManageDocuments), () => {
+    setActiveTab("rag");
+    navigate(ROUTES.WIKI_FILES);
+    setIsUploadOpen(true);
+  });
   // Keep previewTarget document synced with latest store updates (e.g. after Retry)
   const activePreviewDocument = React.useMemo(() => {
     if (!previewTarget) return null;
@@ -865,7 +935,7 @@ export const KnowledgeBasePage: React.FC = () => {
                 variant="outline"
                 size="sm"
                 className="mt-3"
-                onClick={() => setWikiView({ kind: "page", pageId: params.pageId! })}
+                onClick={() => setPageRetryNonce((n) => n + 1)}
               >
                 Retry
               </Button>
@@ -941,7 +1011,13 @@ export const KnowledgeBasePage: React.FC = () => {
                 )
             }
             highlightAnchor={urlPageId === activeWikiPage.id ? urlAnchor : null}
-            highlightSnippet={urlPageId === activeWikiPage.id ? urlHighlight : null}
+            highlightSnippet={
+              urlPageId === activeWikiPage.id
+                ? (urlHighlight ??
+                    (location.state as { highlightSnippet?: string } | null)?.highlightSnippet ??
+                    null)
+                : null
+            }
           />
         )}
 
@@ -950,26 +1026,9 @@ export const KnowledgeBasePage: React.FC = () => {
           <WikiHomeView
             workspacePages={workspacePages}
             boardSpaces={boardSpaces}
-            pinnedIds={pinnedIds}
+            pinnedIds={effectivePinnedIds}
             searchQuery={wikiSearch}
-            onTogglePin={(pageId) => {
-              setPinnedIds((prev) => {
-                const next = new Set(prev);
-                if (next.has(pageId)) next.delete(pageId);
-                else next.add(pageId);
-                try {
-                  if (resolvedWorkspaceId) {
-                    localStorage.setItem(
-                      `nexora:wiki:pins:${resolvedWorkspaceId}`,
-                      JSON.stringify(Array.from(next))
-                    );
-                  }
-                } catch {
-                  // Ignore storage quota errors
-                }
-                return next;
-              });
-            }}
+            onTogglePin={handleTogglePin}
             onOpenPage={(pageId) => navigateToWikiView({ kind: "page", pageId })}
             onOpenSpace={(boardId) => navigate(`${ROUTES.WIKI_SPACES}/${encodeURIComponent(boardId)}`)}
             onUseSuggestedStructure={handleUseSuggestedStructure}
@@ -985,26 +1044,9 @@ export const KnowledgeBasePage: React.FC = () => {
             workspacePages={workspacePages}
             boardSpaces={boardSpaces}
             currentUserId={currentUserId}
-            pinnedIds={pinnedIds}
+            pinnedIds={effectivePinnedIds}
             searchQuery={wikiSearch}
-            onTogglePin={(pageId) => {
-              setPinnedIds((prev) => {
-                const next = new Set(prev);
-                if (next.has(pageId)) next.delete(pageId);
-                else next.add(pageId);
-                try {
-                  if (resolvedWorkspaceId) {
-                    localStorage.setItem(
-                      `nexora:wiki:pins:${resolvedWorkspaceId}`,
-                      JSON.stringify(Array.from(next))
-                    );
-                  }
-                } catch {
-                  // Ignore storage quota errors
-                }
-                return next;
-              });
-            }}
+            onTogglePin={handleTogglePin}
             onOpenPage={(pageId) => navigateToWikiView({ kind: "page", pageId })}
             onNewPage={resolvedWorkspaceId ? () => void handleCreateBlankWikiPage() : undefined}
           />
@@ -1036,16 +1078,9 @@ export const KnowledgeBasePage: React.FC = () => {
                     workspacePages={[]}
                     boardSpaces={[space]}
                     currentUserId={currentUserId}
-                    pinnedIds={pinnedIds}
+                    pinnedIds={effectivePinnedIds}
                     searchQuery={wikiSearch}
-                    onTogglePin={(pageId) => {
-                      setPinnedIds((prev) => {
-                        const next = new Set(prev);
-                        if (next.has(pageId)) next.delete(pageId);
-                        else next.add(pageId);
-                        return next;
-                      });
-                    }}
+                    onTogglePin={handleTogglePin}
                     onOpenPage={(pageId) => navigateToWikiView({ kind: "page", pageId })}
                   />
                 );
@@ -1090,13 +1125,29 @@ export const KnowledgeBasePage: React.FC = () => {
 
         {/* INTERACTIVE KNOWLEDGE GRAPH VIEW (/knowledge/graph) */}
         {!params.pageId && activeRouteTab === "graph" && (
-          <WikiGraphView
-            nodes={graphData?.nodes ?? []}
-            edges={graphData?.edges ?? []}
-            onOpenWikiPage={(pageId) => navigateToWikiView({ kind: "page", pageId })}
-            onOpenBoardCard={(boardId, cardId) => navigate(getBoardDetailRoute(boardId, cardId))}
-            onOpenDocuments={() => navigateToTab("files")}
-          />
+          graphFailed ? (
+            <div
+              role="alert"
+              className="flex items-center justify-between gap-2 rounded-lg border border-error-200 bg-error-50 px-3.5 py-2.5 text-xs text-error-700"
+            >
+              <span>Could not load knowledge graph.</span>
+              <button
+                type="button"
+                className="font-medium underline"
+                onClick={() => setGraphRetryNonce((n) => n + 1)}
+              >
+                Retry
+              </button>
+            </div>
+          ) : (
+            <WikiGraphView
+              nodes={graphData?.nodes ?? []}
+              edges={graphData?.edges ?? []}
+              onOpenWikiPage={(pageId) => navigateToWikiView({ kind: "page", pageId })}
+              onOpenBoardCard={(boardId, cardId) => navigate(getBoardDetailRoute(boardId, cardId))}
+              onOpenDocuments={() => navigateToTab("files")}
+            />
+          )
         )}
 
         {/* TRASH VIEW (/knowledge/trash) */}
@@ -1106,7 +1157,21 @@ export const KnowledgeBasePage: React.FC = () => {
               <Trash2 className="h-4 w-4 text-slate-500" aria-hidden="true" />
               <h2 className="text-sm font-medium text-slate-900">Trash</h2>
             </div>
-            {trashPages.length === 0 ? (
+            {trashFailed ? (
+              <div
+                role="alert"
+                className="flex items-center justify-between gap-2 rounded-lg border border-error-200 bg-error-50 px-3.5 py-2.5 text-xs text-error-700"
+              >
+                <span>Could not load trash pages.</span>
+                <button
+                  type="button"
+                  className="font-medium underline"
+                  onClick={() => setTrashRetryNonce((n) => n + 1)}
+                >
+                  Retry
+                </button>
+              </div>
+            ) : trashPages.length === 0 ? (
               <p className="rounded-lg border border-slate-200/80 bg-slate-50 px-4 py-8 text-center text-sm text-slate-500">
                 Trash is empty.
               </p>
@@ -1255,7 +1320,7 @@ export const KnowledgeBasePage: React.FC = () => {
         }
         onOpenConvertedPage={(pageId) => {
           void loadWikiTree(resolvedWorkspaceId);
-          setWikiView({ kind: "page", pageId });
+          navigateToWikiView({ kind: "page", pageId });
           toast.success("Document converted to Wiki page.");
         }}
       />

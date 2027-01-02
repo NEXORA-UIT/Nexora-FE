@@ -66,7 +66,7 @@ export const WikiPagesView: React.FC<WikiPagesViewProps> = ({
 
   const filteredPages = React.useMemo(() => {
     return allPages.filter((page) => {
-      if (filter === "pinned" && !pinnedIds.has(page.id) && !page.isPinned) return false;
+      if (filter === "pinned" && !pinnedIds.has(page.id)) return false;
       if (filter === "mine" && (!currentUserId || page.createdBy !== currentUserId)) return false;
       if (filter === "unlinked" && page.boardId) return false;
       if (normalizedQuery) {
@@ -118,7 +118,7 @@ export const WikiPagesView: React.FC<WikiPagesViewProps> = ({
     const children = childrenByParent.get(page.id) ?? [];
     const hasChildren = children.length > 0;
     const isCollapsed = collapsedIds.has(page.id);
-    const isPinned = pinnedIds.has(page.id) || page.isPinned;
+    const isPinned = pinnedIds.has(page.id);
     const scopeLabel = page.boardId ? scopeByBoardId.get(page.boardId) || "Board" : "Workspace";
 
     return (
@@ -131,6 +131,7 @@ export const WikiPagesView: React.FC<WikiPagesViewProps> = ({
             {hasChildren ? (
               <button
                 type="button"
+                aria-expanded={!isCollapsed}
                 aria-label={isCollapsed ? `Expand ${page.title}` : `Collapse ${page.title}`}
                 onClick={() => toggleCollapse(page.id)}
                 className="rounded p-0.5 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700"
