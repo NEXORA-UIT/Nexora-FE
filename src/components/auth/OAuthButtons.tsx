@@ -36,7 +36,7 @@ export const OAuthButtons: React.FC<OAuthButtonsProps> = ({
       if (err instanceof ApiError) {
         if (err.status === 503 || err.code === "OAUTH_NOT_CONFIGURED") {
           setErrorMessage(
-            "Google OAuth is not configured on the server. Please verify GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in backend configuration."
+            "Google sign-in is temporarily unavailable. Please try again later or use your email and password."
           );
         } else {
           setErrorMessage(getUserFacingApiError(err, "Failed to initiate Google sign-in."));
@@ -63,7 +63,7 @@ export const OAuthButtons: React.FC<OAuthButtonsProps> = ({
       if (err instanceof ApiError) {
         if (err.status === 503 || err.code === "OAUTH_NOT_CONFIGURED") {
           setErrorMessage(
-            "GitHub OAuth is not configured on the server. Please verify GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET in backend configuration."
+            "GitHub sign-in is temporarily unavailable. Please try again later or use your email and password."
           );
         } else {
           setErrorMessage(getUserFacingApiError(err, "Failed to initiate GitHub sign-in."));

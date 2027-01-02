@@ -21,7 +21,7 @@ export const AppLayout: React.FC<AppLayoutProps> = () => {
         <Sidebar />
 
         {/* Scrollable Main Content Area */}
-        <main className="flex-1 overflow-y-auto p-4 pb-24 sm:p-6 sm:pb-24 md:p-8">
+        <main className="flex-1 overflow-y-auto p-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:p-6 sm:pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:p-8 md:pb-8">
           <div className="mx-auto max-w-7xl">
             <Outlet />
           </div>

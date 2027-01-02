@@ -1,6 +1,7 @@
 import * as React from "react";
 import { ArrowRight, BookOpen, CalendarDays, CircleHelp, Layers3, ListChecks, UsersRound } from "lucide-react";
 import { Link } from "react-router-dom";
+import { useAuthStore } from "@/stores/auth.store";
 import { ROUTES } from "@/constants/routes";
 import { HELP_FAQS } from "./help-content";
 
@@ -36,6 +37,7 @@ const GUIDES = [
 ];
 
 export const HelpPage: React.FC = () => {
+  const signedIn = useAuthStore(s => s.isAuthenticated && Boolean(s.accessToken));
   const [openFaq, setOpenFaq] = React.useState<number | null>(null);
 
   return (
@@ -59,7 +61,7 @@ export const HelpPage: React.FC = () => {
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           {GUIDES.map(({ title, description, href, icon: Icon, tone }) => (
-            <Link key={title} to={href} aria-label={title} className="group flex items-start gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 sm:p-6">
+            <Link key={title} to={signedIn ? href : ROUTES.LOGIN} aria-label={signedIn ? title : "Sign in to open " + title} className="group flex items-start gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 sm:p-6">
               <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${tone}`}>
                 <Icon aria-hidden="true" className="h-5 w-5" />
               </span>
@@ -67,7 +69,7 @@ export const HelpPage: React.FC = () => {
                 <span className="flex items-center justify-between gap-3 text-base font-semibold text-slate-900 group-hover:text-blue-700">
                   {title}<ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0 text-blue-600 transition-transform group-hover:translate-x-1" />
                 </span>
-                <span className="mt-2 block text-sm leading-6 text-slate-600">{description}</span>
+                <span className="mt-2 block text-sm leading-6 text-slate-600">{description}</span>{!signedIn && <span className="text-xs font-medium text-primary-700">Sign in to open</span>}
               </span>
             </Link>
           ))}
