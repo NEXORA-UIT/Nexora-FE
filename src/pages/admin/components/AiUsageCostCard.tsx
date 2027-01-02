@@ -56,7 +56,7 @@ export function AiUsageCostCard() {
         </div>
       ) : (
         <>
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid gap-4 lg:grid-cols-2">
             <div className="rounded-lg border border-neutral-200/80 bg-neutral-50/40 p-5 dark:border-neutral-800/80 dark:bg-neutral-900/50">
               <div className="mb-3.5 flex items-center justify-between text-xs font-medium text-neutral-500 dark:text-neutral-400">
                 <span>Last 24 hours</span>
@@ -69,7 +69,7 @@ export function AiUsageCostCard() {
                   </span>
                 ) : null}
               </div>
-              <div className="grid grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div>
                   <div className="text-xs text-neutral-500 dark:text-neutral-400">Requests</div>
                   <div className="mt-1 text-lg font-medium tabular-nums tracking-tight text-neutral-900 dark:text-neutral-50">
@@ -105,7 +105,7 @@ export function AiUsageCostCard() {
                   </span>
                 ) : null}
               </div>
-              <div className="grid grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div>
                   <div className="text-xs text-neutral-500 dark:text-neutral-400">Requests</div>
                   <div className="mt-1 text-lg font-medium tabular-nums tracking-tight text-neutral-900 dark:text-neutral-50">
