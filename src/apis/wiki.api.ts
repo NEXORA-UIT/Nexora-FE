@@ -250,6 +250,13 @@ export const wikiApi = {
       sourceType?: string;
       sourceCardId?: string | null;
       sourceCardKey?: string | null;
+      usedInCount?: number;
+      sources?: Array<{
+        type?: string;
+        cardId?: string | null;
+        cardKey?: string | null;
+        attachmentId?: string | null;
+      }>;
       createdAt?: string;
       updatedAt?: string;
     }>;
@@ -269,12 +276,29 @@ export const wikiApi = {
           sourceType?: string;
           sourceCardId?: string | null;
           sourceCardKey?: string | null;
+          usedInCount?: number;
+          sources?: Array<{
+            type?: string;
+            cardId?: string | null;
+            cardKey?: string | null;
+            attachmentId?: string | null;
+          }>;
           createdAt?: string;
           updatedAt?: string;
         }>;
         total: number;
       }>
     >(`/workspaces/${wsId}/files`, { params });
+    return response.data.data;
+  },
+
+  async retryWorkspaceFile(
+    wsId: string,
+    documentId: string
+  ): Promise<{ id: string; status: string }> {
+    const response = await apiClient.post<ApiSuccessResponse<{ id: string; status: string }>>(
+      `/workspaces/${wsId}/files/${documentId}/retry`
+    );
     return response.data.data;
   },
 

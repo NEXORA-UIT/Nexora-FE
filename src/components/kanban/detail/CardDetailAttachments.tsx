@@ -10,6 +10,7 @@ import {
   Loader2,
   AlertCircle,
   RotateCcw,
+  ExternalLink,
 } from "lucide-react";
 import type { KanbanCard, CardAttachment } from "@/types";
 import { formatFileSize } from "@/utils/format";
@@ -29,6 +30,13 @@ export interface CardDetailAttachmentsProps {
 }
 
 const ALLOWED_EXTENSIONS = [".pdf", ".docx", ".txt", ".png", ".jpg", ".jpeg"];
+const WIKI_INDEXABLE_EXTENSIONS = new Set([".pdf", ".docx", ".md", ".txt"]);
+
+function isWikiIndexable(fileName: string): boolean {
+  const dotIdx = fileName.lastIndexOf(".");
+  if (dotIdx < 0) return false;
+  return WIKI_INDEXABLE_EXTENSIONS.has(fileName.slice(dotIdx).toLowerCase());
+}
 const IMAGE_THUMBNAIL_EXTENSIONS = new Set(["png", "jpg", "jpeg", "webp"]);
 const MAX_FILE_SIZE = 25 * 1024 * 1024; // 25 MB
 const MAX_THUMBNAIL_BYTES = 5 * 1024 * 1024; // 5 MB
@@ -330,8 +338,18 @@ export const CardDetailAttachments: React.FC<CardDetailAttachmentsProps> = ({
                     </p>
                   </div>
 
-                  {/* Actions: Download & Delete */}
+                  {/* Actions: Wiki Files link, Download & Delete */}
                   <div className="flex items-center gap-1 shrink-0">
+                    {isWikiIndexable(att.fileName) && (
+                      <a
+                        href={`/knowledge/files?boardId=${encodeURIComponent(card.boardId ?? "")}&q=${encodeURIComponent(att.fileName)}`}
+                        className="inline-flex items-center gap-1 rounded px-1.5 py-1 text-[10px] font-medium text-slate-500 hover:bg-slate-100 hover:text-[#2563EB]"
+                        title="View in Wiki Files"
+                      >
+                        <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                        <span className="hidden sm:inline">View in Wiki Files</span>
+                      </a>
+                    )}
                     {onDownloadAttachment && (
                       <button
                         type="button"
