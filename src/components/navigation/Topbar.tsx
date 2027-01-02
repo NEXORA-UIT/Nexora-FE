@@ -1,6 +1,18 @@
 import * as React from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Plus, Sparkles, ChevronDown, Layers, LogOut, Menu } from "lucide-react";
+import {
+  Plus,
+  Sparkles,
+  ChevronDown,
+  Layers,
+  LogOut,
+  Menu,
+  Check,
+  LayoutGrid,
+  StickyNote,
+  FileUp,
+  Search,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ROUTES } from "@/constants/routes";
 import { useLogout } from "@/hooks/useLogout";
@@ -9,6 +21,14 @@ import { UserMenu } from "./UserMenu";
 import { MobileNavDrawer } from "./MobileNavDrawer";
 import nexoraLogoSrc from "@/assets/logo/logo.png";
 import { NotificationCenter } from "./NotificationCenter";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   DialogBody,
   DialogContent,
@@ -25,6 +45,9 @@ export const Topbar: React.FC = () => {
   const [isDrawerOpen, setIsDrawerOpen] = React.useState(false);
 
   const { logout, isLoggingOut } = useLogout();
+  const workspaces = useWorkspaceStore((state) => state.workspaces);
+  const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
+  const setActiveWorkspaceId = useWorkspaceStore((state) => state.setActiveWorkspaceId);
   const activeWorkspace = useWorkspaceStore((state) => state.getActiveWorkspace());
 
   const handleConfirmLogout = async () => {
@@ -40,7 +63,7 @@ export const Topbar: React.FC = () => {
         <button
           type="button"
           onClick={() => setIsDrawerOpen(true)}
-          className="flex h-9 w-9 items-center justify-center rounded-lg text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900 transition-colors md:hidden"
+          className="flex h-9 w-9 items-center justify-center rounded-lg text-neutral-600 transition-colors hover:bg-neutral-100 hover:text-neutral-900 md:hidden"
           aria-label="Open navigation menu"
         >
           <Menu className="h-5 w-5" />
@@ -57,33 +80,120 @@ export const Topbar: React.FC = () => {
         {/* Subtle Divider */}
         <div className="hidden h-4 w-px bg-neutral-200 sm:block" />
 
-        {/* Workspace Dropdown Button */}
-        <button
-          type="button"
-          className="hidden max-w-[200px] items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-semibold text-neutral-700 transition-colors hover:bg-neutral-100 sm:flex"
-          onClick={() => navigate(ROUTES.BOARDS)}
-          title={`Active Workspace: ${activeWorkspace?.name || "None"}`}
-        >
-          <Layers className="text-primary-600 h-3.5 w-3.5 shrink-0" />
-          <span className="truncate">{activeWorkspace?.name || "Select Workspace"}</span>
-          <ChevronDown className="h-3 w-3 shrink-0 text-neutral-400" />
-        </button>
+        {/* Workspace Switcher Dropdown */}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              className="hidden min-w-0 max-w-[140px] items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-semibold text-neutral-700 transition-colors hover:bg-neutral-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40 sm:flex lg:max-w-[220px]"
+              title={`Active Workspace: ${activeWorkspace?.name || "None"}`}
+              aria-label="Switch workspace"
+            >
+              <Layers className="h-3.5 w-3.5 shrink-0 text-primary-600" />
+              <span className="truncate">{activeWorkspace?.name || "Select Workspace"}</span>
+              <ChevronDown className="h-3 w-3 shrink-0 text-neutral-400" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="w-60">
+            <DropdownMenuLabel className="text-xs text-neutral-500">Workspaces</DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            {workspaces.length === 0 ? (
+              <div className="px-2.5 py-2 text-xs text-neutral-400">No workspaces yet</div>
+            ) : (
+              <div className="max-h-60 overflow-y-auto">
+                {workspaces.map((ws) => {
+                  const isActive = ws.id === activeWorkspaceId;
+                  return (
+                    <DropdownMenuItem
+                      key={ws.id}
+                      onSelect={() => {
+                        setActiveWorkspaceId(ws.id);
+                      }}
+                      className="justify-between"
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        <Layers
+                          className={
+                            isActive
+                              ? "h-3.5 w-3.5 shrink-0 text-primary-600"
+                              : "h-3.5 w-3.5 shrink-0 text-neutral-400"
+                          }
+                        />
+                        <span className="truncate">{ws.name}</span>
+                        {ws.status === "archived" && (
+                          <span className="shrink-0 text-[10px] font-normal text-neutral-400">
+                            (Archived)
+                          </span>
+                        )}
+                      </span>
+                      {isActive && <Check className="h-3.5 w-3.5 shrink-0 text-primary-600" />}
+                    </DropdownMenuItem>
+                  );
+                })}
+              </div>
+            )}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => navigate(ROUTES.BOARDS)}>
+              <Plus className="h-3.5 w-3.5 text-neutral-500" />
+              <span>Create Workspace</span>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
 
       {/* Right: Actions & User Menu */}
       <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-        {/* + Create Button */}
-        <Button
+        {/* Command Palette Trigger */}
+        <button
           type="button"
-          size="sm"
-          className="shadow-xs h-8 gap-1 rounded-lg bg-primary-600 px-2.5 text-xs font-medium text-white hover:bg-primary-700 sm:px-3"
           onClick={() => navigate(ROUTES.BOARDS)}
-          title="Create"
-          aria-label="Create board"
+          aria-label="Search and jump (Ctrl+K)"
+          title="Search & jump (Ctrl+K)"
+          className="hidden h-8 items-center gap-2 rounded-lg border border-neutral-200 bg-neutral-50/80 px-2.5 text-xs text-neutral-500 transition-colors hover:border-neutral-300 hover:bg-white hover:text-neutral-800 sm:flex"
         >
-          <Plus className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">Create</span>
-        </Button>
+          <Search className="h-3.5 w-3.5 text-neutral-400" />
+          <span className="hidden lg:inline">Search...</span>
+          <kbd className="rounded border border-neutral-200 bg-white px-1 py-0.5 text-[10px] font-medium text-neutral-400">
+            Ctrl K
+          </kbd>
+        </button>
+
+        {/* + Create Dropdown Menu */}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              size="sm"
+              className="shadow-xs h-8 gap-1 rounded-lg bg-primary-600 px-2.5 text-xs font-medium text-white hover:bg-primary-700 sm:px-3"
+              title="Create"
+              aria-label="Create menu"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Create</span>
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-48">
+            <DropdownMenuLabel className="text-xs text-neutral-500">Quick Create</DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => navigate(ROUTES.BOARDS)}>
+              <LayoutGrid className="h-3.5 w-3.5 text-neutral-500" />
+              <span>New Board</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => navigate(ROUTES.QUICK_NOTES)}>
+              <StickyNote className="h-3.5 w-3.5 text-neutral-500" />
+              <span>Quick Note</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => navigate(ROUTES.KNOWLEDGE_BASE)}>
+              <FileUp className="h-3.5 w-3.5 text-neutral-500" />
+              <span>Upload KB Doc</span>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => navigate(ROUTES.AI_ASSISTANT)}>
+              <Sparkles className="h-3.5 w-3.5 text-primary-600" />
+              <span>Ask AI</span>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
 
         <NotificationCenter />
 
@@ -92,12 +202,12 @@ export const Topbar: React.FC = () => {
           type="button"
           variant="outline"
           size="sm"
-          className="shadow-xs h-8 gap-1.5 rounded-lg border-neutral-200 bg-white px-2 text-xs font-semibold text-neutral-700 hover:border-primary-300 hover:bg-primary-50/50 hover:text-primary-700 sm:px-2.5 transition-colors"
+          className="shadow-xs h-8 gap-1.5 rounded-lg border-neutral-200 bg-white px-2 text-xs font-semibold text-neutral-700 transition-colors hover:border-primary-300 hover:bg-primary-50/50 hover:text-primary-700 sm:px-2.5"
           onClick={() => navigate(ROUTES.AI_ASSISTANT)}
           title="Open AI Assistant"
           aria-label="Open AI Assistant"
         >
-          <Sparkles className="text-primary-600 h-3.5 w-3.5" />
+          <Sparkles className="h-3.5 w-3.5 text-primary-600" />
           <span className="hidden sm:inline">AI Assistant</span>
         </Button>
 
