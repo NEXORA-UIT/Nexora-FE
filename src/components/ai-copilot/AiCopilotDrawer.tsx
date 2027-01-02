@@ -10,6 +10,7 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { formatDecisionResult } from "./proposal-utils";
 import { ROUTES } from "@/constants/routes";
 import { useWorkspaceOwnership } from "@/hooks/useWorkspaceOwnership";
 import { useAiCopilotStore } from "@/stores/ai-copilot.store";
@@ -122,6 +123,18 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({
     }
   }, [messages.length, isThinking, isOpen]);
 
+  // Close drawer on Escape
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        useAiCopilotStore.getState().closeDrawer();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen]);
+
   const conversationProposals = useMemo(
     () =>
       activeConversationId
@@ -191,11 +204,26 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({
   ) => {
     const outcome = await decideProposal(boardId, proposalId, decision, editedPayload);
     if (outcome.ok && outcome.response && !outcome.response.idempotentReplay) {
-      toast.success(
-        decision === "APPROVE"
-          ? "Proposal approved and applied to board."
-          : "Proposal rejected."
-      );
+      if (decision === "APPROVE") {
+        const resultInfo = formatDecisionResult(
+          outcome.response.proposal.actionType,
+          outcome.response.result
+        );
+        const primaryCardId = resultInfo.primaryCardId;
+        toast.success(
+          resultInfo.summary || "Proposal approved and applied to board.",
+          primaryCardId && onSelectCard
+            ? {
+                action: {
+                  label: "Jump to card",
+                  onClick: () => onSelectCard(primaryCardId),
+                },
+              }
+            : undefined
+        );
+      } else {
+        toast.success("Proposal rejected.");
+      }
     }
   };
 
@@ -248,7 +276,7 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({
           {/* Slide-over Drawer Panel */}
           <aside
             className={cn(
-              "fixed right-0 top-0 z-50 flex h-full w-full flex-col border-l border-neutral-200/90 bg-white shadow-2xl transition-[transform,opacity] duration-300 ease-in-out sm:w-[460px]",
+              "fixed right-0 top-0 z-50 !mt-0 flex h-[100dvh] w-full flex-col border-l border-neutral-200/90 bg-white shadow-2xl transition-[transform,opacity] duration-300 ease-in-out sm:top-14 sm:h-[calc(100dvh-3.5rem)] sm:w-[460px]",
               className
             )}
             aria-label="AI Copilot Drawer"
@@ -256,7 +284,7 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({
         {/* Header */}
         <header className="flex shrink-0 items-center justify-between border-b border-neutral-100 bg-neutral-50/50 px-4 py-3.5">
           <div className="flex min-w-0 items-center gap-2.5">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-tr from-primary-600 to-indigo-600 text-white shadow-xs">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-primary-600 text-white shadow-xs">
               <Sparkles className="h-4 w-4" />
             </div>
             <div className="min-w-0">

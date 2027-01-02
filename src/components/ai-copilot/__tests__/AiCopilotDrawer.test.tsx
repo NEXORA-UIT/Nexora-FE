@@ -121,7 +121,9 @@ describe("AiCopilotDrawer", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: /^Send$/i }));
 
-    expect(sendMessageSpy).toHaveBeenCalledWith("Summarize progress", "b-1");
+    expect(sendMessageSpy).toHaveBeenCalledWith("Summarize progress", "b-1", {
+      githubEnabled: false,
+    });
   });
 
   it("navigates to ROUTES.AI_ASSISTANT when maximize button is clicked", () => {

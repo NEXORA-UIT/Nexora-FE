@@ -4,6 +4,7 @@ import { toast } from "sonner";
 
 export interface DocumentDropzoneProps {
   onUpload: (file: File) => void | Promise<unknown>;
+  onCancel?: () => void;
   isUploading: boolean;
   progress: number;
   className?: string;
@@ -14,6 +15,7 @@ const MAX_FILE_SIZE_BYTES = 15 * 1024 * 1024; // 15 MB
 
 export const DocumentDropzone: React.FC<DocumentDropzoneProps> = ({
   onUpload,
+  onCancel,
   isUploading,
   progress,
   className = "",
@@ -121,14 +123,28 @@ export const DocumentDropzone: React.FC<DocumentDropzoneProps> = ({
           <div className="w-full max-w-xs space-y-1.5 pt-1">
             <div className="flex items-center justify-between text-[11px] font-medium text-neutral-600">
               <span>Uploading and queueing for ingestion... {progress}%</span>
-              <span>{progress}%</span>
+              <span className="tabular-nums">{progress}%</span>
             </div>
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-neutral-200">
               <div
-                className="h-full bg-primary-600 transition-all duration-300 rounded-full"
+                className="h-full rounded-full bg-primary-600 transition-[width] duration-300"
                 style={{ width: `${progress}%` }}
               />
             </div>
+            {onCancel && (
+              <div className="flex justify-center pt-1">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onCancel();
+                  }}
+                  className="pointer-events-auto rounded-md border border-neutral-200 bg-white px-2.5 py-1 text-[11px] font-medium text-neutral-600 transition-colors hover:bg-neutral-50 hover:text-neutral-900"
+                >
+                  Cancel upload
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>
