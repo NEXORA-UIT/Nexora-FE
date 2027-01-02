@@ -1,5 +1,7 @@
 import { ApiError } from "@/apis/client";
-import { aiApi } from "@/apis/ai.api";
+import { aiApi, normalizeAiCitation } from "@/apis/ai.api";
+import { wikiApi } from "@/apis/wiki.api";
+import { useWorkspaceStore } from "@/stores/workspace.store";
 import { captureAuthSession, isCurrentAuthSession } from "@/utils/auth-session-generation";
 import type { ChatMessage } from "@/types/ai";
 import { formatAiErrorMessage, formatMessageTime, isAbortError } from "./helpers";
@@ -25,8 +27,91 @@ export const createChatSlice: AiCopilotSliceCreator<ChatSlice> = (set, get) => (
     options?: { githubEnabled?: boolean | null }
   ) => {
     const targetBoardId = boardId || get().activeBoardId;
+    const wikiContext = get().wikiContext;
+    const workspaceId = useWorkspaceStore.getState().activeWorkspaceId;
     const trimmed = question.trim();
-    if (!targetBoardId || !trimmed) return;
+    if (!trimmed) return;
+
+    // Route to Workspace Wiki RAG when wikiContext is attached or no board is selected
+    if (wikiContext || !targetBoardId) {
+      if (!workspaceId) {
+        set({
+          chatError: "Select a workspace or board before asking AI Copilot.",
+        });
+        return;
+      }
+
+      const session = captureAuthSession();
+      abortActiveStream();
+      const reqId = aiCopilotRuntime.chatSeq;
+      const timestamp = formatMessageTime();
+      const userMsgId = `user-${Date.now()}-${reqId}`;
+      const streamMsgId = `stream-${reqId}`;
+      const promptWithSnippet = wikiContext?.snippet
+        ? `Regarding "${wikiContext.title}":\n> ${wikiContext.snippet}\n\n${trimmed}`
+        : trimmed;
+
+      set((state) => ({
+        messages: [
+          ...state.messages,
+          { id: userMsgId, sender: "user", text: trimmed, timestamp, isPersisted: false },
+          {
+            id: streamMsgId,
+            sender: "assistant",
+            text: "",
+            timestamp,
+            status: "answered",
+            isStreaming: true,
+            isPersisted: false,
+          },
+        ],
+        isThinking: true,
+        thinkingStep: "Searching workspace wiki...",
+        chatError: null,
+        lastFailedPrompt: null,
+        aiDisabledMessage: null,
+      }));
+
+      try {
+        const res = await wikiApi.queryRag(workspaceId, {
+          question: promptWithSnippet,
+          ...(wikiContext?.pageId ? { pageId: wikiContext.pageId } : {}),
+          ...(targetBoardId ? { boardId: targetBoardId } : {}),
+        });
+        if (!isCurrentAuthSession(session) || reqId !== aiCopilotRuntime.chatSeq) return;
+        const citations = (res.citations ?? [])
+          .map((cit, idx) => normalizeAiCitation(cit, idx))
+          .filter((cit): cit is NonNullable<typeof cit> => Boolean(cit));
+        set((state) => ({
+          messages: state.messages.map((msg) =>
+            msg.id === streamMsgId
+              ? {
+                  ...msg,
+                  text: res.answer || "No relevant wiki content found.",
+                  status: "answered",
+                  citations,
+                  isStreaming: false,
+                }
+              : msg
+          ),
+          isThinking: false,
+          thinkingStep: null,
+        }));
+      } catch (err) {
+        if (!isCurrentAuthSession(session) || reqId !== aiCopilotRuntime.chatSeq) return;
+        set((state) => ({
+          messages: state.messages.map((msg) =>
+            msg.id === streamMsgId
+              ? { ...msg, status: "error", isStreaming: false }
+              : msg
+          ),
+          isThinking: false,
+          thinkingStep: null,
+          chatError: formatAiErrorMessage(err, "Failed to query workspace wiki."),
+        }));
+      }
+      return;
+    }
 
     const session = captureAuthSession();
     abortActiveStream();

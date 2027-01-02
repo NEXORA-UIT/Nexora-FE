@@ -28,6 +28,12 @@ export interface AiCitation {
   pageNumber?: number | null;
   snippet: string;
   label?: string; // e.g. "[S1]"
+  type?: string;
+  sourceType?: string;
+  pageId?: string;
+  boardId?: string | null;
+  slug?: string;
+  headingAnchor?: string | null;
 }
 
 export interface ReferencedCard {

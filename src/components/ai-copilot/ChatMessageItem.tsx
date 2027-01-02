@@ -133,14 +133,19 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
                 />
               );
             }
+            const isWiki =
+              cit.type === "WIKI_PAGE" ||
+              cit.sourceType === "wiki_page" ||
+              Boolean(cit.pageId);
+            const hasTarget = isWiki ? Boolean(cit.pageId) : Boolean(cit.documentId);
             return (
               <InlineDocBadge
                 key={`s-${idx}-${cit.chunkId}`}
                 label={part}
                 fileName={cit.fileName}
                 pageNumber={cit.pageNumber}
-                available={Boolean(cit.documentId)}
-                onSelect={cit.documentId && onSelectDoc ? () => onSelectDoc(cit) : undefined}
+                available={hasTarget}
+                onSelect={hasTarget && onSelectDoc ? () => onSelectDoc(cit) : undefined}
               />
             );
           }

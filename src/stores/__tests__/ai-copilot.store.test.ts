@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/apis/client";
-import { aiApi } from "@/apis/ai.api";
+import { aiApi, normalizeAiCitation } from "@/apis/ai.api";
+import { wikiApi } from "@/apis/wiki.api";
 import { boardApi } from "@/apis/board.api";
 import { cardCoreApi } from "@/apis/card";
 import { listApi } from "@/apis/list.api";
@@ -536,5 +537,66 @@ describe("useAiCopilotStore", () => {
     const loaded = useAiCopilotStore.getState().messages[0];
     expect(loaded.proposalIds).toEqual(["prop-linked"]);
     expect(loaded.githubReferences?.[0]?.url).toBe("https://github.com/NEXORA-UIT/ai");
+  });
+
+  it("normalizeAiCitation preserves Wiki metadata fields", () => {
+    const cit = normalizeAiCitation({
+      type: "WIKI_PAGE",
+      source_type: "wiki_page",
+      pageId: "page-42",
+      boardId: "b-9",
+      title: "Auth Spec",
+      slug: "auth-spec",
+      headingAnchor: "jwt-rotation",
+      snippet: "Rotate tokens daily",
+    });
+    expect(cit).toMatchObject({
+      type: "WIKI_PAGE",
+      sourceType: "wiki_page",
+      pageId: "page-42",
+      boardId: "b-9",
+      fileName: "Auth Spec",
+      slug: "auth-spec",
+      headingAnchor: "jwt-rotation",
+      snippet: "Rotate tokens daily",
+    });
+  });
+
+  it("routes sendMessage to wikiApi.queryRag when wikiContext is set", async () => {
+    useWorkspaceStore.setState({ activeWorkspaceId: "ws-1" } as never);
+    useAiCopilotStore.setState({
+      wikiContext: { pageId: "p-1", title: "Architecture", snippet: "CQRS pattern" },
+    });
+    const ragSpy = vi.spyOn(wikiApi, "queryRag").mockResolvedValueOnce({
+      answer: "CQRS separates reads and writes [S1].",
+      citations: [
+        {
+          type: "WIKI_PAGE",
+          pageId: "p-1",
+          title: "Architecture",
+          slug: "architecture",
+          headingAnchor: "cqrs",
+          snippet: "CQRS separates reads and writes",
+        },
+      ],
+    });
+
+    await useAiCopilotStore.getState().sendMessage("Explain CQRS");
+    expect(ragSpy).toHaveBeenCalledWith("ws-1", {
+      question: expect.stringContaining("CQRS pattern"),
+      pageId: "p-1",
+    });
+    const lastMsg = useAiCopilotStore.getState().messages.at(-1);
+    expect(lastMsg?.text).toContain("CQRS separates reads and writes");
+    expect(lastMsg?.citations?.[0]?.pageId).toBe("p-1");
+    expect(lastMsg?.citations?.[0]?.type).toBe("WIKI_PAGE");
+  });
+
+  it("sets chatError instead of silently dropping sendMessage when workspace and board are missing", async () => {
+    useWorkspaceStore.setState({ activeWorkspaceId: null } as never);
+    useAiCopilotStore.getState().resetStore();
+
+    await useAiCopilotStore.getState().sendMessage("Hello?");
+    expect(useAiCopilotStore.getState().chatError).toContain("Select a workspace or board");
   });
 });

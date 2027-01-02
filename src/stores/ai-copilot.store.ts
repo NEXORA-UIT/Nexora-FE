@@ -15,6 +15,7 @@ export type {
   AiCopilotStoreState,
   BoardProposalMeta,
   DecideProposalOutcome,
+  WikiCopilotContext,
 } from "./ai-copilot/types";
 
 export const useAiCopilotStore = create<AiCopilotStoreState>((set, get, store) => ({
@@ -85,6 +86,28 @@ export const useAiCopilotStore = create<AiCopilotStoreState>((set, get, store) =
       ...initialAiCopilotState,
       isOpen: get().isOpen,
     });
+  },
+
+  setWikiContext: (ctx) => {
+    set({ wikiContext: ctx });
+  },
+
+  clearWikiContext: () => {
+    set({ wikiContext: null });
+  },
+
+  openDrawerWithWikiContext: (ctx, boardId) => {
+    set({ wikiContext: ctx, isOpen: true });
+    if (boardId && boardId !== get().activeBoardId) {
+      get().setActiveBoardId(boardId);
+    } else if (
+      boardId &&
+      !get().isLoadingConversations &&
+      get().conversations.length === 0
+    ) {
+      void get().loadConversations(boardId);
+      void get().loadPendingProposals(boardId);
+    }
   },
 
   clearAiDisabledMessage: () => set({ aiDisabledMessage: null }),

@@ -25,9 +25,16 @@ export interface DecideProposalOutcome {
   error?: ProposalActionError;
 }
 
+export interface WikiCopilotContext {
+  pageId: string;
+  title: string;
+  snippet?: string;
+}
+
 export interface AiCopilotStoreState {
   isOpen: boolean;
   activeBoardId: string | null;
+  wikiContext: WikiCopilotContext | null;
   activeConversationId: string | null;
   conversations: AiConversationSummary[];
   isLoadingConversations: boolean;
@@ -61,6 +68,9 @@ export interface AiCopilotStoreState {
   toggleDrawer: (boardId?: string) => void;
   setActiveBoardId: (boardId: string) => void;
   clearActiveBoard: () => void;
+  setWikiContext: (ctx: WikiCopilotContext | null) => void;
+  clearWikiContext: () => void;
+  openDrawerWithWikiContext: (ctx: WikiCopilotContext, boardId?: string) => void;
   loadConversations: (boardId: string) => Promise<void>;
   createConversation: (boardId?: string, title?: string) => Promise<AiConversationSummary | null>;
   selectConversation: (conversationId: string, boardId?: string) => Promise<void>;
@@ -97,6 +107,7 @@ export type AiCopilotSliceCreator<T> = StateCreator<AiCopilotStoreState, [], [],
 export const initialAiCopilotState = {
   isOpen: false,
   activeBoardId: null as string | null,
+  wikiContext: null as WikiCopilotContext | null,
   activeConversationId: null as string | null,
   conversations: [] as AiConversationSummary[],
   isLoadingConversations: false,

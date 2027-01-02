@@ -1,15 +1,33 @@
 import * as React from "react";
-import { NavLink, Outlet } from "react-router-dom";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { CalendarDays, CheckCircle2, House, Kanban, StickyNote } from "lucide-react";
+import { AiCopilotDrawer } from "@/components/ai-copilot/AiCopilotDrawer";
+import { AsyncJobTracker } from "@/components/layout/AsyncJobTracker";
 import { CommandPalette } from "@/components/navigation/CommandPalette";
 import { Topbar } from "@/components/navigation/Topbar";
 import { Sidebar } from "@/components/navigation/Sidebar";
 import { useSession } from "@/hooks/useSession";
-import { ROUTES } from "@/constants/routes";
+import { getBoardDetailRoute, ROUTES } from "@/constants/routes";
+import { useAiCopilotStore } from "@/stores/ai-copilot.store";
+import { useWorkspaceStore } from "@/stores/workspace.store";
 import type { AppLayoutProps } from "@/types";
 
 export const AppLayout: React.FC<AppLayoutProps> = () => {
   useSession();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const activeCopilotBoardId = useAiCopilotStore((state) => state.activeBoardId);
+  const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
+  const prevWorkspaceIdRef = React.useRef<string | null>(activeWorkspaceId);
+  const isOnAssistantPage = location.pathname === ROUTES.AI_ASSISTANT;
+
+  React.useEffect(() => {
+    if (prevWorkspaceIdRef.current && prevWorkspaceIdRef.current !== activeWorkspaceId) {
+      useAiCopilotStore.getState().resetStore();
+    }
+    prevWorkspaceIdRef.current = activeWorkspaceId;
+  }, [activeWorkspaceId]);
+
   const [paletteOpen, setPaletteOpen] = React.useState(false);
   React.useEffect(() => {
     const open = () => setPaletteOpen(true);
@@ -35,6 +53,19 @@ export const AppLayout: React.FC<AppLayoutProps> = () => {
           </div>
         </main>
       </div>
+
+      {!isOnAssistantPage && (
+        <AiCopilotDrawer
+          boardId={activeCopilotBoardId ?? ""}
+          onSelectCard={(cardId) => {
+            if (activeCopilotBoardId) {
+              navigate(getBoardDetailRoute(activeCopilotBoardId, cardId));
+            }
+          }}
+        />
+      )}
+
+      <AsyncJobTracker />
 
       <nav
         aria-label="Mobile navigation"

@@ -56,6 +56,8 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({
     isOpen,
     activeBoardId: storeBoardId,
     activeConversationId,
+    wikiContext,
+    clearWikiContext,
     closeDrawer,
     messages,
     isThinking,
@@ -168,10 +170,28 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({
   };
 
   const handleExpandToFullPage = () => {
-    navigate(`${ROUTES.AI_ASSISTANT}?boardId=${encodeURIComponent(boardId)}`);
+    closeDrawer();
+    const qs = boardId ? `?boardId=${encodeURIComponent(boardId)}` : "";
+    navigate(`${ROUTES.AI_ASSISTANT}${qs}`);
   };
 
   const handleSelectDoc = (citation: AiCitation) => {
+    const isWikiCitation =
+      citation.type === "WIKI_PAGE" ||
+      citation.sourceType === "wiki_page" ||
+      Boolean(citation.pageId);
+    if (isWikiCitation) {
+      if (!citation.pageId) {
+        toast.error("Source wiki page is no longer available.");
+        return;
+      }
+      const params = new URLSearchParams({ pageId: citation.pageId });
+      if (citation.headingAnchor) params.set("anchor", citation.headingAnchor);
+      if (citation.snippet) params.set("highlight", citation.snippet.slice(0, 140));
+      closeDrawer();
+      navigate(`${ROUTES.KNOWLEDGE_BASE}?${params.toString()}`);
+      return;
+    }
     if (!citation.documentId) {
       toast.error("Source document is no longer available.");
       return;
@@ -334,6 +354,29 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({
             </button>
           </div>
         </header>
+
+        {wikiContext && (
+          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-primary-100 bg-primary-50/70 px-4 py-2">
+            <div className="min-w-0">
+              <span className="block truncate text-xs font-medium text-primary-800">
+                Context: Wiki · {wikiContext.title}
+              </span>
+              {wikiContext.snippet && (
+                <span className="block truncate text-[11px] text-primary-700/80">
+                  “{wikiContext.snippet}”
+                </span>
+              )}
+            </div>
+            <button
+              type="button"
+              aria-label="Remove wiki context"
+              onClick={clearWikiContext}
+              className="shrink-0 rounded p-0.5 text-primary-600 hover:bg-primary-100 hover:text-primary-900"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        )}
 
         {/* Message Viewport */}
         <div className="flex-1 space-y-2 overflow-y-auto px-4 py-4">

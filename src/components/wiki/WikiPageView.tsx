@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SafeMarkdown } from "@/components/ui/SafeMarkdown";
+import { useAiCopilotStore } from "@/stores/ai-copilot.store";
 import { WikiHighlightToolbar } from "./WikiHighlightToolbar";
 import { WikiPageEditor } from "./WikiPageEditor";
 import { WikiPermissionPicker } from "./WikiPermissionPicker";
@@ -322,6 +323,21 @@ export const WikiPageView: React.FC<WikiPageViewProps> = ({
               members={members}
               onSave={onUpdatePermissions}
             />
+
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                useAiCopilotStore
+                  .getState()
+                  .openDrawerWithWikiContext({ pageId: page.id, title: page.title })
+              }
+              className="h-8 gap-1.5 rounded-lg border-primary-200 bg-primary-50/70 text-xs font-medium text-primary-700 hover:bg-primary-100"
+            >
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Ask AI about this page</span>
+            </Button>
 
             <Button
               type="button"
