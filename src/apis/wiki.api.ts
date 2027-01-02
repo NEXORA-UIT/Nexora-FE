@@ -250,6 +250,7 @@ export const wikiApi = {
       sourceType?: string;
       sourceCardId?: string | null;
       sourceCardKey?: string | null;
+      attachmentId?: string | null;
       usedInCount?: number;
       sources?: Array<{
         type?: string;
@@ -260,6 +261,7 @@ export const wikiApi = {
       createdAt?: string;
       updatedAt?: string;
     }>;
+    boards?: Array<{ id: string; name: string }>;
     total: number;
   }> {
     const response = await apiClient.get<
@@ -276,6 +278,7 @@ export const wikiApi = {
           sourceType?: string;
           sourceCardId?: string | null;
           sourceCardKey?: string | null;
+          attachmentId?: string | null;
           usedInCount?: number;
           sources?: Array<{
             type?: string;
@@ -286,6 +289,7 @@ export const wikiApi = {
           createdAt?: string;
           updatedAt?: string;
         }>;
+        boards?: Array<{ id: string; name: string }>;
         total: number;
       }>
     >(`/workspaces/${wsId}/files`, { params });
