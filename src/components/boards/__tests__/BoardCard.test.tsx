@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { boardApi } from "@/apis/board.api";
 import { BoardCard } from "../BoardCard";
 import type { Board } from "@/types";
@@ -30,6 +30,7 @@ describe("BoardCard", () => {
   const originalRevoke = URL.revokeObjectURL;
 
   afterEach(() => {
+    cleanup();
     URL.createObjectURL = originalCreate;
     URL.revokeObjectURL = originalRevoke;
   });

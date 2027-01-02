@@ -25,13 +25,11 @@ export const BoardCard: React.FC<BoardCardProps> = ({ board, onArchive, onDelete
   const { resolvedUrl: resolvedCoverUrl, hasError: coverLoadError } = useAuthenticatedBoardMedia(
     board.coverUrl
   );
-  const [imgFailed, setImgFailed] = React.useState(false);
+  const [failedCoverUrl, setFailedCoverUrl] = React.useState<string | null>(null);
 
-  React.useEffect(() => {
-    setImgFailed(false);
-  }, [resolvedCoverUrl]);
-
-  const showCoverImage = Boolean(resolvedCoverUrl && !coverLoadError && !imgFailed);
+  const showCoverImage = Boolean(
+    resolvedCoverUrl && !coverLoadError && failedCoverUrl !== resolvedCoverUrl
+  );
 
   return (
     <div
@@ -55,7 +53,7 @@ export const BoardCard: React.FC<BoardCardProps> = ({ board, onArchive, onDelete
           <img
             src={resolvedCoverUrl!}
             alt=""
-            onError={() => setImgFailed(true)}
+            onError={() => setFailedCoverUrl(resolvedCoverUrl)}
             className="absolute inset-0 h-full w-full object-cover"
           />
         ) : (
