@@ -44,7 +44,7 @@ const MotionNotice: React.FC = () => {
 
 export const LandingPage: React.FC = () => {
   return (
-    <div className="min-h-screen overflow-x-hidden bg-white text-neutral-900 selection:bg-primary-100 selection:text-primary-900">
+    <div className="min-h-screen overflow-x-clip bg-white text-neutral-900 selection:bg-primary-100 selection:text-primary-900">
       {/* 1. Sticky Navigation Bar */}
       <LandingNavbar />
 

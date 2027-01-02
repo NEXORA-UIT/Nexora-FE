@@ -1,18 +1,30 @@
 import * as React from "react";
 import { Link, Outlet } from "react-router-dom";
-import { AppLayout } from "@/layouts/AppLayout";
+
 import { ROUTES } from "@/constants/routes";
 import { useAuthStore } from "@/stores/auth.store";
 
+const AppLayout = React.lazy(() => import("./AppLayout").then((m) => ({ default: m.AppLayout })));
+const RealtimeProvider = React.lazy(() =>
+  import("@/providers/RealtimeProvider").then((m) => ({ default: m.RealtimeProvider }))
+);
 /**
  * Renders Help & Guides inside AppLayout when authenticated,
  * or inside a minimal public shell when signed out.
  */
 export const HelpLayout: React.FC = () => {
-  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const isAuthenticated = useAuthStore(
+    (state) => state.isAuthenticated && Boolean(state.accessToken)
+  );
 
   if (isAuthenticated) {
-    return <AppLayout />;
+    return (
+      <React.Suspense fallback={<p role="status">Loading help...</p>}>
+        <RealtimeProvider>
+          <AppLayout />
+        </RealtimeProvider>
+      </React.Suspense>
+    );
   }
 
   return (
@@ -20,7 +32,7 @@ export const HelpLayout: React.FC = () => {
       <div className="mx-auto mb-6 flex max-w-6xl items-center justify-between">
         <Link
           to={ROUTES.LANDING}
-          className="text-sm font-medium text-neutral-900 hover:text-primary-600"
+          className="hover:text-primary-600 text-sm font-medium text-neutral-900"
         >
           ← Back to Nexora
         </Link>
