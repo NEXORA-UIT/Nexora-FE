@@ -233,6 +233,7 @@ export const WikiGraphView: React.FC<WikiGraphViewProps> = ({
             />
           </div>
 
+          {displayMode === "graph" && (
           <div className="inline-flex items-center rounded-lg border border-neutral-200 bg-neutral-50 p-0.5">
             <button
               type="button"
@@ -262,6 +263,7 @@ export const WikiGraphView: React.FC<WikiGraphViewProps> = ({
               <RotateCcw className="h-3.5 w-3.5" />
             </button>
           </div>
+          )}
         </div>
       </div>
 
@@ -351,17 +353,25 @@ export const WikiGraphView: React.FC<WikiGraphViewProps> = ({
               </div>
             ) : (
               <ul className="divide-y divide-neutral-100">
-                {filteredNodes.map((node) => {
+                {(() => {
+                  const degreeMap = new Map<string, number>();
+                  for (const e of edges) {
+                    degreeMap.set(e.source, (degreeMap.get(e.source) ?? 0) + 1);
+                    degreeMap.set(e.target, (degreeMap.get(e.target) ?? 0) + 1);
+                  }
+                  return filteredNodes.map((node) => {
                   const meta = NODE_META[node.type];
-                  const degree = edges.filter(
-                    (e) => e.source === node.id || e.target === node.id
-                  ).length;
+                  const degree = degreeMap.get(node.id) ?? 0;
+                  const isSelected = node.id === selectedNodeId;
                   return (
                     <li key={node.id}>
                       <button
                         type="button"
+                        aria-pressed={isSelected}
                         onClick={() => setSelectedNodeId(node.id)}
-                        className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-xs transition-colors hover:bg-neutral-50"
+                        className={`flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-xs transition-colors ${
+                          isSelected ? "bg-blue-50/60" : "hover:bg-neutral-50"
+                        }`}
                       >
                         <div className="flex min-w-0 items-center gap-2">
                           {node.isPotentiallyStale && (
@@ -385,7 +395,8 @@ export const WikiGraphView: React.FC<WikiGraphViewProps> = ({
                       </button>
                     </li>
                   );
-                })}
+                });
+                })()}
               </ul>
             )}
           </div>
@@ -472,7 +483,7 @@ export const WikiGraphView: React.FC<WikiGraphViewProps> = ({
                       }}
                       onMouseEnter={() => setHoveredNodeId(node.id)}
                       onMouseLeave={() => setHoveredNodeId(null)}
-                      className="cursor-pointer focus:outline-none"
+                      className="cursor-pointer focus:outline-none [&:focus-visible_rect]:stroke-[#2563EB] [&:focus-visible_rect]:stroke-[2.5]"
                     >
                       <rect
                         x={-72}
@@ -484,6 +495,17 @@ export const WikiGraphView: React.FC<WikiGraphViewProps> = ({
                         stroke={meta.stroke}
                         strokeWidth={isSelected ? 2.5 : 1.4}
                       />
+                      {node.isPotentiallyStale && (
+                        <circle
+                          cx={62}
+                          cy={-12}
+                          r={5}
+                          fill="#F59E0B"
+                          stroke="#FFFFFF"
+                          strokeWidth={1.5}
+                          aria-label="Needs review"
+                        />
+                      )}
                       <text
                         textAnchor="middle"
                         dominantBaseline="middle"

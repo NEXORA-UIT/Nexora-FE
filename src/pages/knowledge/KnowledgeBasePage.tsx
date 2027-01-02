@@ -643,12 +643,15 @@ export const KnowledgeBasePage: React.FC = () => {
     }
   };
 
-  const handleApproveProposal = async (proposalId: string) => {
+  const handleApproveProposal = async (proposalId: string, editedMarkdown?: string) => {
     if (!resolvedWorkspaceId) return;
     const targetWsId = resolvedWorkspaceId;
     const targetPageId = activeWikiPage?.id;
     await wikiApi.decideProposal(targetWsId, proposalId, {
       decision: "APPROVE",
+      ...(editedMarkdown !== undefined
+        ? { editedPayload: { proposedContentMarkdown: editedMarkdown } }
+        : {}),
     });
     if (targetPageId) {
       const refreshed = await wikiApi.getPage(targetWsId, targetPageId);
@@ -791,11 +794,12 @@ export const KnowledgeBasePage: React.FC = () => {
 
   const uploadController = React.useRef<AbortController | null>(null);
   React.useEffect(() => () => uploadController.current?.abort(), [activeBoardId]);
-  const openExisting = async (id: string) => {
-    if (!activeBoardId) return;
+  const openExisting = async (id: string, boardIdOverride?: string | null) => {
+    const targetBoardId = boardIdOverride || activeBoardId;
+    if (!targetBoardId) return;
     let document = documents.find(d => d.id === id);
     if (!document) {
-      await loadDocuments(activeBoardId);
+      await loadDocuments(targetBoardId);
       const state = useKnowledgeBaseStore.getState();
       if (state.activeBoardId !== activeBoardId) return;
       document = state.documents.find(d => d.id === id);
@@ -944,7 +948,7 @@ export const KnowledgeBasePage: React.FC = () => {
         onSelectFile={(fileId, boardId) => {
           if (boardId && boardId !== activeBoardId) setActiveBoard(boardId);
           navigate(ROUTES.WIKI_FILES);
-          void openExisting(fileId);
+          void openExisting(fileId, boardId);
         }}
         onSelectCard={(boardId, cardId) => navigate(getBoardDetailRoute(boardId, cardId))}
         onAskAi={(q) => {
@@ -1285,7 +1289,7 @@ export const KnowledgeBasePage: React.FC = () => {
                   if (file.boardId && file.boardId !== activeBoardId) {
                     setActiveBoard(file.boardId);
                   }
-                  void openExisting(file.id);
+                  void openExisting(file.id, file.boardId);
                 }
               }}
             />

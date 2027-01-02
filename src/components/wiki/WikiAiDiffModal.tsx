@@ -22,21 +22,59 @@ type DiffLine = {
 function buildDiff(prev: string, next: string): DiffLine[] {
   const a = prev.split("\n");
   const b = next.split("\n");
-  const maxLen = Math.max(a.length, b.length);
-  const out: DiffLine[] = [];
-  for (let i = 0; i < maxLen; i += 1) {
-    if (a[i] === b[i]) {
-      if (b[i] !== undefined) {
-        out.push({ kind: "same", oldNum: i + 1, newNum: i + 1, text: b[i] });
-      }
-    } else {
-      if (a[i] !== undefined) {
-        out.push({ kind: "removed", oldNum: i + 1, newNum: null, text: a[i] });
-      }
-      if (b[i] !== undefined) {
-        out.push({ kind: "added", oldNum: null, newNum: i + 1, text: b[i] });
+  const n = a.length;
+  const m = b.length;
+
+  // Fallback for very large diffs to keep UI responsive
+  if (n * m > 100_000) {
+    const maxLen = Math.max(n, m);
+    const out: DiffLine[] = [];
+    for (let i = 0; i < maxLen; i += 1) {
+      if (a[i] === b[i]) {
+        if (b[i] !== undefined) out.push({ kind: "same", oldNum: i + 1, newNum: i + 1, text: b[i] });
+      } else {
+        if (a[i] !== undefined) out.push({ kind: "removed", oldNum: i + 1, newNum: null, text: a[i] });
+        if (b[i] !== undefined) out.push({ kind: "added", oldNum: null, newNum: i + 1, text: b[i] });
       }
     }
+    return out;
+  }
+
+  // LCS line diff
+  const dp: Uint32Array[] = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
+  for (let i = n - 1; i >= 0; i -= 1) {
+    for (let j = m - 1; j >= 0; j -= 1) {
+      if (a[i] === b[j]) {
+        dp[i][j] = dp[i + 1][j + 1] + 1;
+      } else {
+        dp[i][j] = Math.max(dp[i + 1][j], dp[i][j + 1]);
+      }
+    }
+  }
+
+  const out: DiffLine[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < n && j < m) {
+    if (a[i] === b[j]) {
+      out.push({ kind: "same", oldNum: i + 1, newNum: j + 1, text: b[j] });
+      i += 1;
+      j += 1;
+    } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+      out.push({ kind: "removed", oldNum: i + 1, newNum: null, text: a[i] });
+      i += 1;
+    } else {
+      out.push({ kind: "added", oldNum: null, newNum: j + 1, text: b[j] });
+      j += 1;
+    }
+  }
+  while (i < n) {
+    out.push({ kind: "removed", oldNum: i + 1, newNum: null, text: a[i] });
+    i += 1;
+  }
+  while (j < m) {
+    out.push({ kind: "added", oldNum: null, newNum: j + 1, text: b[j] });
+    j += 1;
   }
   return out;
 }
@@ -65,15 +103,20 @@ export const WikiAiDiffModal: React.FC<WikiAiDiffModalProps> = ({
   const [viewMode, setViewMode] = React.useState<"unified" | "split">("unified");
   const [isEditing, setIsEditing] = React.useState(false);
   const [editedMarkdown, setEditedMarkdown] = React.useState("");
+  const inFlightRef = React.useRef(false);
 
+  const proposalId = proposal?.id ?? null;
   React.useEffect(() => {
     if (isOpen && proposal) {
       setError(null);
       setBusy(null);
+      inFlightRef.current = false;
       setIsEditing(false);
       setEditedMarkdown(proposal.payloadJson.proposedContentMarkdown ?? "");
     }
-  }, [isOpen, proposal]);
+    // Reset only when modal opens or switches to a different proposal
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, proposalId]);
 
   React.useEffect(() => {
     if (!isOpen) return;
@@ -86,24 +129,35 @@ export const WikiAiDiffModal: React.FC<WikiAiDiffModalProps> = ({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isOpen, busy, onClose]);
 
+  const previousMarkdown = proposal?.payloadJson.previousContentMarkdown ?? "";
+  const originalProposedMarkdown = proposal?.payloadJson.proposedContentMarkdown ?? "";
+  const isModifiedFromAi = editedMarkdown !== originalProposedMarkdown;
+  const activeProposedMarkdown = editedMarkdown;
+  const hasNoChanges = previousMarkdown === activeProposedMarkdown;
+
+  const lines = React.useMemo(
+    () => (isOpen && proposal && !isEditing ? buildDiff(previousMarkdown, activeProposedMarkdown) : []),
+    [isOpen, proposal, isEditing, previousMarkdown, activeProposedMarkdown]
+  );
+
   if (!isOpen || !proposal) return null;
 
-  const previousMarkdown = proposal.payloadJson.previousContentMarkdown ?? "";
-  const activeProposedMarkdown = isEditing
-    ? editedMarkdown
-    : (proposal.payloadJson.proposedContentMarkdown ?? "");
-
-  const lines = buildDiff(previousMarkdown, activeProposedMarkdown);
-  const sourceRefs = proposal.payloadJson.sourceRefs ?? [];
+  const rawSourceRefs = (proposal.payloadJson.sourceRefs ?? []) as Array<
+    string | { ref: string; title?: string; url?: string | null }
+  >;
+  const sourceRefs = rawSourceRefs.map((src) =>
+    typeof src === "string" ? { ref: src, title: src, url: null } : src
+  );
   const fallbackCardKeys = proposal.payloadJson.linkedCardKeys ?? [];
 
   const handleAction = async (kind: "approve" | "reject") => {
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
     setBusy(kind);
     setError(null);
     try {
       if (kind === "approve") {
-        const changed = editedMarkdown !== (proposal.payloadJson.proposedContentMarkdown ?? "");
-        await onApprove(proposal.id, changed ? editedMarkdown : undefined);
+        await onApprove(proposal.id, isModifiedFromAi ? editedMarkdown : undefined);
       } else {
         await onReject(proposal.id);
       }
@@ -118,6 +172,7 @@ export const WikiAiDiffModal: React.FC<WikiAiDiffModalProps> = ({
         )
       );
     } finally {
+      inFlightRef.current = false;
       setBusy(null);
     }
   };
@@ -141,7 +196,14 @@ export const WikiAiDiffModal: React.FC<WikiAiDiffModalProps> = ({
           <div className="flex min-w-0 items-start gap-2.5">
             <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-[#2563EB]" aria-hidden="true" />
             <div className="min-w-0">
-              <h3 className="truncate text-sm font-medium text-slate-900">{proposal.summary}</h3>
+              <h3 className="flex items-center gap-2 truncate text-sm font-medium text-slate-900">
+                <span className="truncate">{proposal.summary}</span>
+                {isModifiedFromAi && (
+                  <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
+                    Edited
+                  </span>
+                )}
+              </h3>
               <p className="mt-0.5 text-xs text-slate-500">
                 Base version <span className="tabular-nums">v{proposal.payloadJson.baseVersion}</span>
                 {proposal.payloadJson.diffSummary ? ` · ${proposal.payloadJson.diffSummary}` : ""}
@@ -259,6 +321,11 @@ export const WikiAiDiffModal: React.FC<WikiAiDiffModalProps> = ({
               >
                 Edit suggested Markdown before approving
               </label>
+              {editedMarkdown.trim() === "" && (
+                <p role="alert" className="text-xs text-amber-700">
+                  Warning: Approving empty content will clear this page body.
+                </p>
+              )}
               <textarea
                 id="ai-diff-edit-textarea"
                 aria-label="Edit suggestion markdown"
@@ -267,6 +334,10 @@ export const WikiAiDiffModal: React.FC<WikiAiDiffModalProps> = ({
                 rows={14}
                 className="w-full rounded-lg border border-slate-200 bg-slate-50 p-3 font-mono text-xs leading-relaxed text-slate-900 focus:border-[#2563EB] focus:bg-white focus:outline-none"
               />
+            </div>
+          ) : hasNoChanges ? (
+            <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-8 text-center text-xs text-slate-500">
+              No changes detected between the current version and this suggestion.
             </div>
           ) : viewMode === "unified" ? (
             <div className="overflow-hidden rounded-lg border border-slate-200 bg-white font-mono text-xs leading-relaxed">

@@ -1032,7 +1032,8 @@ describe("CardDetailAttachments & CardDetailActivity", () => {
 
       const { rerender } = render(<CardDetailAttachments card={cardA} onDownloadAttachment={onDownload} />, { wrapper: MemoryRouter });
       rerender(
-        <CardDetailAttachments card={cardB} onDownloadAttachment={onDownload} />, { wrapper: MemoryRouter });
+        <CardDetailAttachments card={cardB} onDownloadAttachment={onDownload} />
+      );
       await act(async () => {
         resolveBlob(new Blob(["img"], { type: "image/png" }));
       });
