@@ -94,7 +94,7 @@ export const ResetPasswordForm: React.FC<ResetPasswordFormProps> = ({ onSuccess 
           required
           disabled={isSubmitting}
           autoComplete="new-password"
-          placeholder="Project2025!"
+          placeholder="Create a new password"
           error={errors.password?.message}
           actionSlot={
             <button
@@ -125,7 +125,7 @@ export const ResetPasswordForm: React.FC<ResetPasswordFormProps> = ({ onSuccess 
         required
         disabled={isSubmitting}
         autoComplete="new-password"
-        placeholder="Project2025!"
+        placeholder="Confirm your new password"
         error={errors.confirmPassword?.message}
         actionSlot={
           <button

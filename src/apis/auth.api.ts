@@ -15,6 +15,7 @@ import type {
   OAuthCallbackRequest,
   GitHubOAuthStartRequest,
   GitHubOAuthCallbackResponse,
+  UnlinkOAuthResponse,
 } from "@/types";
 
 export const authApi = {
@@ -193,6 +194,17 @@ export const authApi = {
     const response = await apiClient.post<
       ApiSuccessResponse<GitHubOAuthCallbackResponse>
     >("/auth/oauth/github/callback", payload);
+    return response.data.data;
+  },
+
+  /**
+   * Unlink connected GitHub account from the current user
+   * DELETE /api/v1/auth/oauth/github
+   */
+  async unlinkGitHub(): Promise<UnlinkOAuthResponse> {
+    const response = await apiClient.delete<
+      ApiSuccessResponse<UnlinkOAuthResponse>
+    >("/auth/oauth/github");
     return response.data.data;
   },
 };

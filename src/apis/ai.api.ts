@@ -17,6 +17,8 @@ import type {
   DecideProposalRequest,
   DecideProposalResponse,
   DownloadedAiDocument,
+  GitHubReference,
+  GitHubReferenceKind,
   ReferencedCard,
 } from "@/types/ai";
 
@@ -156,6 +158,81 @@ function normalizeCitationsArray(value: unknown): AiCitation[] {
   return results;
 }
 
+const VALID_GITHUB_KINDS = new Set<GitHubReferenceKind>([
+  "repo",
+  "file",
+  "commit",
+  "pull_request",
+]);
+
+export function isSafeGitHubUrl(url: string | null | undefined): boolean {
+  if (typeof url !== "string") return false;
+  const cleaned = url.trim();
+  if (!cleaned || /\s/.test(cleaned) || /[\p{Cc}]/u.test(cleaned)) return false;
+  try {
+    const parsed = new URL(cleaned);
+    return (
+      parsed.protocol === "https:" &&
+      parsed.hostname === "github.com" &&
+      !parsed.port &&
+      !parsed.username &&
+      !parsed.password &&
+      parsed.pathname.startsWith("/")
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function normalizeGitHubReference(raw: unknown, index = 0): GitHubReference | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const record = raw as Record<string, unknown>;
+  const repoRaw =
+    typeof record.repo === "string" && record.repo.trim()
+      ? record.repo.trim()
+      : typeof record.repository === "string" && record.repository.trim()
+        ? record.repository.trim()
+        : "";
+  if (!repoRaw) return null;
+  const label =
+    typeof record.label === "string" && record.label.trim()
+      ? record.label.trim()
+      : `[G${index + 1}]`;
+  const kindRaw = typeof record.kind === "string" ? record.kind.trim().toLowerCase() : "repo";
+  const kind: GitHubReferenceKind = VALID_GITHUB_KINDS.has(kindRaw as GitHubReferenceKind)
+    ? (kindRaw as GitHubReferenceKind)
+    : "repo";
+  const rawUrl = typeof record.url === "string" ? record.url.trim() : null;
+  const url = isSafeGitHubUrl(rawUrl) ? rawUrl : null;
+  const path =
+    typeof record.path === "string" && record.path.trim() ? record.path.trim() : null;
+  const identifier =
+    typeof record.identifier === "string" && record.identifier.trim()
+      ? record.identifier.trim()
+      : null;
+  const title =
+    typeof record.title === "string" && record.title.trim() ? record.title.trim() : null;
+  return {
+    label,
+    repo: repoRaw,
+    kind,
+    url,
+    ...(path ? { path } : {}),
+    ...(identifier ? { identifier } : {}),
+    ...(title ? { title } : {}),
+  };
+}
+
+export function normalizeGitHubReferencesArray(value: unknown): GitHubReference[] {
+  if (!Array.isArray(value)) return [];
+  const results: GitHubReference[] = [];
+  value.forEach((item, idx) => {
+    const normalized = normalizeGitHubReference(item, idx);
+    if (normalized) results.push(normalized);
+  });
+  return results;
+}
+
 function normalizeCardsArray(value: unknown): ReferencedCard[] {
   if (!Array.isArray(value)) return [];
   const results: ReferencedCard[] = [];
@@ -194,9 +271,13 @@ function dispatchAiSseFrames(
           status: "answered",
           citations: [],
           referencedCards: [],
+          githubReferences: [],
           executionSteps: [],
           proposalCount: 0,
         });
+      } else if (frame.event === "replace") {
+        state.accumulatedText = "";
+        callbacks.onReplace?.({ requestId: "", text: "" });
       } else if (frame.event === "error") {
         state.receivedError = true;
         callbacks.onError?.({
@@ -207,7 +288,13 @@ function dispatchAiSseFrames(
       continue;
     }
 
-    if (!parsed) continue;
+    if (!parsed) {
+      if (frame.event === "replace") {
+        state.accumulatedText = "";
+        callbacks.onReplace?.({ requestId: "", text: "" });
+      }
+      continue;
+    }
 
     if (
       frame.event === "status" ||
@@ -239,6 +326,16 @@ function dispatchAiSseFrames(
         state.accumulatedText += text;
         callbacks.onDelta?.(text);
       }
+    } else if (frame.event === "replace") {
+      const text = typeof parsed.text === "string" ? parsed.text : "";
+      const requestId =
+        typeof parsed.requestId === "string"
+          ? parsed.requestId
+          : typeof parsed.request_id === "string"
+            ? parsed.request_id
+            : "";
+      state.accumulatedText = text;
+      callbacks.onReplace?.({ requestId, text });
     } else if (frame.event === "done") {
       state.receivedDone = true;
       const proposalList = Array.isArray(parsed.proposed_actions)
@@ -251,6 +348,9 @@ function dispatchAiSseFrames(
         status: normalizeStatus(parsed.status),
         citations: normalizeCitationsArray(parsed.citations),
         referencedCards: normalizeCardsArray(parsed.referenced_cards ?? parsed.referencedCards),
+        githubReferences: normalizeGitHubReferencesArray(
+          parsed.githubReferences ?? parsed.github_references
+        ),
         executionSteps: Array.isArray(parsed.execution_steps)
           ? parsed.execution_steps.filter((s): s is string => typeof s === "string")
           : [],

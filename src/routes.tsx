@@ -1,8 +1,6 @@
 import React, { Suspense } from "react";
 import { createBrowserRouter, Navigate } from "react-router-dom";
 import { AuthLayout } from "@/layouts/AuthLayout";
-import { AppLayout } from "@/layouts/AppLayout";
-import { AdminLayout } from "@/components/layout/AdminLayout";
 import {
   ProtectedRoute,
   PublicOnlyRoute,
@@ -11,6 +9,20 @@ import {
 import { RouteFallback } from "@/components/common/RouteFallback";
 import { RouteErrorFallback } from "@/components/common/ErrorBoundary";
 import { ROUTES } from "@/constants/routes";
+
+const AppLayout = React.lazy(() =>
+  import("@/layouts/AppLayout").then((m) => ({ default: m.AppLayout })),
+);
+const AdminLayout = React.lazy(() =>
+  import("@/components/layout/AdminLayout").then((m) => ({
+    default: m.AdminLayout,
+  })),
+);
+const RealtimeProvider = React.lazy(() =>
+  import("@/providers/RealtimeProvider").then((m) => ({
+    default: m.RealtimeProvider,
+  })),
+);
 
 const LandingPage = React.lazy(() =>
   import("@/pages/LandingPage").then((m) => ({ default: m.LandingPage })),
@@ -114,7 +126,11 @@ export const router = createBrowserRouter([
   {
     element: (
       <ProtectedRoute>
-        <AppLayout />
+        {withSuspense(
+          <RealtimeProvider>
+            <AppLayout />
+          </RealtimeProvider>
+        )}
       </ProtectedRoute>
     ),
     errorElement: <RouteErrorFallback />,
@@ -180,7 +196,11 @@ export const router = createBrowserRouter([
     element: (
       <ProtectedRoute>
         <SystemAdminRoute>
-          <AdminLayout />
+          {withSuspense(
+            <RealtimeProvider>
+              <AdminLayout />
+            </RealtimeProvider>
+          )}
         </SystemAdminRoute>
       </ProtectedRoute>
     ),

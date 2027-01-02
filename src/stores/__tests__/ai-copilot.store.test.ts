@@ -487,4 +487,54 @@ describe("useAiCopilotStore", () => {
     expect(out.ok).toBe(false);
     expect(useAiCopilotStore.getState().proposalReplays["prop-race"]).toBeUndefined();
   });
+
+  it("clears draft on SSE replace even when followed by error, and maps messageId fallback + githubReferences", async () => {
+    vi.spyOn(aiApi, "streamAgentChat").mockImplementationOnce(async (_b, _r, cbs) => {
+      cbs.onDelta?.("bad draft [S99]");
+      cbs.onReplace?.({ requestId: "req-r", text: "" });
+      cbs.onError?.({ code: "invalid_citation", message: "Citation failed" });
+    });
+    useAiCopilotStore.setState({ activeBoardId: "b-1", messages: [] });
+    await useAiCopilotStore.getState().sendMessage("check");
+    const assistant = useAiCopilotStore.getState().messages[1];
+    expect(assistant.text).not.toContain("bad draft");
+
+    vi.spyOn(aiApi, "getConversation").mockResolvedValueOnce({
+      ...makeConv(),
+      messages: [
+        {
+          id: "msg-1",
+          conversationId: "conv-1",
+          role: "ASSISTANT",
+          content: "See [G1]",
+          githubReferences: [
+            {
+              label: "[G1]",
+              repository: "NEXORA-UIT/ai",
+              kind: "repo",
+              url: "https://github.com/NEXORA-UIT/ai",
+            },
+          ],
+          createdAt: "2026-12-20T00:00:00.000Z",
+        },
+      ],
+      proposals: [
+        {
+          id: "prop-linked",
+          boardId: "b-1",
+          conversationId: "conv-1",
+          messageId: "msg-1",
+          requestedBy: "u-1",
+          actionType: "CREATE_CARD",
+          status: "APPROVED",
+          summary: "Linked proposal",
+          createdAt: "2026-12-20T00:00:00.000Z",
+        },
+      ],
+    });
+    await useAiCopilotStore.getState().selectConversation("conv-1", "b-1");
+    const loaded = useAiCopilotStore.getState().messages[0];
+    expect(loaded.proposalIds).toEqual(["prop-linked"]);
+    expect(loaded.githubReferences?.[0]?.url).toBe("https://github.com/NEXORA-UIT/ai");
+  });
 });

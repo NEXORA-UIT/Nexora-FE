@@ -1048,4 +1048,11 @@ describe("NotificationCenter verify-and-navigation boundary (API mocks; no route
     expect(notificationsApi.list).not.toHaveBeenCalled();
     expect(notificationsApi.markRead).not.toHaveBeenCalled();
   });
+  it("renders the bell trigger without horizontal size=md padding squeezing the icon", async () => {
+    render(<NotificationCenter />);
+    const trigger = screen.getByRole("button", { name: "Notifications" });
+    expect(trigger.className).toContain("p-0");
+    expect(trigger.className).toContain("h-9");
+    expect(trigger.className).toContain("w-9");
+  });
 });

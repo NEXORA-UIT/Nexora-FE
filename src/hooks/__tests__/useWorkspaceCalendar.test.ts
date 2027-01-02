@@ -383,4 +383,111 @@ describe("useWorkspaceCalendar", () => {
     expect(result.current.boards[0]?.id).toBe("b-b");
     expect(result.current.lists.map((l) => l.id)).toEqual(["l-b"]);
   });
+
+  it("preserves lists and merges saved dates when scheduleCardDates finishes during a same-workspace reload", async () => {
+    let resolveReloadListView!: (val: unknown) => void;
+    let callCount = 0;
+
+    vi.spyOn(boardApi, "getBoards").mockResolvedValue([
+      { id: "b-1", name: "Roadmap", title: "Roadmap" } as never,
+    ]);
+    vi.spyOn(planningApi, "getBoardCalendar").mockResolvedValue([]);
+    vi.spyOn(planningApi, "getBoardListView").mockImplementation(() => {
+      callCount += 1;
+      if (callCount === 1) {
+        return Promise.resolve([
+          {
+            id: "l-1",
+            boardId: "b-1",
+            name: "To Do",
+            statusGroup: "TODO",
+            position: 1,
+            cards: [
+              {
+                id: "c-1",
+                boardId: "b-1",
+                listId: "l-1",
+                cardKey: "NX-1",
+                title: "Race save+reload",
+                description: null,
+                startDate: null,
+                dueDate: null,
+                priority: "HIGH",
+                position: 1,
+                statusGroup: "TODO",
+                assigneeIds: [],
+                isOverdue: false,
+              },
+            ],
+          },
+        ]);
+      }
+      return new Promise((resolve) => {
+        resolveReloadListView = resolve;
+      }) as never;
+    });
+    vi.spyOn(cardApi, "getCardById").mockResolvedValue({
+      id: "c-1",
+      updatedAt: "2026-10-10T12:00:00.000Z",
+    } as never);
+    vi.spyOn(cardApi, "updateCard").mockResolvedValue({
+      id: "c-1",
+      startDate: "2026-10-12T00:00:00.000Z",
+      dueDate: "2026-10-14T00:00:00.000Z",
+      updatedAt: "2026-10-10T12:05:00.000Z",
+    } as never);
+
+    const { result } = renderHook(() => useWorkspaceCalendar());
+    await waitFor(() => expect(result.current.lists).toHaveLength(1));
+
+    // Start reload and wait until getBoardListView is in flight.
+    let reloadPromise!: Promise<void>;
+    act(() => {
+      reloadPromise = result.current.reload();
+    });
+    await waitFor(() => expect(callCount).toBe(2));
+
+    // Complete scheduleCardDates BEFORE the in-flight GET resolves.
+    await act(async () => {
+      await result.current.scheduleCardDates("c-1", {
+        startDate: "2026-10-12T00:00:00.000Z",
+        dueDate: "2026-10-14T00:00:00.000Z",
+      });
+    });
+
+    // Resolve the stale in-flight reload GET.
+    await act(async () => {
+      resolveReloadListView([
+        {
+          id: "l-1",
+          boardId: "b-1",
+          name: "To Do",
+          statusGroup: "TODO",
+          position: 1,
+          cards: [
+            {
+              id: "c-1",
+              boardId: "b-1",
+              listId: "l-1",
+              cardKey: "NX-1",
+              title: "Race save+reload",
+              description: null,
+              startDate: null,
+              dueDate: null,
+              priority: "HIGH",
+              position: 1,
+              statusGroup: "TODO",
+              assigneeIds: [],
+              isOverdue: false,
+            },
+          ],
+        },
+      ]);
+      await reloadPromise;
+    });
+
+    expect(result.current.lists).toHaveLength(1);
+    expect(result.current.lists[0].cards[0].startDate).toBe("2026-10-12T00:00:00.000Z");
+    expect(result.current.lists[0].cards[0].dueDate).toBe("2026-10-14T00:00:00.000Z");
+  });
 });

@@ -246,13 +246,19 @@ export function getBoardDashboardMetrics(lists: KanbanList[]): BoardDashboard {
 }
 
 /**
- * Checks whether a given role is authorized to create/delete card dependencies.
- * Per SRS and OpenAPI: only Project Manager and Owner are authorized.
+ * Checks whether a given board member role is authorized to create/delete card dependencies.
+ * Matches backend requireBoardWriteAccessInTransaction: OWNER, PM, and MEMBER may write.
+ * Unknown/unverified roles and VIEWER are denied.
  */
 export function canUserManageDependencies(role?: string): boolean {
   if (!role) return false;
   const normalized = role.toUpperCase();
-  return normalized === "PM" || normalized === "PROJECT_MANAGER" || normalized === "OWNER";
+  return (
+    normalized === "PM" ||
+    normalized === "PROJECT_MANAGER" ||
+    normalized === "OWNER" ||
+    normalized === "MEMBER"
+  );
 }
 
 /**

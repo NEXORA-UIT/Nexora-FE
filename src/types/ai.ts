@@ -34,6 +34,23 @@ export interface ReferencedCard {
   list_name?: string;
 }
 
+export type GitHubReferenceKind = "repo" | "file" | "commit" | "pull_request";
+
+export interface GitHubReference {
+  label: string; // e.g. "[G1]"
+  repo: string; // e.g. "NEXORA-UIT/ai"
+  kind: GitHubReferenceKind;
+  url: string | null; // strictly https://github.com/... or null
+  path?: string | null;
+  identifier?: string | null;
+  title?: string | null;
+}
+
+export interface AiChatReplacePayload {
+  requestId: string;
+  text: string;
+}
+
 export interface AiConversationSummary {
   id: string;
   boardId: string;
@@ -47,6 +64,7 @@ export interface AiProposalSummary {
   id: string;
   boardId: string;
   conversationId: string | null;
+  messageId?: string | null;
   requestedBy: string;
   decidedBy?: string | null;
   decidedAt?: string | null;
@@ -99,6 +117,8 @@ export interface AiPersistedMessageDto {
   content: string;
   citations?: unknown;
   toolCalls?: unknown;
+  githubReferences?: unknown;
+  proposalIds?: string[];
   createdAt: string;
 }
 
@@ -119,6 +139,7 @@ export interface AiChatDonePayload {
   status: AiAgentStatus;
   citations: AiCitation[];
   referencedCards: ReferencedCard[];
+  githubReferences?: GitHubReference[];
   executionSteps: string[];
   proposalCount: number;
 }
@@ -137,6 +158,7 @@ export interface AiChatErrorPayload {
 export interface AiChatStreamCallbacks {
   onStatus?: (step: string) => void;
   onDelta?: (text: string) => void;
+  onReplace?: (payload: AiChatReplacePayload) => void;
   onDone?: (payload: AiChatDonePayload) => void;
   onPersisted?: (payload: AiChatPersistedPayload) => void;
   onError?: (payload: AiChatErrorPayload) => void;
@@ -173,6 +195,7 @@ export interface ChatMessage {
   stopped?: boolean;
   citations?: AiCitation[];
   referencedCards?: ReferencedCard[];
+  githubReferences?: GitHubReference[];
   executionSteps?: string[];
   proposalIds?: string[];
 }

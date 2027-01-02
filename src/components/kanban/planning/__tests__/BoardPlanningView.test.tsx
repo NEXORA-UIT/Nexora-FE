@@ -371,4 +371,55 @@ describe("BoardPlanningView Integration Component", () => {
       ).toBeDefined();
     });
   });
+
+  it("keeps unverified dependency state while Retry GET is pending instead of showing 'All scheduled cards are on track'", async () => {
+    vi.spyOn(boardApi, "getBoardDashboard").mockResolvedValue({
+      totalCards: 2,
+      completedCards: 1,
+      inProgressCards: 0,
+      todoCards: 1,
+      overdueCards: 0,
+      completionRate: 50,
+    });
+    const retryResolvers: Array<(val: []) => void> = [];
+    let callCount = 0;
+    vi.spyOn(cardApi, "getCardDependencies").mockImplementation(() => {
+      callCount += 1;
+      if (callCount === 1) return Promise.resolve([]);
+      if (callCount === 2) return Promise.reject(new Error("429"));
+      return new Promise((resolve) => {
+        retryResolvers.push(resolve);
+      });
+    });
+
+    render(
+      <BoardPlanningView
+        boardId="board-1"
+        lists={mockLists}
+        allLists={mockLists}
+        onCardClick={vi.fn()}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(/Dependency status could not be verified/i)).toBeDefined();
+    });
+
+    // Click Retry while GET stays pending
+    fireEvent.click(screen.getByRole("button", { name: /Retry/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Syncing links/i)).toBeDefined();
+    });
+    // MUST NOT flash green "All scheduled cards are on track" while Retry is still in flight!
+    expect(screen.queryByText("All scheduled cards are on track")).toBeNull();
+    expect(screen.getByText(/Dependency status could not be verified/i)).toBeDefined();
+
+    // Now finish all Retry calls with 0 failures -> transitions cleanly to on-track
+    for (const resolve of retryResolvers) resolve([]);
+    await waitFor(() => {
+      expect(screen.getByText("All scheduled cards are on track")).toBeDefined();
+      expect(screen.queryByText(/Dependency status could not be verified/i)).toBeNull();
+    });
+  });
 });
