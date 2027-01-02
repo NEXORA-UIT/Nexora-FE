@@ -564,8 +564,10 @@ describe("useAiCopilotStore", () => {
 
   it("routes sendMessage to wikiApi.queryRag when wikiContext is set", async () => {
     useWorkspaceStore.setState({ activeWorkspaceId: "ws-1" } as never);
-    useAiCopilotStore.setState({
-      wikiContext: { pageId: "p-1", title: "Architecture", snippet: "CQRS pattern" },
+    useAiCopilotStore.getState().setWikiContext({
+      pageId: "p-1",
+      title: "Architecture",
+      snippet: "CQRS pattern",
     });
     const ragSpy = vi.spyOn(wikiApi, "queryRag").mockResolvedValueOnce({
       answer: "CQRS separates reads and writes [S1].",
@@ -584,6 +586,8 @@ describe("useAiCopilotStore", () => {
     await useAiCopilotStore.getState().sendMessage("Explain CQRS");
     expect(ragSpy).toHaveBeenCalledWith("ws-1", {
       question: expect.stringContaining("CQRS pattern"),
+      scopeMode: "selected_text",
+      selectedText: "CQRS pattern",
       pageId: "p-1",
     });
     const lastMsg = useAiCopilotStore.getState().messages.at(-1);

@@ -28,12 +28,13 @@ export const createChatSlice: AiCopilotSliceCreator<ChatSlice> = (set, get) => (
   ) => {
     const targetBoardId = boardId || get().activeBoardId;
     const wikiContext = get().wikiContext;
+    const currentScopeMode = get().scopeMode;
     const workspaceId = useWorkspaceStore.getState().activeWorkspaceId;
     const trimmed = question.trim();
     if (!trimmed) return;
 
-    // Route to Workspace Wiki RAG when wikiContext is attached or no board is selected
-    if (wikiContext || !targetBoardId) {
+    // Route to Workspace Wiki RAG when wikiContext is attached, workspace scope is chosen, or no board is selected
+    if (wikiContext || !targetBoardId || currentScopeMode === "workspace") {
       if (!workspaceId) {
         set({
           chatError: "Select a workspace or board before asking AI Copilot.",
@@ -47,7 +48,8 @@ export const createChatSlice: AiCopilotSliceCreator<ChatSlice> = (set, get) => (
       const timestamp = formatMessageTime();
       const userMsgId = `user-${Date.now()}-${reqId}`;
       const streamMsgId = `stream-${reqId}`;
-      const promptWithSnippet = wikiContext?.snippet
+      const includeSnippet = currentScopeMode === "selected_text" && Boolean(wikiContext?.snippet);
+      const ragQuestion = includeSnippet && wikiContext
         ? `Regarding "${wikiContext.title}":\n> ${wikiContext.snippet}\n\n${trimmed}`
         : trimmed;
 
@@ -73,22 +75,44 @@ export const createChatSlice: AiCopilotSliceCreator<ChatSlice> = (set, get) => (
       }));
 
       try {
+        const scopePayload =
+          currentScopeMode === "selected_text"
+            ? {
+                ...(wikiContext?.snippet ? { selectedText: wikiContext.snippet } : {}),
+                ...(wikiContext?.pageId ? { pageId: wikiContext.pageId } : {}),
+                ...(wikiContext?.pageVersion ? { pageVersion: wikiContext.pageVersion } : {}),
+              }
+            : currentScopeMode === "page"
+              ? {
+                  ...(wikiContext?.pageId ? { pageId: wikiContext.pageId } : {}),
+                  ...(wikiContext?.pageVersion ? { pageVersion: wikiContext.pageVersion } : {}),
+                }
+              : currentScopeMode === "board"
+                ? {
+                    ...(targetBoardId ? { boardId: targetBoardId } : {}),
+                  }
+                : {};
+
         const res = await wikiApi.queryRag(workspaceId, {
-          question: promptWithSnippet,
-          ...(wikiContext?.pageId ? { pageId: wikiContext.pageId } : {}),
-          ...(targetBoardId ? { boardId: targetBoardId } : {}),
+          question: ragQuestion,
+          scopeMode: currentScopeMode,
+          ...scopePayload,
         });
         if (!isCurrentAuthSession(session) || reqId !== aiCopilotRuntime.chatSeq) return;
         const citations = (res.citations ?? [])
           .map((cit, idx) => normalizeAiCitation(cit, idx))
           .filter((cit): cit is NonNullable<typeof cit> => Boolean(cit));
+        const isNoEvidence =
+          res.status === "insufficient_evidence" || res.errorCode === "NO_EVIDENCE";
         set((state) => ({
           messages: state.messages.map((msg) =>
             msg.id === streamMsgId
               ? {
                   ...msg,
-                  text: res.answer || "No relevant wiki content found.",
-                  status: "answered",
+                  text: isNoEvidence
+                    ? res.answer || "Insufficient evidence in the selected scope."
+                    : res.answer || "No relevant wiki content found.",
+                  status: isNoEvidence ? "insufficient_evidence" : "answered",
                   citations,
                   isStreaming: false,
                 }
@@ -99,6 +123,8 @@ export const createChatSlice: AiCopilotSliceCreator<ChatSlice> = (set, get) => (
         }));
       } catch (err) {
         if (!isCurrentAuthSession(session) || reqId !== aiCopilotRuntime.chatSeq) return;
+        const isOffline =
+          err instanceof ApiError && (err.status === 503 || err.code === "AI_OFFLINE");
         set((state) => ({
           messages: state.messages.map((msg) =>
             msg.id === streamMsgId
@@ -107,7 +133,9 @@ export const createChatSlice: AiCopilotSliceCreator<ChatSlice> = (set, get) => (
           ),
           isThinking: false,
           thinkingStep: null,
-          chatError: formatAiErrorMessage(err, "Failed to query workspace wiki."),
+          chatError: isOffline
+            ? "Dịch vụ AI tạm thời gián đoạn — bạn vẫn đọc, sửa và tìm kiếm Wiki bình thường."
+            : formatAiErrorMessage(err, "Failed to query workspace wiki."),
         }));
       }
       return;

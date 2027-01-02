@@ -89,15 +89,29 @@ export const useAiCopilotStore = create<AiCopilotStoreState>((set, get, store) =
   },
 
   setWikiContext: (ctx) => {
-    set({ wikiContext: ctx });
+    set({
+      wikiContext: ctx,
+      scopeMode: ctx?.snippet ? "selected_text" : ctx ? "page" : get().activeBoardId ? "board" : "workspace",
+    });
+  },
+
+  setScopeMode: (mode) => {
+    set({ scopeMode: mode });
   },
 
   clearWikiContext: () => {
-    set({ wikiContext: null });
+    set({
+      wikiContext: null,
+      scopeMode: get().activeBoardId ? "board" : "workspace",
+    });
   },
 
   openDrawerWithWikiContext: (ctx, boardId) => {
-    set({ wikiContext: ctx, isOpen: true });
+    set({
+      wikiContext: ctx,
+      scopeMode: ctx.snippet ? "selected_text" : "page",
+      isOpen: true,
+    });
     if (boardId && boardId !== get().activeBoardId) {
       get().setActiveBoardId(boardId);
     } else if (

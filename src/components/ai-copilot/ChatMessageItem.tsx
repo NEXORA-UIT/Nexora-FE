@@ -4,6 +4,7 @@ import remarkGfm from "remark-gfm";
 import { AlertTriangle, CheckCircle2, Info, Loader2, Sparkles, User } from "lucide-react";
 import type { AiCitation, AiProposalSummary, ChatMessage, GitHubReference } from "@/types/ai";
 import { cn } from "@/lib/utils";
+import { CitationBadge } from "./CitationBadge";
 import { CitationsBlock } from "./CitationsBlock";
 import { GitHubReferencesBlock } from "./GitHubReferencesBlock";
 import { InlineCardBadge } from "./InlineCardBadge";
@@ -138,6 +139,20 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
               cit.sourceType === "wiki_page" ||
               Boolean(cit.pageId);
             const hasTarget = isWiki ? Boolean(cit.pageId) : Boolean(cit.documentId);
+            if (isWiki && hasTarget) {
+              return (
+                <CitationBadge
+                  key={`s-${idx}-${cit.chunkId}`}
+                  label={part}
+                  title={cit.fileName}
+                  snippet={cit.snippet}
+                  pageNumber={cit.pageNumber}
+                  headingAnchor={cit.headingAnchor}
+                  versionMismatch={cit.versionMismatch}
+                  onSelect={onSelectDoc ? () => onSelectDoc(cit) : undefined}
+                />
+              );
+            }
             return (
               <InlineDocBadge
                 key={`s-${idx}-${cit.chunkId}`}
@@ -210,8 +225,8 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
             <div className="mb-2.5 flex items-start gap-2 rounded-lg border border-amber-200/80 bg-amber-50 p-2.5 text-xs text-amber-800">
               <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
               <div>
-                <span className="font-semibold">Insufficient evidence:</span> Data in this board
-                may not contain enough details to fully answer this question.
+                <span className="font-semibold">Insufficient evidence:</span> Data in the selected
+                scope may not contain enough details to fully answer this question.
               </div>
             </div>
           )}

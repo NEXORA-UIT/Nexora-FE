@@ -28,6 +28,7 @@ import {
   WikiHorizontalHeader,
   WikiPagesView,
   WikiPageView,
+  WikiSearchModal,
   type WikiActiveView,
   type WikiTabKey,
 } from "@/components/wiki";
@@ -72,9 +73,30 @@ export const KnowledgeBasePage: React.FC = () => {
   const urlPageId = params.pageId || searchParams.get("pageId");
   const urlSpaceBoardId = params.boardId || null;
   const urlAnchor = searchParams.get("anchor");
-  const urlHighlight = searchParams.get("highlight");
+  const urlHighlight =
+    ((location.state as { highlightSnippet?: string } | null)?.highlightSnippet) ||
+    searchParams.get("highlight");
   const urlProposalId = searchParams.get("proposalId");
   const isMountedRef = React.useRef(true);
+  const [isSearchModalOpen, setIsSearchModalOpen] = React.useState(false);
+
+  React.useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.altKey || event.shiftKey) return;
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        if (document.querySelector('[role="dialog"]')) return;
+        event.preventDefault();
+        setIsSearchModalOpen(true);
+      }
+    };
+    const onOpenWikiSearch = () => setIsSearchModalOpen(true);
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("nexora:open-wiki-search", onOpenWikiSearch);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("nexora:open-wiki-search", onOpenWikiSearch);
+    };
+  }, []);
 
   const activeRouteTab: WikiTabKey = React.useMemo(() => {
     const path = location.pathname;
@@ -165,6 +187,10 @@ export const KnowledgeBasePage: React.FC = () => {
   }, [params.pageId, activeRouteTab]);
   const [workspacePages, setWorkspacePages] = React.useState<WikiPageSummary[]>([]);
   const [boardSpaces, setBoardSpaces] = React.useState<WikiBoardSpace[]>([]);
+  const allWikiPages = React.useMemo(
+    () => [...workspacePages, ...boardSpaces.flatMap((s) => s.pages)],
+    [workspacePages, boardSpaces]
+  );
   const [trashPages, setTrashPages] = React.useState<WikiPageSummary[]>([]);
   const [graphData, setGraphData] = React.useState<WikiGraphResponse | null>(null);
   const [activeWikiPage, setActiveWikiPage] = React.useState<WikiPageDetail | null>(null);
@@ -904,11 +930,39 @@ export const KnowledgeBasePage: React.FC = () => {
         activeTab={params.pageId ? "pages" : activeRouteTab}
         filesCount={activeBoard ? documents.length : 0}
         searchQuery={wikiSearch}
-        onSearchChange={setWikiSearch}
+        onSearchChange={(val) => {
+          setWikiSearch(val);
+          if (val.trim()) setIsSearchModalOpen(true);
+        }}
         onSelectTab={navigateToTab}
         onNewPage={resolvedWorkspaceId ? () => void handleCreateBlankWikiPage() : undefined}
         isCreatingPage={isCreatingWikiPage}
         workspaceName={workspace?.name}
+      />
+
+      <WikiSearchModal
+        isOpen={isSearchModalOpen}
+        workspaceId={resolvedWorkspaceId}
+        localPages={allWikiPages}
+        initialQuery={wikiSearch}
+        onClose={() => setIsSearchModalOpen(false)}
+        onSelectPage={(pageId, anchor) => {
+          const qs = anchor ? `?anchor=${encodeURIComponent(anchor)}` : "";
+          navigate(`${ROUTES.WIKI_PAGES}/${encodeURIComponent(pageId)}${qs}`);
+        }}
+        onSelectFile={(fileId, boardId) => {
+          if (boardId && boardId !== activeBoardId) setActiveBoard(boardId);
+          navigate(ROUTES.WIKI_FILES);
+          void openExisting(fileId);
+        }}
+        onSelectCard={(boardId, cardId) => navigate(getBoardDetailRoute(boardId, cardId))}
+        onAskAi={(q) => {
+          const store = useAiCopilotStore.getState();
+          store.clearWikiContext();
+          store.setScopeMode("workspace");
+          store.openDrawer(activeBoardId ?? undefined);
+          void store.sendMessage(q, activeBoardId ?? undefined);
+        }}
       />
 
       <div className="min-w-0 space-y-6 px-4 py-5 pb-12 sm:px-6">
@@ -1015,7 +1069,12 @@ export const KnowledgeBasePage: React.FC = () => {
               useAiCopilotStore
                 .getState()
                 .openDrawerWithWikiContext(
-                  { pageId: activeWikiPage.id, title: activeWikiPage.title, snippet },
+                  {
+                    pageId: activeWikiPage.id,
+                    title: activeWikiPage.title,
+                    snippet,
+                    pageVersion: activeWikiPage.version,
+                  },
                   activeBoardId ?? undefined
                 )
             }

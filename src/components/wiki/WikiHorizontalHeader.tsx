@@ -190,7 +190,8 @@ export const WikiHorizontalHeader: React.FC<WikiHorizontalHeaderProps> = ({
               onKeyDown={(event) => {
                 if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
                   event.preventDefault();
-                  window.dispatchEvent(new Event("nexora:open-palette"));
+                  event.stopPropagation();
+                  window.dispatchEvent(new Event("nexora:open-wiki-search"));
                 }
               }}
               placeholder="Search wiki..."

@@ -57,6 +57,8 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({
     activeBoardId: storeBoardId,
     activeConversationId,
     wikiContext,
+    scopeMode,
+    setScopeMode,
     clearWikiContext,
     closeDrawer,
     messages,
@@ -185,6 +187,7 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({
         toast.error("Source wiki page is no longer available.");
         return;
       }
+      // Never put raw snippet text in URL; pass highlight via router location.state
       const params = new URLSearchParams();
       if (citation.headingAnchor) params.set("anchor", citation.headingAnchor);
       const qs = params.toString();
@@ -379,6 +382,27 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({
             </button>
           </div>
         )}
+
+        {/* Explicit Scope Selector */}
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/60 px-4 py-1.5 text-xs">
+          <label htmlFor="copilot-scope-select" className="text-slate-500">
+            Search in
+          </label>
+          <select
+            id="copilot-scope-select"
+            aria-label="Search scope"
+            value={scopeMode}
+            onChange={(e) =>
+              setScopeMode(e.target.value as "selected_text" | "page" | "board" | "workspace")
+            }
+            className="h-7 rounded-md border border-slate-200 bg-white px-2 text-xs font-medium text-slate-700 focus:border-[#2563EB] focus:outline-none"
+          >
+            {wikiContext?.snippet && <option value="selected_text">Selected text</option>}
+            {wikiContext?.pageId && <option value="page">This page</option>}
+            {boardId && <option value="board">Current board</option>}
+            <option value="workspace">Entire workspace</option>
+          </select>
+        </div>
 
         {/* Message Viewport */}
         <div className="flex-1 space-y-2 overflow-y-auto px-4 py-4">
