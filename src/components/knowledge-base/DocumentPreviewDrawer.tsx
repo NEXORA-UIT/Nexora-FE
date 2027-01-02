@@ -12,7 +12,9 @@ import {
   X,
 } from "lucide-react";
 import { ApiError } from "@/apis/client";
+import { getUserFacingApiError } from "@/utils/api-error-message";
 import { knowledgeBaseApi } from "@/apis/knowledge-base.api";
+import { wikiApi } from "@/apis/wiki.api";
 import { ROUTES } from "@/constants/routes";
 import { Button } from "@/components/ui/button";
 import {
@@ -28,6 +30,7 @@ export const MAX_TEXT_PREVIEW_BYTES = 200 * 1024;
 
 export interface DocumentPreviewDrawerProps {
   document: KnowledgeDocument | null;
+  workspaceId?: string;
   initialPage?: number | null;
   canManage: boolean;
   isRetrying?: boolean;
@@ -35,6 +38,8 @@ export interface DocumentPreviewDrawerProps {
   onDownload: (doc: KnowledgeDocument) => void;
   onRetry?: (doc: KnowledgeDocument) => void;
   onDelete?: (doc: KnowledgeDocument) => void;
+  onConvertToWikiPage?: (doc: KnowledgeDocument) => Promise<{ jobId: string; status: string }>;
+  onOpenConvertedPage?: (pageId: string) => void;
 }
 
 function formatBytes(bytes: number): string {
@@ -63,6 +68,7 @@ async function readBlobTextSlice(blob: Blob, maxBytes: number): Promise<string> 
 
 export const DocumentPreviewDrawer: React.FC<DocumentPreviewDrawerProps> = ({
   document,
+  workspaceId,
   initialPage = null,
   canManage,
   isRetrying = false,
@@ -70,6 +76,8 @@ export const DocumentPreviewDrawer: React.FC<DocumentPreviewDrawerProps> = ({
   onDownload,
   onRetry,
   onDelete,
+  onConvertToWikiPage,
+  onOpenConvertedPage,
 }) => {
   const navigate = useNavigate();
   const [isLoading, setIsLoading] = React.useState(false);
@@ -77,6 +85,15 @@ export const DocumentPreviewDrawer: React.FC<DocumentPreviewDrawerProps> = ({
   const [blobUrl, setBlobUrl] = React.useState<string | null>(null);
   const [textContent, setTextContent] = React.useState<string | null>(null);
   const [isTruncated, setIsTruncated] = React.useState(false);
+  const [convertState, setConvertState] = React.useState<{
+    status: "idle" | "queued" | "running" | "completed" | "failed";
+    progress: number;
+    error: string | null;
+  }>({ status: "idle", progress: 0, error: null });
+  const pollTimerRef = React.useRef<number | null>(null);
+  const activeDocIdRef = React.useRef<string | null>(null);
+  const pollInFlightRef = React.useRef(false);
+  const pollAttemptsRef = React.useRef(0);
 
   const docId = document?.id ?? null;
   const docFileName = document?.fileName ?? null;
@@ -84,6 +101,111 @@ export const DocumentPreviewDrawer: React.FC<DocumentPreviewDrawerProps> = ({
   const isPdf = ext === "pdf";
   const isText = ext === "txt" || ext === "md";
   const isDocx = ext === "docx";
+  const canConvert = Boolean(canManage && document?.status === "READY" && onConvertToWikiPage && (isPdf || isDocx));
+
+  React.useEffect(() => {
+    activeDocIdRef.current = docId;
+    setConvertState({ status: "idle", progress: 0, error: null });
+    pollInFlightRef.current = false;
+    pollAttemptsRef.current = 0;
+    return () => {
+      activeDocIdRef.current = null;
+      if (pollTimerRef.current !== null) {
+        window.clearInterval(pollTimerRef.current);
+        pollTimerRef.current = null;
+      }
+    };
+  }, [docId]);
+
+  const handleConvert = async () => {
+    if (!document || !onConvertToWikiPage || convertState.status === "queued" || convertState.status === "running") {
+      return;
+    }
+    if (!workspaceId) {
+      setConvertState({ status: "failed", progress: 0, error: "Workspace is unavailable." });
+      return;
+    }
+    if (document.status !== "READY" || (!isPdf && !isDocx)) return;
+    const startedDocId = document.id;
+    setConvertState({ status: "queued", progress: 10, error: null });
+    try {
+      const ref = await onConvertToWikiPage(document);
+      if (activeDocIdRef.current !== startedDocId) return;
+      const jobId = ref.jobId;
+      if (pollTimerRef.current !== null) {
+        window.clearInterval(pollTimerRef.current);
+      }
+      pollTimerRef.current = window.setInterval(() => {
+        if (pollInFlightRef.current) return;
+        pollInFlightRef.current = true;
+        pollAttemptsRef.current += 1;
+        if (activeDocIdRef.current !== startedDocId) {
+          pollInFlightRef.current = false;
+          if (pollTimerRef.current !== null) {
+            window.clearInterval(pollTimerRef.current);
+            pollTimerRef.current = null;
+          }
+          return;
+        }
+        void wikiApi
+          .getJob(workspaceId, jobId)
+          .then((job) => {
+            if (activeDocIdRef.current !== startedDocId) return;
+            if (job.status === "COMPLETED") {
+              if (pollTimerRef.current !== null) {
+                window.clearInterval(pollTimerRef.current);
+                pollTimerRef.current = null;
+              }
+              setConvertState({ status: "completed", progress: 100, error: null });
+              const pageId = job.resultJson?.pageId;
+              if (pageId) {
+                onClose();
+                onOpenConvertedPage?.(pageId);
+              }
+            } else if (job.status === "FAILED" || job.status === "CANCELLED") {
+              if (pollTimerRef.current !== null) {
+                window.clearInterval(pollTimerRef.current);
+                pollTimerRef.current = null;
+              }
+              setConvertState({
+                status: "failed",
+                progress: job.progress,
+                error: job.error || "Conversion failed. Please retry.",
+              });
+            } else {
+              setConvertState({
+                status: job.status === "RUNNING" ? "running" : "queued",
+                progress: Math.max(15, job.progress),
+                error: null,
+              });
+            }
+          })
+          .catch((err: unknown) => {
+            if (activeDocIdRef.current !== startedDocId) return;
+            const isTerminalHttpError =
+              err instanceof ApiError && [400, 401, 403, 404].includes(err.status);
+            if (isTerminalHttpError || pollAttemptsRef.current >= 15) {
+              if (pollTimerRef.current !== null) window.clearInterval(pollTimerRef.current);
+              pollTimerRef.current = null;
+              setConvertState({
+                status: "failed",
+                progress: 0,
+                error: getUserFacingApiError(err, "Conversion status is unavailable. Please retry."),
+              });
+            }
+          })
+          .finally(() => {
+            pollInFlightRef.current = false;
+          });
+      }, 2000);
+    } catch (err) {
+      setConvertState({
+        status: "failed",
+        progress: 0,
+        error: getUserFacingApiError(err, "Could not start conversion."),
+      });
+    }
+  };
 
   React.useEffect(() => {
     if (!docId || !docFileName) {
@@ -303,95 +425,166 @@ export const DocumentPreviewDrawer: React.FC<DocumentPreviewDrawerProps> = ({
             </div>
           )}
 
-          {/* Body */}
+          {/* Body (Split view for PDF/DOCX when conversion is available) */}
           <div className="min-h-0 flex-1 overflow-y-auto p-5">
-            {isLoading && (
-              <div className="flex h-64 flex-col items-center justify-center gap-2 text-sm text-neutral-500">
-                <Loader2 className="h-6 w-6 animate-spin text-primary-600" />
-                <span>Loading document preview...</span>
-              </div>
-            )}
+            <div
+              className={
+                canConvert && (isPdf || isDocx)
+                  ? "grid grid-cols-1 gap-5 lg:grid-cols-12"
+                  : "space-y-4"
+              }
+            >
+              <div className={canConvert && (isPdf || isDocx) ? "lg:col-span-8" : ""}>
+                {isLoading && (
+                  <div className="flex h-64 flex-col items-center justify-center gap-2 text-sm text-neutral-500">
+                    <Loader2 className="h-6 w-6 animate-spin text-primary-600" />
+                    <span>Loading document preview...</span>
+                  </div>
+                )}
 
-            {!isLoading && error && (
-              <div
-                role="alert"
-                className="flex flex-col items-center justify-center gap-3 rounded-xl border border-rose-200 bg-rose-50/70 p-8 text-center"
-              >
-                <AlertCircle className="h-8 w-8 text-rose-500" />
-                <div className="space-y-1">
-                  <p className="text-sm font-semibold text-rose-900">Unable to load preview</p>
-                  <p className="text-xs text-rose-700">{error}</p>
-                </div>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => onDownload(document)}
-                  className="bg-white"
-                >
-                  <Download className="mr-1.5 h-3.5 w-3.5" />
-                  Download file
-                </Button>
-              </div>
-            )}
-
-            {!isLoading && !error && isPdf && pdfSrc && (
-              <iframe
-                key={pdfSrc}
-                title={`Preview of ${document.fileName}`}
-                src={pdfSrc}
-                className="h-[calc(100dvh-240px)] min-h-[280px] w-full rounded-xl border border-neutral-200 bg-neutral-50"
-              />
-            )}
-
-            {!isLoading && !error && isText && textContent !== null && (
-              <div className="space-y-3">
-                {isTruncated && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800">
-                    <span>Preview truncated at 200 KB to keep the browser responsive.</span>
+                {!isLoading && error && (
+                  <div
+                    role="alert"
+                    className="flex flex-col items-center justify-center gap-3 rounded-xl border border-rose-200 bg-rose-50/70 p-8 text-center"
+                  >
+                    <AlertCircle className="h-8 w-8 text-rose-500" />
+                    <div className="space-y-1">
+                      <p className="text-sm font-semibold text-rose-900">Unable to load preview</p>
+                      <p className="text-xs text-rose-700">{error}</p>
+                    </div>
                     <Button
                       type="button"
                       size="sm"
                       variant="outline"
                       onClick={() => onDownload(document)}
-                      className="h-7 border-amber-300 bg-white px-2.5 text-xs text-amber-900 hover:bg-amber-100"
+                      className="bg-white"
                     >
-                      Download full file
+                      <Download className="mr-1.5 h-3.5 w-3.5" />
+                      Download file
                     </Button>
                   </div>
                 )}
-                <pre className="whitespace-pre-wrap break-words rounded-xl border border-neutral-200 bg-neutral-50 p-4 font-mono text-xs leading-relaxed text-neutral-800">
-                  {textContent}
-                </pre>
-              </div>
-            )}
 
-            {!isLoading && !error && (isDocx || (!isPdf && !isText)) && (
-              <div className="flex flex-col items-center justify-center gap-4 rounded-xl border border-dashed border-neutral-300 bg-neutral-50/70 p-8 text-center">
-                <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-neutral-200 bg-white text-primary-600 shadow-xs">
-                  <FileText className="h-6 w-6" />
-                </div>
-                <div className="space-y-1">
-                  <p className="text-sm font-semibold text-neutral-900">
-                    {isDocx
-                      ? "Inline preview is not available for DOCX files"
-                      : "Inline preview is not available for this file type"}
-                  </p>
-                  <p className="text-xs text-neutral-500">
-                    {document.fileName} • {formatBytes(document.fileSize)} {document.status === "READY" && ` · ${document.chunkCount ?? 0} indexed chunks`}
-                  </p>
-                </div>
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={() => onDownload(document)}
-                  className="gap-1.5"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  Download {document.fileExtension.toUpperCase()}
-                </Button>
+                {!isLoading && !error && isPdf && pdfSrc && (
+                  <iframe
+                    key={pdfSrc}
+                    title={`Preview of ${document.fileName}`}
+                    src={pdfSrc}
+                    className="h-[calc(100dvh-240px)] min-h-[280px] w-full rounded-xl border border-neutral-200 bg-neutral-50"
+                  />
+                )}
+
+                {!isLoading && !error && isText && textContent !== null && (
+                  <div className="space-y-3">
+                    {isTruncated && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800">
+                        <span>Preview truncated at 200 KB to keep the browser responsive.</span>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => onDownload(document)}
+                          className="h-7 border-amber-300 bg-white px-2.5 text-xs text-amber-900 hover:bg-amber-100"
+                        >
+                          Download full file
+                        </Button>
+                      </div>
+                    )}
+                    <pre className="whitespace-pre-wrap break-words rounded-xl border border-neutral-200 bg-neutral-50 p-4 font-mono text-xs leading-relaxed text-neutral-800">
+                      {textContent}
+                    </pre>
+                  </div>
+                )}
+
+                {!isLoading && !error && (isDocx || (!isPdf && !isText)) && (
+                  <div className="flex flex-col items-center justify-center gap-4 rounded-xl border border-dashed border-neutral-300 bg-neutral-50/70 p-8 text-center">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-neutral-200 bg-white text-primary-600 shadow-xs">
+                      <FileText className="h-6 w-6" />
+                    </div>
+                    <div className="space-y-1">
+                      <p className="text-sm font-semibold text-neutral-900">
+                        {isDocx
+                          ? "Inline preview is not available for DOCX files"
+                          : "Inline preview is not available for this file type"}
+                      </p>
+                      <p className="text-xs text-neutral-500">
+                        {document.fileName} • {formatBytes(document.fileSize)} •{" "}
+                        {document.chunkCount ?? 0} indexed chunks
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => onDownload(document)}
+                      className="gap-1.5"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      Download {document.fileExtension.toUpperCase()}
+                    </Button>
+                  </div>
+                )}
               </div>
-            )}
+
+              {canConvert && (
+                <aside
+                  className={
+                    isPdf || isDocx
+                      ? "space-y-3 rounded-xl border border-neutral-200 bg-neutral-50/60 p-4 lg:col-span-4"
+                      : "flex flex-wrap items-center justify-between gap-3 rounded-xl border border-neutral-200 bg-neutral-50/60 p-4"
+                  }
+                >
+                  <div className="space-y-1">
+                    <h4 className="text-xs font-bold text-neutral-900">Living Wiki Conversion</h4>
+                    <p className="text-[11px] leading-relaxed text-neutral-500">
+                      Turn {document.fileName} ({document.chunkCount ?? 0} indexed chunks) into an
+                      editable Wiki page with version history and citations.
+                    </p>
+                  </div>
+
+                  {(convertState.status === "queued" || convertState.status === "running") && (
+                    <div className="w-full space-y-1">
+                      <div className="flex items-center justify-between text-[11px] font-medium text-sky-700">
+                        <span>
+                          {convertState.status === "running"
+                            ? "Converting to Wiki page…"
+                            : "Queued for conversion…"}
+                        </span>
+                        <span className="tabular-nums">{convertState.progress}%</span>
+                      </div>
+                      <div className="h-1.5 overflow-hidden rounded-full bg-neutral-200">
+                        <div
+                          className="h-full rounded-full bg-primary-600 transition-all"
+                          style={{ width: `${convertState.progress}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {convertState.error && (
+                    <p role="alert" className="text-xs font-medium text-error-600">
+                      {convertState.error}
+                    </p>
+                  )}
+
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={
+                      convertState.status === "queued" || convertState.status === "running"
+                    }
+                    onClick={() => void handleConvert()}
+                    className="h-8 gap-1.5 rounded-lg bg-primary-600 text-xs font-semibold text-white hover:bg-primary-700"
+                  >
+                    {convertState.status === "queued" || convertState.status === "running" ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    <span>Convert to editable Wiki Page</span>
+                  </Button>
+                </aside>
+              )}
+            </div>
           </div>
         </DialogContent>
       )}

@@ -42,6 +42,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ROUTES } from "@/constants/routes";
 import { useWorkspaceBoards } from "@/hooks";
+import { useRealtime } from "@/providers/realtime-hooks";
 import { KNOWLEDGE_BASE_ARTICLES } from "@/constants/knowledge-base-articles";
 import { useAuthStore } from "@/stores/auth.store";
 import { formatKbErrorMessage, useKnowledgeBaseStore } from "@/stores/knowledge-base.store";
@@ -117,6 +118,7 @@ export const KnowledgeBasePage: React.FC = () => {
 
   // Workspace and boards context
   const { workspace, boards, isLoading: isBoardsLoading } = useWorkspaceBoards();
+  const { client } = useRealtime();
 
   // Only show active boards in Knowledge Base (BE rejects archived boards with 403 RESOURCE_ARCHIVED)
   const activeBoards = React.useMemo(
@@ -338,6 +340,65 @@ export const KnowledgeBasePage: React.FC = () => {
       cancelled = true;
     };
   }, [resolvedWorkspaceId, wikiView]);
+
+  React.useEffect(() => {
+    if (!client || !resolvedWorkspaceId) return;
+    const unsubscribeWorkspace = client.subscribeWorkspace(resolvedWorkspaceId);
+    const unsubscribeEvents = client.onEvent((event) => {
+      if (event.workspaceId !== resolvedWorkspaceId || event.event !== "WIKI_INDEX_UPDATED") return;
+      const payload = event.data as {
+        pageId?: string;
+        indexStatus?: WikiPageDetail["indexStatus"];
+        chunkCount?: number;
+        indexError?: string | null;
+        lastIndexedAt?: string | null;
+      };
+      if (payload.pageId) {
+        setActiveWikiPage((prev) =>
+          prev && prev.id === payload.pageId
+            ? {
+                ...prev,
+                indexStatus: payload.indexStatus ?? prev.indexStatus,
+                chunkCount: payload.chunkCount ?? prev.chunkCount,
+                indexError: payload.indexError === undefined ? prev.indexError : payload.indexError,
+                lastIndexedAt: payload.lastIndexedAt === undefined ? prev.lastIndexedAt : payload.lastIndexedAt,
+              }
+            : prev
+        );
+      }
+      void loadWikiTree(resolvedWorkspaceId);
+    });
+    return () => {
+      unsubscribeEvents();
+      unsubscribeWorkspace();
+    };
+  }, [client, resolvedWorkspaceId, loadWikiTree]);
+
+  const pollingPageId = activeWikiPage?.id;
+  const pollingIndexStatus = activeWikiPage?.indexStatus;
+  React.useEffect(() => {
+    if (
+      wikiView.kind !== "page" ||
+      !pollingPageId ||
+      pollingPageId !== wikiView.pageId ||
+      (pollingIndexStatus !== "QUEUED" && pollingIndexStatus !== "INDEXING")
+    ) return;
+    const targetPageId = pollingPageId;
+    const targetWorkspaceId = resolvedWorkspaceId;
+    let cancelled = false;
+    const timer = window.setInterval(() => {
+      void wikiApi
+        .getPage(targetWorkspaceId, targetPageId)
+        .then((page) => {
+          if (!cancelled) setActiveWikiPage((prev) => (prev?.id === targetPageId ? page : prev));
+        })
+        .catch(() => undefined);
+    }, 3000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [wikiView, pollingPageId, pollingIndexStatus, resolvedWorkspaceId]);
 
   const hasAnyWikiPages =
     workspacePages.length > 0 || boardSpaces.some((space) => space.pages.length > 0);
@@ -700,11 +761,53 @@ export const KnowledgeBasePage: React.FC = () => {
         {wikiView.kind === "page" && activeWikiPage?.id===wikiView.pageId && (
           <WikiPageView
             page={activeWikiPage}
+            workspaceId={resolvedWorkspaceId}
+            allPages={[
+              ...workspacePages,
+              ...boardSpaces.flatMap((space) => space.pages),
+            ]}
             scopeLabel={activeWikiScopeLabel}
             canEdit={canEditActiveWikiPage}
             boards={activeBoards.map((b) => ({ id: b.id, name: b.name || b.title }))}
             members={workspaceMembers}
             onUpdatePermissions={handleUpdateWikiPermissions}
+            onSaveContent={async (payload) => {
+              const targetWorkspaceId = resolvedWorkspaceId;
+              const targetPageId = activeWikiPage.id;
+              const updated = await wikiApi.updatePage(
+                targetWorkspaceId,
+                targetPageId,
+                payload
+              );
+              setActiveWikiPage((prev) => (prev?.id === targetPageId ? { ...prev, ...updated } : prev));
+              void loadWikiTree(targetWorkspaceId);
+              return updated;
+            }}
+            onReindex={async () => {
+              const targetWorkspaceId = resolvedWorkspaceId;
+              const targetPageId = activeWikiPage.id;
+              await wikiApi.reindexPage(targetWorkspaceId, targetPageId);
+              setActiveWikiPage((prev) =>
+                prev?.id === targetPageId ? { ...prev, indexStatus: "QUEUED", indexError: null } : prev
+              );
+              toast.success("Re-index queued.");
+            }}
+            onRolledBack={(updated) => {
+              const targetPageId = activeWikiPage.id;
+              setActiveWikiPage((prev) => (prev?.id === targetPageId ? { ...prev, ...updated } : prev));
+              void loadWikiTree(resolvedWorkspaceId);
+              toast.success(`Restored to v${updated.version}.`);
+            }}
+            onReloadLatest={async () => {
+              const targetWorkspaceId = resolvedWorkspaceId;
+              const targetPageId = activeWikiPage.id;
+              try {
+                const latest = await wikiApi.getPage(targetWorkspaceId, targetPageId);
+                setActiveWikiPage((prev) => (prev?.id === targetPageId ? latest : prev));
+              } catch (err) {
+                toast.error(getUserFacingApiError(err, "Could not reload the latest page."));
+              }
+            }}
             onDeleteToTrash={handleDeleteWikiPage}
             onOpenLinkedPage={(pageId) => setWikiView({ kind: "page", pageId })}
           />
@@ -1109,6 +1212,7 @@ export const KnowledgeBasePage: React.FC = () => {
       {/* Document Preview Drawer */}
       <DocumentPreviewDrawer
         document={activePreviewDocument}
+        workspaceId={resolvedWorkspaceId}
         initialPage={previewTarget?.initialPage ?? null}
         canManage={canManageDocuments}
         isRetrying={
@@ -1118,6 +1222,16 @@ export const KnowledgeBasePage: React.FC = () => {
         onDownload={(doc) => void handleDownloadDocument(doc)}
         onRetry={(doc) => void handleRetryDocument(doc)}
         onDelete={(doc) => setDeleteTarget(doc)}
+        onConvertToWikiPage={
+          resolvedWorkspaceId
+            ? (doc) => wikiApi.convertDocumentToPage(resolvedWorkspaceId, doc.id)
+            : undefined
+        }
+        onOpenConvertedPage={(pageId) => {
+          void loadWikiTree(resolvedWorkspaceId);
+          setWikiView({ kind: "page", pageId });
+          toast.success("Document converted to Wiki page.");
+        }}
       />
 
       {/* Shared Delete Confirmation Dialog (used by both Table and Preview Drawer) */}

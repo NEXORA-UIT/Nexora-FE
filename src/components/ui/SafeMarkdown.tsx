@@ -68,6 +68,13 @@ const markdownComponents: Components = {
     </InsidePreContext.Provider>
   ),
   a: ({ href, children }) => {
+    if (href && /^#wiki-page:[a-zA-Z0-9_-]+$/.test(href)) {
+      return (
+        <a href={href} className="font-medium text-primary-700 underline">
+          {children}
+        </a>
+      );
+    }
     const safeUrl = parseSafeUrl(href, ALLOWED_PROTOCOLS);
     if (!safeUrl) {
       return <span className="text-neutral-700">{children}</span>;

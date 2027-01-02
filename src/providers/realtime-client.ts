@@ -437,6 +437,30 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
         });
       },
     );
+
+    s.on(
+      "wiki:index:updated",
+      (payload: { pageId?: string; workspaceId?: string; boardId?: string | null }) => {
+        if (disposed || socket !== s) return;
+        publishEvent({
+          event: "WIKI_INDEX_UPDATED",
+          workspaceId: typeof payload?.workspaceId === "string" ? payload.workspaceId : undefined,
+          data: payload,
+        });
+      },
+    );
+
+    s.on(
+      "ai:job:updated",
+      (payload: { jobId?: string; workspaceId?: string; boardId?: string | null }) => {
+        if (disposed || socket !== s) return;
+        publishEvent({
+          event: "AI_JOB_UPDATED",
+          workspaceId: typeof payload?.workspaceId === "string" ? payload.workspaceId : undefined,
+          data: payload,
+        });
+      },
+    );
   };
 
   const subscribeRoom = (

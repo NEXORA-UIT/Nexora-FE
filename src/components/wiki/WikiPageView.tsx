@@ -1,40 +1,74 @@
 import * as React from "react";
-import { AlertTriangle, Clock3, Link2, Trash2 } from "lucide-react";
+import {
+  AlertTriangle,
+  Clock3,
+  Edit3,
+  Eye,
+  History,
+  Link2,
+  Loader2,
+  RefreshCw,
+  Columns2,
+  Trash2,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SafeMarkdown } from "@/components/ui/SafeMarkdown";
+import { WikiPageEditor } from "./WikiPageEditor";
 import { WikiPermissionPicker } from "./WikiPermissionPicker";
-import type { UpdateWikiPageInput, WikiIndexStatus, WikiPageDetail } from "@/types/wiki";
+import { WikiVersionHistoryDrawer } from "./WikiVersionHistoryDrawer";
+import type {
+  UpdateWikiPageInput,
+  WikiIndexStatus,
+  WikiPageDetail,
+  WikiPageSummary,
+} from "@/types/wiki";
 
-const INDEX_STATUS_META: Record<WikiIndexStatus, { label: string; className: string }> = {
-  IDLE: {
-    label: "Not indexed",
-    className: "border-neutral-200 bg-neutral-100 text-neutral-600",
-  },
-  QUEUED: {
-    label: "Queued",
-    className: "border-sky-200 bg-sky-50 text-sky-700",
-  },
-  INDEXING: {
-    label: "Indexing",
-    className: "border-sky-200 bg-sky-50 text-sky-700",
-  },
-  READY: {
-    label: "Indexed",
-    className: "border-emerald-200 bg-emerald-50 text-emerald-700",
-  },
-  FAILED: {
-    label: "Index failed",
-    className: "border-error-200 bg-error-50 text-error-700",
-  },
-};
+function getIndexStatusLabel(status: WikiIndexStatus, isSavingLocal: boolean): string {
+  if (isSavingLocal) return "Saving…";
+  switch (status) {
+    case "QUEUED":
+      return "Queued for AI…";
+    case "INDEXING":
+      return "Indexing…";
+    case "READY":
+      return "● Synced with AI";
+    case "FAILED":
+      return "Index failed";
+    default:
+      return "Not indexed";
+  }
+}
+
+function getIndexStatusClasses(status: WikiIndexStatus, isSavingLocal: boolean): string {
+  if (isSavingLocal || status === "QUEUED" || status === "INDEXING") {
+    return "border-sky-200 bg-sky-50 text-sky-700";
+  }
+  if (status === "READY") {
+    return "border-emerald-200 bg-emerald-50 text-emerald-700";
+  }
+  if (status === "FAILED") {
+    return "border-error-200 bg-error-50 text-error-700";
+  }
+  return "border-neutral-200 bg-neutral-100 text-neutral-600";
+}
 
 export interface WikiPageViewProps {
   page: WikiPageDetail;
+  workspaceId: string;
+  allPages?: WikiPageSummary[];
   scopeLabel: string;
   canEdit: boolean;
   boards: Array<{ id: string; name: string }>;
   members: Array<{ id: string; name: string; email?: string }>;
   onUpdatePermissions: (payload: UpdateWikiPageInput) => Promise<void>;
+  onSaveContent?: (payload: {
+    version: number;
+    title: string;
+    contentMarkdown: string;
+  }) => Promise<WikiPageDetail>;
+  onReindex?: () => Promise<void>;
+  onRolledBack?: (updated: WikiPageDetail) => void;
+  onReloadLatest?: () => Promise<void>;
   onDeleteToTrash: () => Promise<void>;
   onOpenLinkedPage?: (pageId: string) => void;
 }
@@ -49,16 +83,79 @@ function formatUpdatedAt(value: string): string {
   }).format(date);
 }
 
+function transformWikiLinksForMarkdown(
+  markdown: string,
+  allPages: WikiPageSummary[]
+): string {
+  const bySlug = new Map(allPages.map((p) => [p.slug.toLowerCase(), p]));
+  // Split around fenced code blocks (```...```) and inline code (`...`) so code is never rewritten
+  return markdown
+    .split(/(```[\s\S]*?```|`[^`\n]+`)/g)
+    .map((segment, idx) => {
+      if (idx % 2 === 1) return segment;
+      return segment
+        .replace(/\[\[([a-zA-Z0-9_-]+)\]\]/g, (raw, slug: string) => {
+          const target = bySlug.get(slug.toLowerCase());
+          if (!target) return raw;
+          const safeTitle = target.title
+            .replace(/\\/g, "\\\\")
+            .replace(/\[/g, "\\[")
+            .replace(/\]/g, "\\]");
+          return `[${safeTitle}](#wiki-page:${target.id})`;
+        })
+        .replace(/(^|\s)#([A-Z][A-Z0-9]*-\d+)/g, "$1`#$2`");
+    })
+    .join("");
+}
+
 export const WikiPageView: React.FC<WikiPageViewProps> = ({
   page,
+  workspaceId,
+  allPages = [],
   scopeLabel,
   canEdit,
   boards,
   members,
   onUpdatePermissions,
+  onSaveContent,
+  onReindex,
+  onRolledBack,
+  onReloadLatest,
   onDeleteToTrash,
   onOpenLinkedPage,
 }) => {
+  const [viewMode, setViewMode] = React.useState<"read" | "edit" | "split">("read");
+  const [isSavingLocal, setIsSavingLocal] = React.useState(false);
+  const [isHistoryOpen, setIsHistoryOpen] = React.useState(false);
+  const [isRetryingIndex, setIsRetryingIndex] = React.useState(false);
+
+  React.useEffect(() => {
+    setViewMode("read");
+    setIsSavingLocal(false);
+  }, [page.id]);
+
+  const statusTooltip =
+    page.indexStatus === "READY"
+      ? `${page.chunkCount} chunks${
+          page.lastIndexedAt ? ` · Last synced ${formatUpdatedAt(page.lastIndexedAt)}` : ""
+        }`
+      : page.indexError || undefined;
+
+  const handleRetryIndex = async () => {
+    if (!onReindex || isRetryingIndex) return;
+    setIsRetryingIndex(true);
+    try {
+      await onReindex();
+    } finally {
+      setIsRetryingIndex(false);
+    }
+  };
+
+  const renderedMarkdown = React.useMemo(
+    () => transformWikiLinksForMarkdown(page.contentMarkdown, allPages),
+    [page.contentMarkdown, allPages]
+  );
+
   return (
     <article className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-xs sm:p-8">
       {/* Header */}
@@ -70,7 +167,38 @@ export const WikiPageView: React.FC<WikiPageViewProps> = ({
             <span className="font-mono text-[11px] text-neutral-400">{page.slug}</span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Quiet Async Index Status Pill */}
+            <div className="inline-flex items-center gap-1.5">
+              <span
+                title={statusTooltip}
+                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${getIndexStatusClasses(
+                  page.indexStatus,
+                  isSavingLocal
+                )}`}
+              >
+                {(isSavingLocal || page.indexStatus === "INDEXING") && (
+                  <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                )}
+                {getIndexStatusLabel(page.indexStatus, isSavingLocal)}
+              </span>
+
+              {canEdit && onReindex && page.indexStatus === "FAILED" && (
+                <button
+                  type="button"
+                  disabled={isRetryingIndex}
+                  onClick={() => void handleRetryIndex()}
+                  className="inline-flex items-center gap-1 rounded-full border border-error-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-error-700 hover:bg-error-50 disabled:opacity-60"
+                >
+                  <RefreshCw
+                    className={`h-3 w-3 ${isRetryingIndex ? "animate-spin" : ""}`}
+                    aria-hidden="true"
+                  />
+                  Retry index
+                </button>
+              )}
+            </div>
+
             <WikiPermissionPicker
               page={page}
               canEdit={canEdit}
@@ -78,6 +206,18 @@ export const WikiPageView: React.FC<WikiPageViewProps> = ({
               members={members}
               onSave={onUpdatePermissions}
             />
+
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setIsHistoryOpen(true)}
+              className="h-8 gap-1.5 rounded-lg text-xs"
+            >
+              <History className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>History</span>
+            </Button>
+
             {canEdit && (
               <Button
                 type="button"
@@ -93,22 +233,52 @@ export const WikiPageView: React.FC<WikiPageViewProps> = ({
           </div>
         </div>
 
-        <h2 className="text-2xl font-bold tracking-tight text-neutral-900">{page.title}</h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            {viewMode === "read" && (
+              <h2 className="text-2xl font-bold tracking-tight text-neutral-900">{page.title}</h2>
+            )}
+            <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-neutral-500">
+              <span className="inline-flex items-center gap-1">
+                <Clock3 className="h-3.5 w-3.5" aria-hidden="true" />
+                Updated {formatUpdatedAt(page.updatedAt)}
+              </span>
+              <span className="tabular-nums">v{page.version}</span>
+            </div>
+          </div>
 
-        <div className="flex flex-wrap items-center gap-3 text-xs text-neutral-500">
-          <span className="inline-flex items-center gap-1">
-            <Clock3 className="h-3.5 w-3.5" aria-hidden="true" />
-            Updated {formatUpdatedAt(page.updatedAt)}
-          </span>
-          <span>v{page.version}</span>
-          <span
-            className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${
-              INDEX_STATUS_META[page.indexStatus]?.className ??
-              "border-neutral-200 bg-neutral-100 text-neutral-600"
-            }`}
-          >
-            {INDEX_STATUS_META[page.indexStatus]?.label ?? page.indexStatus}
-          </span>
+          {canEdit && onSaveContent && (
+            <div
+              role="group"
+              aria-label="Editor view mode"
+              className="inline-flex items-center gap-0.5 rounded-lg border border-neutral-200 bg-neutral-100 p-0.5"
+            >
+              {[
+                { id: "read", label: "Read", icon: Eye },
+                { id: "edit", label: "Edit", icon: Edit3 },
+                { id: "split", label: "Split", icon: Columns2 },
+              ].map((item) => {
+                const Icon = item.icon;
+                const active = viewMode === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setViewMode(item.id as "read" | "edit" | "split")}
+                    aria-pressed={active}
+                    className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition ${
+                      active
+                        ? "bg-white text-neutral-900 shadow-2xs"
+                        : "text-neutral-500 hover:text-neutral-800"
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {page.isPotentiallyStale && (
@@ -126,11 +296,35 @@ export const WikiPageView: React.FC<WikiPageViewProps> = ({
       </header>
 
       {/* Body */}
-      <div className="mt-6 space-y-3 text-sm leading-6 max-w-none text-neutral-800">
-        {page.contentMarkdown.trim() ? (
-          <SafeMarkdown content={page.contentMarkdown} />
+      <div className="mt-6">
+        {viewMode !== "read" && canEdit && onSaveContent ? (
+          <WikiPageEditor
+            page={page}
+            allPages={allPages}
+            mode={viewMode}
+            onSave={onSaveContent}
+            onSavingChange={setIsSavingLocal}
+            onReloadLatest={onReloadLatest ?? (async () => undefined)}
+          />
         ) : (
-          <p className="text-sm italic text-neutral-400">This page has no content yet.</p>
+          <div
+            className="prose prose-sm max-w-none text-neutral-800"
+            onClick={(event) => {
+              const target = event.target as HTMLElement | null;
+              const anchor = target?.closest("a[href^='#wiki-page:']") as HTMLAnchorElement | null;
+              if (anchor) {
+                event.preventDefault();
+                const targetPageId = anchor.getAttribute("href")?.replace("#wiki-page:", "");
+                if (targetPageId) onOpenLinkedPage?.(targetPageId);
+              }
+            }}
+          >
+            {page.contentMarkdown.trim() ? (
+              <SafeMarkdown content={renderedMarkdown} />
+            ) : (
+              <p className="text-sm italic text-neutral-400">This page has no content yet.</p>
+            )}
+          </div>
         )}
       </div>
 
@@ -155,6 +349,17 @@ export const WikiPageView: React.FC<WikiPageViewProps> = ({
           </div>
         </footer>
       )}
+
+      <WikiVersionHistoryDrawer
+        isOpen={isHistoryOpen}
+        workspaceId={workspaceId}
+        pageId={page.id}
+        currentContent={page.contentMarkdown}
+        currentVersion={page.version}
+        canEdit={canEdit}
+        onClose={() => setIsHistoryOpen(false)}
+        onRolledBack={(updated) => onRolledBack?.(updated)}
+      />
     </article>
   );
 };

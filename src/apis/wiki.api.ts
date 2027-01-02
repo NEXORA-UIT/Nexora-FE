@@ -127,4 +127,23 @@ export const wikiApi = {
     );
     return response.data.data;
   },
+
+  async getJob(wsId: string, jobId: string): Promise<{
+    id: string;
+    status: "QUEUED" | "RUNNING" | "COMPLETED" | "FAILED" | "CANCELLED";
+    progress: number;
+    resultJson: { pageId?: string; slug?: string; title?: string } | null;
+    error: string | null;
+  }> {
+    const response = await apiClient.get<
+      ApiSuccessResponse<{
+        id: string;
+        status: "QUEUED" | "RUNNING" | "COMPLETED" | "FAILED" | "CANCELLED";
+        progress: number;
+        resultJson: { pageId?: string; slug?: string; title?: string } | null;
+        error: string | null;
+      }>
+    >(`/workspaces/${wsId}/wiki/jobs/${jobId}`);
+    return response.data.data;
+  },
 };

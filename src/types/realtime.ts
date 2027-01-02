@@ -7,6 +7,28 @@ export interface RealtimeEvent {
   [key: string]: unknown;
 }
 
+export interface WikiIndexUpdatedEventPayload {
+  pageId: string;
+  workspaceId: string;
+  boardId: string | null;
+  indexStatus: "IDLE" | "QUEUED" | "INDEXING" | "READY" | "FAILED";
+  chunkCount: number;
+  indexError: string | null;
+  lastIndexedAt: string | null;
+}
+
+export interface AiJobUpdatedEventPayload {
+  jobId: string;
+  workspaceId: string;
+  boardId: string | null;
+  type: string;
+  status: "QUEUED" | "RUNNING" | "COMPLETED" | "FAILED" | "CANCELLED";
+  progress: number;
+  targetId: string | null;
+  resultJson: unknown;
+  error: string | null;
+}
+
 export interface RealtimeClientOptions {
   token: string;
   origin: string;
