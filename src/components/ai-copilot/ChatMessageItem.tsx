@@ -133,14 +133,15 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
                 />
               );
             }
+            const hasTarget = Boolean(cit.documentId || cit.pageId);
             return (
               <InlineDocBadge
                 key={`s-${idx}-${cit.chunkId}`}
                 label={part}
                 fileName={cit.fileName}
                 pageNumber={cit.pageNumber}
-                available={Boolean(cit.documentId)}
-                onSelect={cit.documentId && onSelectDoc ? () => onSelectDoc(cit) : undefined}
+                available={hasTarget}
+                onSelect={hasTarget && onSelectDoc ? () => onSelectDoc(cit) : undefined}
               />
             );
           }

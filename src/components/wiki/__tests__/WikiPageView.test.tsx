@@ -159,4 +159,27 @@ describe("WikiPageView", () => {
 
     expect(heading.className).not.toContain("bg-amber-200/70");
   });
+
+  it("renders Ask AI about this page button and opens copilot drawer with wiki context", async () => {
+    const { useAiCopilotStore } = await import("@/stores/ai-copilot.store");
+    useAiCopilotStore.getState().resetStore();
+
+    render(
+      <WikiPageView
+        page={page}
+        workspaceId="ws-1"
+        scopeLabel="Workspace Wiki"
+        canEdit={false}
+        boards={[]}
+        members={[]}
+        onUpdatePermissions={vi.fn()}
+        onDeleteToTrash={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Ask AI about this page/i }));
+    const state = useAiCopilotStore.getState();
+    expect(state.isOpen).toBe(true);
+    expect(state.wikiContext).toEqual({ pageId: "p-1", title: "Overview" });
+  });
 });

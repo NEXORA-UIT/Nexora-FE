@@ -1,14 +1,21 @@
 import * as React from "react";
-import { NavLink, Outlet } from "react-router-dom";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { CalendarDays, CheckCircle2, House, Kanban, StickyNote } from "lucide-react";
+import { AiCopilotDrawer } from "@/components/ai-copilot/AiCopilotDrawer";
+import { AsyncJobTracker } from "@/components/layout/AsyncJobTracker";
 import { Topbar } from "@/components/navigation/Topbar";
 import { Sidebar } from "@/components/navigation/Sidebar";
 import { useSession } from "@/hooks/useSession";
-import { ROUTES } from "@/constants/routes";
+import { getBoardDetailRoute, ROUTES } from "@/constants/routes";
+import { useAiCopilotStore } from "@/stores/ai-copilot.store";
 import type { AppLayoutProps } from "@/types";
 
 export const AppLayout: React.FC<AppLayoutProps> = () => {
   useSession();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const activeCopilotBoardId = useAiCopilotStore((state) => state.activeBoardId);
+  const isOnAssistantPage = location.pathname === ROUTES.AI_ASSISTANT;
 
   return (
     <div className="flex min-h-screen flex-col bg-[#F8FAFC] text-neutral-900">
@@ -27,6 +34,19 @@ export const AppLayout: React.FC<AppLayoutProps> = () => {
           </div>
         </main>
       </div>
+
+      {!isOnAssistantPage && (
+        <AiCopilotDrawer
+          boardId={activeCopilotBoardId ?? ""}
+          onSelectCard={(cardId) => {
+            if (activeCopilotBoardId) {
+              navigate(getBoardDetailRoute(activeCopilotBoardId, cardId));
+            }
+          }}
+        />
+      )}
+
+      <AsyncJobTracker />
 
       <nav aria-label="Mobile navigation" className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 px-2 pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_24px_rgba(15,23,42,0.06)] backdrop-blur md:hidden">
         <div className="mx-auto grid max-w-lg grid-cols-5">

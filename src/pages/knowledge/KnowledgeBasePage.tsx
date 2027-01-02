@@ -1,8 +1,6 @@
 import * as React from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
-  AlertCircle,
-  AlertTriangle,
   ArrowLeft,
   BookOpen,
   Clock3,
@@ -26,9 +24,6 @@ import {
   DocumentPreviewDrawer,
   DocumentTable,
   DocumentUploadModal,
-  RagHistoryList,
-  SemanticAnswerCard,
-  SemanticSearchBox,
 } from "@/components/knowledge-base";
 import {
   WikiAiDiffModal,
@@ -43,15 +38,13 @@ import { Input } from "@/components/ui/input";
 import { getBoardDetailRoute, ROUTES } from "@/constants/routes";
 import { useWorkspaceBoards } from "@/hooks";
 import { KNOWLEDGE_BASE_ARTICLES } from "@/mocks/data/knowledge-base.mock";
+import { useAiCopilotStore } from "@/stores/ai-copilot.store";
 import { useAuthStore } from "@/stores/auth.store";
 import { formatKbErrorMessage, useKnowledgeBaseStore } from "@/stores/knowledge-base.store";
 import { getUserFacingApiError } from "@/utils/api-error-message";
 import type {
-  AiAssistantSeedContext,
   KnowledgeBaseArticle,
   KnowledgeDocument,
-  RAGCitation,
-  RagHistoryEntry,
 } from "@/types/knowledge-base";
 import type {
   UpdateWikiPageInput,
@@ -136,24 +129,13 @@ export const KnowledgeBasePage: React.FC = () => {
     [boards]
   );
 
-  // Knowledge Base RAG store
+  // Knowledge Base document store
   const {
     documents,
     isLoading: isDocsLoading,
     isUploading,
     uploadProgress,
     retryingIds,
-    ragAnswer,
-    ragStreamingText,
-    ragStreamingCitations,
-    isQuerying,
-    ragError,
-    aiDisabledMessage,
-    ragHistory,
-    isHistoryLoading,
-    historyError,
-    deletingHistoryIds,
-    isClearingHistory,
     activeBoardId,
     searchQuery,
     selectedFilterStatus,
@@ -164,14 +146,7 @@ export const KnowledgeBasePage: React.FC = () => {
     uploadDocument,
     retryDocument,
     deleteDocument,
-    queryRAG,
     cancelRAGQuery,
-    selectHistoryEntry,
-    loadHistory,
-    deleteHistoryEntry,
-    clearHistory,
-    clearRAGAnswer,
-    clearAiDisabledMessage,
     setSearchQuery,
     setStatusFilter,
     stopPolling,
@@ -597,57 +572,6 @@ export const KnowledgeBasePage: React.FC = () => {
     }
   };
 
-  const handleSearchQuestion = async (q: string) => {
-    if (!activeBoardId) return;
-    await queryRAG(activeBoardId, q);
-  };
-
-  const handleSelectCitation = (citation: RAGCitation) => {
-    const matched = documents.find((d) => d.id === citation.documentId);
-    if (!matched) {
-      toast.error("Source document is no longer available.");
-      return;
-    }
-    setPreviewTarget({
-      document: matched,
-      initialPage: citation.pageNumber ?? null,
-    });
-  };
-
-  const handleContinueInChat = (context: { question: string; citations: RAGCitation[] }) => {
-    const targetBoardId = activeBoardId || activeBoards[0]?.id || "";
-    const seedContext: AiAssistantSeedContext = {
-      boardId: targetBoardId,
-      question: context.question,
-      citations: context.citations,
-    };
-    navigate(`${ROUTES.AI_ASSISTANT}?boardId=${encodeURIComponent(targetBoardId)}`, {
-      state: { seedContext },
-    });
-  };
-
-  const handleDeleteHistoryEntry = async (entryId: string) => {
-    try {
-      await deleteHistoryEntry(entryId);
-      toast.success("History entry removed.");
-    } catch (err) {
-      toast.error(formatKbErrorMessage(err, "Failed to delete history entry."));
-    }
-  };
-
-  const handleClearHistory = async () => {
-    try {
-      await clearHistory();
-      toast.success("Query history cleared.");
-    } catch (err) {
-      toast.error(formatKbErrorMessage(err, "Failed to clear query history."));
-    }
-  };
-
-  const handleSelectHistory = (entry: RagHistoryEntry) => {
-    selectHistoryEntry(entry);
-  };
-
   // Article reading view inside Playbook tab
   if (selectedArticle && activeTab === "playbook") {
     return (
@@ -783,9 +707,12 @@ export const KnowledgeBasePage: React.FC = () => {
             onDismissStale={handleDismissStale}
             isRequestingAiUpdate={isRequestingAiUpdate}
             onAskAiFromHighlight={(snippet) =>
-              handleAskAiFromWiki(
-                `Regarding wiki page "${activeWikiPage.title}" (${activeWikiPage.id}):\n> ${snippet}`
-              )
+              useAiCopilotStore
+                .getState()
+                .openDrawerWithWikiContext(
+                  { pageId: activeWikiPage.id, title: activeWikiPage.title, snippet },
+                  activeBoardId ?? undefined
+                )
             }
             highlightAnchor={urlPageId === activeWikiPage.id ? urlAnchor : null}
             highlightSnippet={urlPageId === activeWikiPage.id ? urlHighlight : null}
@@ -867,8 +794,8 @@ export const KnowledgeBasePage: React.FC = () => {
             </span>
             <h1 className="mt-3 text-3xl font-bold tracking-tight text-white">Knowledge Base</h1>
             <p className="mt-1.5 text-sm leading-6 text-blue-100">
-              Manage board documents on the left and ask grounded RAG questions with live citations
-              on the right.
+              Manage board documents here and ask grounded questions from the unified AI Copilot
+              drawer or full-page assistant.
             </p>
 
             {/* Tab Navigation Switcher */}
@@ -888,8 +815,8 @@ export const KnowledgeBasePage: React.FC = () => {
                     : "text-white/80 hover:text-white"
                 }`}
               >
-                <Sparkles className="h-3.5 w-3.5" />
-                <span>Project Documents & RAG</span>
+                <FileText className="h-3.5 w-3.5" />
+                <span>Uploaded Files</span>
               </button>
               <button
                 type="button"
@@ -932,117 +859,44 @@ export const KnowledgeBasePage: React.FC = () => {
             documents={documents}
           />
 
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
-            {/* Left Column (7/12, 8/12 on xl): Project Documents Table */}
-            <div className="space-y-3 lg:col-span-7 xl:col-span-8">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <FileText className="h-4 w-4 text-neutral-500" />
-                  <h2 className="text-sm font-bold text-neutral-900">Project Documents</h2>
-                </div>
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <FileText className="h-4 w-4 text-neutral-500" />
+                <h2 className="text-sm font-bold text-neutral-900">Project Documents</h2>
+              </div>
+              <div className="flex items-center gap-3">
                 <span className="text-xs text-neutral-500">{documents.length} document(s)</span>
-              </div>
-              <DocumentTable
-                documents={documents}
-                searchQuery={searchQuery}
-                statusFilter={selectedFilterStatus}
-                onSearchChange={setSearchQuery}
-                onStatusFilterChange={setStatusFilter}
-                canManage={canManageDocuments}
-                retryingIds={retryingIds}
-                onPreview={(doc) => setPreviewTarget({ document: doc, initialPage: null })}
-                onDownload={(doc) => void handleDownloadDocument(doc)}
-                onRetry={(doc) => void handleRetryDocument(doc)}
-                onRequestDelete={(doc) => setDeleteTarget(doc)}
-                isLoading={isDocsLoading}
-                errorMessage={errorMessage}
-                accessDenied={accessDenied}
-              />
-            </div>
-
-            {/* Right Column (5/12, 4/12 on xl): Ask RAG + Answer Card + History */}
-            <div className="space-y-4 lg:col-span-5 xl:col-span-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Sparkles className="h-4 w-4 text-primary-600" />
-                  <h2 className="text-sm font-bold text-neutral-900">Ask RAG</h2>
-                </div>
-                {isQuerying && (
-                  <button
-                    type="button"
-                    onClick={cancelRAGQuery}
-                    className="text-xs font-medium text-neutral-500 hover:text-rose-600"
-                  >
-                    Stop
-                  </button>
-                )}
-              </div>
-
-              {aiDisabledMessage && (
-                <div
-                  role="alert"
-                  className="flex items-start justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-800"
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() =>
+                    useAiCopilotStore.getState().openDrawer(activeBoardId ?? undefined)
+                  }
+                  className="h-8 gap-1.5 rounded-lg border-primary-200 bg-primary-50/70 text-xs font-medium text-primary-700 hover:bg-primary-100"
                 >
-                  <div className="flex items-start gap-2.5">
-                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-                    <div className="space-y-0.5">
-                      <p className="font-semibold text-amber-900">AI service unavailable</p>
-                      <p>{aiDisabledMessage}</p>
-                    </div>
-                  </div>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={clearAiDisabledMessage}
-                    className="h-7 shrink-0 border-amber-300 bg-white px-2.5 text-[11px] text-amber-900 hover:bg-amber-100"
-                  >
-                    Try again
-                  </Button>
-                </div>
-              )}
-
-              <SemanticSearchBox
-                onSearch={handleSearchQuestion}
-                isLoading={isQuerying}
-                disabled={Boolean(aiDisabledMessage) || !activeBoardId}
-              />
-
-              {ragError && !aiDisabledMessage && (
-                <div
-                  role="alert"
-                  className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700"
-                >
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
-                  <span>{ragError}</span>
-                </div>
-              )}
-
-              <SemanticAnswerCard
-                answer={ragAnswer}
-                streamingText={ragStreamingText}
-                streamingCitations={ragStreamingCitations}
-                isStreaming={isQuerying}
-                onClear={() => {
-                  if (isQuerying) cancelRAGQuery();
-                  clearRAGAnswer();
-                }}
-                onSelectCitation={handleSelectCitation}
-                onContinueInChat={handleContinueInChat}
-              />
-
-              <RagHistoryList
-                entries={ragHistory}
-                isLoading={isHistoryLoading}
-                error={historyError}
-                deletingIds={deletingHistoryIds}
-                isClearing={isClearingHistory}
-                onSelect={handleSelectHistory}
-                onDelete={(id) => void handleDeleteHistoryEntry(id)}
-                onClearAll={() => void handleClearHistory()}
-                onRetryLoad={activeBoardId ? () => void loadHistory(activeBoardId) : undefined}
-              />
+                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Ask AI Copilot</span>
+                </Button>
+              </div>
             </div>
+            <DocumentTable
+              documents={documents}
+              searchQuery={searchQuery}
+              statusFilter={selectedFilterStatus}
+              onSearchChange={setSearchQuery}
+              onStatusFilterChange={setStatusFilter}
+              canManage={canManageDocuments}
+              retryingIds={retryingIds}
+              onPreview={(doc) => setPreviewTarget({ document: doc, initialPage: null })}
+              onDownload={(doc) => void handleDownloadDocument(doc)}
+              onRetry={(doc) => void handleRetryDocument(doc)}
+              onRequestDelete={(doc) => setDeleteTarget(doc)}
+              isLoading={isDocsLoading}
+              errorMessage={errorMessage}
+              accessDenied={accessDenied}
+            />
           </div>
         </section>
       )}

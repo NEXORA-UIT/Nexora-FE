@@ -28,7 +28,6 @@ import { cardApi } from "@/apis/card.api";
 import { listApi } from "@/apis/list.api";
 import { useBulkCardSelection } from "@/hooks/board/useBulkCardSelection";
 import { EditBoardModal } from "@/components/boards";
-import { AiCopilotDrawer } from "@/components/ai-copilot";
 import { useAuthStore } from "@/stores/auth.store";
 import { useWorkspaceStore } from "@/stores/workspace.store";
 import { useAiCopilotStore } from "@/stores/ai-copilot.store";
@@ -784,15 +783,6 @@ export const BoardDetailPage: React.FC = () => {
               onSubmit={handleSubmitEditBoard}
               initialName={board.name}
               initialDescription={board.description}
-            />
-          )}
-
-          {/* AI Copilot Drawer */}
-          {board && (
-            <AiCopilotDrawer
-              boardId={board.id}
-              boardTitle={board.name}
-              onSelectCard={handleSelectCard}
             />
           )}
 

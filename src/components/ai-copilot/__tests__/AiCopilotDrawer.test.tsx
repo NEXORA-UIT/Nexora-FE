@@ -360,4 +360,23 @@ describe("AiCopilotDrawer", () => {
     expect(screen.queryByText(/Board Proposals/i)).toBeNull();
     expect(screen.queryByText("Approved summary")).toBeNull();
   });
+
+  it("renders removable wiki context chip when wikiContext is set", () => {
+    useAiCopilotStore.setState({
+      isOpen: true,
+      activeBoardId: "b-1",
+      wikiContext: { pageId: "p-1", title: "Architecture & API" },
+    });
+
+    render(
+      <MemoryRouter>
+        <AiCopilotDrawer boardId="b-1" onSelectCard={vi.fn()} />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText(/Context: Wiki · Architecture & API/i)).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: /Remove wiki context/i }));
+    expect(useAiCopilotStore.getState().wikiContext).toBeNull();
+    expect(screen.queryByText(/Context: Wiki · Architecture & API/i)).toBeNull();
+  });
 });
