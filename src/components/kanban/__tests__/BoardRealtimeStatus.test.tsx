@@ -3,6 +3,11 @@ import { describe, expect, it } from "vitest";
 import { BoardRealtimeStatus } from "../BoardRealtimeStatus";
 
 describe("BoardRealtimeStatus", () => {
+  it("requires sign in even when a previous room is still joined", () => {
+    render(<BoardRealtimeStatus status="auth-required" isJoined refreshError={null} />);
+    expect(screen.getByRole("status").textContent).toContain("require a valid session");
+  });
+
   it("tells the user realtime is reconnecting while writes remain available", () => {
     render(<BoardRealtimeStatus status="reconnecting" isJoined={false} refreshError={null} />);
 
