@@ -25,18 +25,18 @@ const MotionNotice: React.FC = () => {
   if (!reduced) return null;
 
   return (
-    <div className="fixed bottom-4 right-4 z-50 flex items-center gap-2 rounded-full border border-neutral-300 bg-white/95 px-4 py-2 text-xs text-neutral-700 shadow-xl backdrop-blur-sm select-none">
-      <span className="h-2 w-2 rounded-full bg-amber-500 animate-pulse" />
-      <span>Windows animation effects are off on your device.</span>
+    <div className="fixed bottom-4 right-4 z-40 hidden items-center gap-2 rounded-full border border-neutral-300 bg-white/95 px-4 py-2 text-xs text-neutral-700 shadow-xl backdrop-blur-sm select-none sm:flex">
+      <span className="h-2 w-2 rounded-full bg-amber-500" />
+      <span>Reduced motion is enabled on your device.</span>
       <button
         type="button"
         onClick={() => {
           localStorage.setItem("nexora_motion", "force");
           window.location.reload();
         }}
-        className="font-bold text-primary-600 underline hover:text-primary-700 cursor-pointer ml-1"
+        className="ml-1 cursor-pointer font-semibold text-primary-600 underline hover:text-primary-700"
       >
-        Enable GSAP effects
+        Enable animations
       </button>
     </div>
   );
@@ -44,7 +44,7 @@ const MotionNotice: React.FC = () => {
 
 export const LandingPage: React.FC = () => {
   return (
-    <div className="min-h-screen bg-white text-neutral-900 selection:bg-primary-100 selection:text-primary-900">
+    <div className="min-h-screen overflow-x-hidden bg-white text-neutral-900 selection:bg-primary-100 selection:text-primary-900">
       {/* 1. Sticky Navigation Bar */}
       <LandingNavbar />
 
