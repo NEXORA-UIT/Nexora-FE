@@ -128,7 +128,7 @@ export const wikiApi = {
     return response.data.data;
   },
 
-  async getJob(jobId: string): Promise<{
+  async getJob(wsId: string, jobId: string): Promise<{
     id: string;
     status: "QUEUED" | "RUNNING" | "COMPLETED" | "FAILED" | "CANCELLED";
     progress: number;
@@ -143,7 +143,7 @@ export const wikiApi = {
         resultJson: { pageId?: string; slug?: string; title?: string } | null;
         error: string | null;
       }>
-    >(`/jobs/${jobId}`);
+    >(`/workspaces/${wsId}/wiki/jobs/${jobId}`);
     return response.data.data;
   },
 };

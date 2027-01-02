@@ -1100,6 +1100,7 @@ export const KnowledgeBasePage: React.FC = () => {
       {/* Document Preview Drawer */}
       <DocumentPreviewDrawer
         document={activePreviewDocument}
+        workspaceId={resolvedWorkspaceId}
         initialPage={previewTarget?.initialPage ?? null}
         canManage={canManageDocuments}
         isRetrying={
