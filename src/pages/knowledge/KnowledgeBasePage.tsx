@@ -215,11 +215,28 @@ export const KnowledgeBasePage: React.FC = () => {
     });
   }, [category, query]);
 
+  const uploadController = React.useRef<AbortController | null>(null);
+  React.useEffect(() => () => uploadController.current?.abort(), [activeBoardId]);
+  const openExisting = async (id: string) => {
+    if (!activeBoardId) return;
+    let document = documents.find(d => d.id === id);
+    if (!document) {
+      await loadDocuments(activeBoardId);
+      const state = useKnowledgeBaseStore.getState();
+      if (state.activeBoardId !== activeBoardId) return;
+      document = state.documents.find(d => d.id === id);
+    }
+    if (document) setPreviewTarget({ document, initialPage: null });
+    else toast.error("This document is no longer available.");
+  };
   const handleUpload = async (file: File): Promise<KnowledgeDocument> => {
     if (!activeBoardId) {
       throw new Error("Please select a board before uploading documents.");
     }
-    const created = await uploadDocument(activeBoardId, file);
+    const controller = new AbortController();
+    uploadController.current = controller;
+    const created = await uploadDocument(activeBoardId, file, controller.signal);
+    if (controller.signal.aborted) throw new DOMException("Canceled", "AbortError");
     if (created.status === "FAILED") {
       toast.error(created.errorMessage || "Document uploaded, but ingestion failed.");
     } else if (created.status === "READY") {
@@ -669,6 +686,8 @@ export const KnowledgeBasePage: React.FC = () => {
         open={isUploadOpen}
         onOpenChange={setIsUploadOpen}
         onUpload={handleUpload}
+        onCancelUpload={() => uploadController.current?.abort()}
+        onOpenExistingDocument={openExisting}
         onRetry={handleRetryDocument}
         isUploading={isUploading}
         retryingIds={retryingIds}

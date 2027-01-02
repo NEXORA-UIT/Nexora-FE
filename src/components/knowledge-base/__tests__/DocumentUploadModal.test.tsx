@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { KnowledgeDocument } from "@/types/knowledge-base";
+import { ApiError } from "@/apis/client";
 import { DocumentUploadModal } from "../DocumentUploadModal";
 
 function makeDoc(overrides: Partial<KnowledgeDocument> = {}): KnowledgeDocument {
@@ -21,6 +22,28 @@ function makeDoc(overrides: Partial<KnowledgeDocument> = {}): KnowledgeDocument 
 }
 
 describe("DocumentUploadModal", () => {
+  it("opens the existing document after a duplicate upload", async () => {
+    const openExisting = vi.fn();
+    const details = [{ message: "Duplicate", existingDocumentId: "doc-1" }];
+    const upload = vi
+      .fn()
+      .mockRejectedValue(new ApiError("Duplicate", "DOCUMENT_DUPLICATE", 409, details));
+    render(
+      <DocumentUploadModal
+        open
+        onOpenChange={vi.fn()}
+        onUpload={upload}
+        isUploading={false}
+        uploadProgress={0}
+        onOpenExistingDocument={openExisting}
+      />
+    );
+    fireEvent.change(screen.getByLabelText(/Upload document/i), {
+      target: { files: [new File(["ok"], "doc.pdf", { type: "application/pdf" })] },
+    });
+    fireEvent.click(await screen.findByText("Open existing document"));
+    expect(openExisting).toHaveBeenCalledWith("doc-1");
+  });
   it("closes modal after uploading a READY document", async () => {
     const onOpenChange = vi.fn();
     const onUpload = vi.fn().mockResolvedValueOnce(makeDoc({ status: "READY" }));

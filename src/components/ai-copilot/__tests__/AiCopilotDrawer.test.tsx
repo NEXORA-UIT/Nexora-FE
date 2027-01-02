@@ -107,6 +107,24 @@ describe("AiCopilotDrawer", () => {
     expect(useAiCopilotStore.getState().isOpen).toBe(false);
   });
 
+  it("leaves Escape to the topmost dialog", () => {
+    const { rerender } = render(
+      <MemoryRouter>
+        <AiCopilotDrawer boardId="b-1" onSelectCard={vi.fn()} />
+        <div role="dialog" />
+      </MemoryRouter>
+    );
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(useAiCopilotStore.getState().isOpen).toBe(true);
+    rerender(
+      <MemoryRouter>
+        <AiCopilotDrawer boardId="b-1" onSelectCard={vi.fn()} />
+      </MemoryRouter>
+    );
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(useAiCopilotStore.getState().isOpen).toBe(false);
+  });
+
   it("submits message when send button is clicked", () => {
     const sendMessageSpy = vi.spyOn(useAiCopilotStore.getState(), "sendMessage");
 
