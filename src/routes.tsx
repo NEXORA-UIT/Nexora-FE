@@ -169,6 +169,34 @@ export const router = createBrowserRouter([
         element: withSuspense(<KnowledgeBasePage />),
       },
       {
+        path: ROUTES.WIKI_PAGES,
+        element: withSuspense(<KnowledgeBasePage />),
+      },
+      {
+        path: ROUTES.WIKI_PAGE_DETAIL,
+        element: withSuspense(<KnowledgeBasePage />),
+      },
+      {
+        path: ROUTES.WIKI_SPACES,
+        element: withSuspense(<KnowledgeBasePage />),
+      },
+      {
+        path: ROUTES.WIKI_SPACE_DETAIL,
+        element: withSuspense(<KnowledgeBasePage />),
+      },
+      {
+        path: ROUTES.WIKI_FILES,
+        element: withSuspense(<KnowledgeBasePage />),
+      },
+      {
+        path: ROUTES.WIKI_GRAPH,
+        element: withSuspense(<KnowledgeBasePage />),
+      },
+      {
+        path: ROUTES.WIKI_TRASH,
+        element: withSuspense(<KnowledgeBasePage />),
+      },
+      {
         path: ROUTES.AI_ASSISTANT,
         element: withSuspense(<AiAssistantPage />),
       },

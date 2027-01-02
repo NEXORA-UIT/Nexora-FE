@@ -1,16 +1,12 @@
 import { useCreateIntent } from "@/hooks/useCreateIntent";
 import * as React from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
-  BookOpen,
   Clock3,
-  Database,
   FileText,
-  Menu,
+  FolderKanban,
   RotateCcw,
-  Search,
-  Sparkles,
   Trash2,
   UploadCloud,
 } from "lucide-react";
@@ -20,7 +16,6 @@ import { knowledgeBaseApi } from "@/apis/knowledge-base.api";
 import { wikiApi } from "@/apis/wiki.api";
 import { workspaceApi } from "@/apis/workspace.api";
 import {
-  BoardSelectorHeader,
   DocumentDeleteDialog,
   DocumentPreviewDrawer,
   DocumentTable,
@@ -28,18 +23,18 @@ import {
 } from "@/components/knowledge-base";
 import {
   WikiAiDiffModal,
-  WikiEmptyState,
   WikiGraphView,
+  WikiHomeView,
+  WikiHorizontalHeader,
+  WikiPagesView,
   WikiPageView,
-  WikiSidebar,
   type WikiActiveView,
+  type WikiTabKey,
 } from "@/components/wiki";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { getBoardDetailRoute, ROUTES } from "@/constants/routes";
 import { useWorkspaceBoards } from "@/hooks";
 import { useRealtime } from "@/providers/realtime-hooks";
-import { KNOWLEDGE_BASE_ARTICLES } from "@/constants/knowledge-base-articles";
 import { useAiCopilotStore } from "@/stores/ai-copilot.store";
 import { useAuthStore } from "@/stores/auth.store";
 import { formatKbErrorMessage, useKnowledgeBaseStore } from "@/stores/knowledge-base.store";
@@ -70,13 +65,40 @@ interface PreviewTarget {
 
 export const KnowledgeBasePage: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
+  const params = useParams<{ pageId?: string; boardId?: string }>();
   const [searchParams] = useSearchParams();
   const currentUserId = useAuthStore((state) => state.user?.id ?? null);
-  const urlPageId = searchParams.get("pageId");
+  const urlPageId = params.pageId || searchParams.get("pageId");
+  const urlSpaceBoardId = params.boardId || null;
   const urlAnchor = searchParams.get("anchor");
   const urlHighlight = searchParams.get("highlight");
   const urlProposalId = searchParams.get("proposalId");
   const isMountedRef = React.useRef(true);
+
+  const activeRouteTab: WikiTabKey = React.useMemo(() => {
+    const path = location.pathname;
+    if (path.startsWith(ROUTES.WIKI_PAGES)) return "pages";
+    if (path.startsWith(ROUTES.WIKI_SPACES)) return "spaces";
+    if (path.startsWith(ROUTES.WIKI_FILES)) return "files";
+    if (path.startsWith(ROUTES.WIKI_GRAPH)) return "graph";
+    if (path.startsWith(ROUTES.WIKI_TRASH)) return "trash";
+    return "home";
+  }, [location.pathname]);
+
+  // Redirect legacy /knowledge?pageId=<id> to /knowledge/pages/<id> (never keep raw snippet in URL)
+  React.useEffect(() => {
+    const legacyPageId = searchParams.get("pageId");
+    if (location.pathname === ROUTES.KNOWLEDGE_BASE && legacyPageId) {
+      const next = new URLSearchParams();
+      if (urlAnchor) next.set("anchor", urlAnchor);
+      if (urlProposalId) next.set("proposalId", urlProposalId);
+      const qs = next.toString();
+      navigate(`${ROUTES.WIKI_PAGES}/${encodeURIComponent(legacyPageId)}${qs ? `?${qs}` : ""}`, {
+        replace: true,
+      });
+    }
+  }, [location.pathname, searchParams, urlAnchor, urlProposalId, navigate]);
 
   React.useEffect(() => {
     isMountedRef.current = true;
@@ -99,7 +121,46 @@ export const KnowledgeBasePage: React.FC = () => {
   // Living Wiki shell states
   const [wikiView, setWikiView] = React.useState<WikiActiveView>({ kind: "home" });
   const [wikiSearch, setWikiSearch] = React.useState("");
-  const [isWikiSidebarOpen, setIsWikiSidebarOpen] = React.useState(false);
+  const [pinnedIds, setPinnedIds] = React.useState<Set<string>>(new Set());
+
+  const navigateToWikiView = React.useCallback(
+    (view: WikiActiveView) => {
+      setWikiView(view);
+      if (view.kind === "home") navigate(ROUTES.KNOWLEDGE_BASE);
+      else if (view.kind === "page") navigate(`${ROUTES.WIKI_PAGES}/${encodeURIComponent(view.pageId)}`);
+      else if (view.kind === "files") navigate(ROUTES.WIKI_FILES);
+      else if (view.kind === "graph") navigate(ROUTES.WIKI_GRAPH);
+      else if (view.kind === "trash") navigate(ROUTES.WIKI_TRASH);
+    },
+    [navigate]
+  );
+
+  const navigateToTab = React.useCallback(
+    (tab: WikiTabKey) => {
+      if (tab === "home") navigate(ROUTES.KNOWLEDGE_BASE);
+      else if (tab === "pages") navigate(ROUTES.WIKI_PAGES);
+      else if (tab === "spaces") navigate(ROUTES.WIKI_SPACES);
+      else if (tab === "files") navigate(ROUTES.WIKI_FILES);
+      else if (tab === "graph") navigate(ROUTES.WIKI_GRAPH);
+      else if (tab === "trash") navigate(ROUTES.WIKI_TRASH);
+    },
+    [navigate]
+  );
+
+  // Keep wikiView synchronized with nested URL routes
+  React.useEffect(() => {
+    if (params.pageId) {
+      setWikiView({ kind: "page", pageId: params.pageId });
+    } else if (activeRouteTab === "files") {
+      setWikiView({ kind: "files" });
+    } else if (activeRouteTab === "graph") {
+      setWikiView({ kind: "graph" });
+    } else if (activeRouteTab === "trash") {
+      setWikiView({ kind: "trash" });
+    } else {
+      setWikiView({ kind: "home" });
+    }
+  }, [params.pageId, activeRouteTab]);
   const [workspacePages, setWorkspacePages] = React.useState<WikiPageSummary[]>([]);
   const [boardSpaces, setBoardSpaces] = React.useState<WikiBoardSpace[]>([]);
   const [trashPages, setTrashPages] = React.useState<WikiPageSummary[]>([]);
@@ -122,8 +183,6 @@ export const KnowledgeBasePage: React.FC = () => {
   }, [urlPageId]);
 
   // Playbook states (static guides)
-  const [query, setQuery] = React.useState("");
-  const [category, setCategory] = React.useState("all");
   const [selectedArticle, setSelectedArticle] = React.useState<KnowledgeBaseArticle | null>(null);
 
   // Workspace and boards context
@@ -194,6 +253,23 @@ export const KnowledgeBasePage: React.FC = () => {
     [activeBoards, activeBoardId]
   );
   const resolvedWorkspaceId = activeBoard?.workspaceId || workspace?.id || "";
+
+  // Hydrate per-workspace pinned wiki pages from localStorage
+  React.useEffect(() => {
+    if (!resolvedWorkspaceId) {
+      setPinnedIds(new Set());
+      return;
+    }
+    try {
+      const raw = localStorage.getItem(`nexora:wiki:pins:${resolvedWorkspaceId}`);
+      const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+      setPinnedIds(
+        new Set(Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === "string") : [])
+      );
+    } catch {
+      setPinnedIds(new Set());
+    }
+  }, [resolvedWorkspaceId]);
 
   // Resolve workspace membership even when there are no active boards. Board PM
   // permissions remain scoped to the selected active board.
@@ -275,6 +351,7 @@ export const KnowledgeBasePage: React.FC = () => {
     }
   }, []);
 
+  const prevWikiWorkspaceRef = React.useRef<string>("");
   React.useEffect(() => {
     if (!resolvedWorkspaceId) {
       wikiTreeRequestRef.current += 1;
@@ -283,15 +360,23 @@ export const KnowledgeBasePage: React.FC = () => {
       setTrashPages([]);
       setGraphData(null);
       setActiveWikiPage(null);
+      prevWikiWorkspaceRef.current = "";
       return;
     }
-    setWorkspacePages([]);setBoardSpaces([]);
-    setWikiView({ kind: "home" });
+    const workspaceChanged =
+      prevWikiWorkspaceRef.current !== "" && prevWikiWorkspaceRef.current !== resolvedWorkspaceId;
+    prevWikiWorkspaceRef.current = resolvedWorkspaceId;
+    setWorkspacePages([]);
+    setBoardSpaces([]);
     setActiveWikiPage(null);
     setTrashPages([]);
     setGraphData(null);
+    if (workspaceChanged) {
+      setWikiView({ kind: "home" });
+      if (params.pageId) navigate(ROUTES.KNOWLEDGE_BASE, { replace: true });
+    }
     void loadWikiTree(resolvedWorkspaceId);
-  }, [resolvedWorkspaceId, loadWikiTree]);
+  }, [resolvedWorkspaceId, loadWikiTree, params.pageId, navigate]);
 
   React.useEffect(() => {
     if (!resolvedWorkspaceId) return;
@@ -411,16 +496,6 @@ export const KnowledgeBasePage: React.FC = () => {
     };
   }, [wikiView, pollingPageId, pollingIndexStatus, resolvedWorkspaceId]);
 
-  const hasAnyWikiPages =
-    workspacePages.length > 0 || boardSpaces.some((space) => space.pages.length > 0);
-
-  const handleAskAiFromWiki = (q: string) => {
-    const targetBoardId = activeBoardId || activeBoards[0]?.id || "";
-    navigate(`${ROUTES.AI_ASSISTANT}?boardId=${encodeURIComponent(targetBoardId)}`, {
-      state: { seedContext: { boardId: targetBoardId, question: q, citations: [] } },
-    });
-  };
-
   const handleRequestAiUpdate = async () => {
     if (!resolvedWorkspaceId || !activeWikiPage || isRequestingAiUpdate) return;
     const targetWsId = resolvedWorkspaceId;
@@ -530,7 +605,7 @@ export const KnowledgeBasePage: React.FC = () => {
       await loadWikiTree(resolvedWorkspaceId);
       const overview = seeded.pages.find((p) => p.slug === "overview") ?? seeded.pages[0];
       if (overview) {
-        setWikiView({ kind: "page", pageId: overview.id });
+        navigateToWikiView({ kind: "page", pageId: overview.id });
       }
       toast.success("Starter wiki structure created.");
     } catch (err) {
@@ -549,7 +624,7 @@ export const KnowledgeBasePage: React.FC = () => {
         contentMarkdown: "",
       });
       await loadWikiTree(resolvedWorkspaceId);
-      setWikiView({ kind: "page", pageId: created.id });
+      navigateToWikiView({ kind: "page", pageId: created.id });
       toast.success("Wiki page created.");
     } catch (err) {
       toast.error(getUserFacingApiError(err, "Failed to create wiki page."));
@@ -573,7 +648,7 @@ export const KnowledgeBasePage: React.FC = () => {
       await wikiApi.deletePage(resolvedWorkspaceId, activeWikiPage.id);
       await loadWikiTree(resolvedWorkspaceId);
       setActiveWikiPage(null);
-      setWikiView({ kind: "home" });
+      navigateToWikiView({ kind: "home" });
       toast.success("Page moved to Trash.");
     } catch (err) {
       toast.error(getUserFacingApiError(err, "Failed to move page to Trash."));
@@ -626,21 +701,6 @@ export const KnowledgeBasePage: React.FC = () => {
     if (!previewTarget) return null;
     return documents.find((d) => d.id === previewTarget.document.id) ?? previewTarget.document;
   }, [previewTarget, documents]);
-
-  const categories = React.useMemo(
-    () => [...new Set(KNOWLEDGE_BASE_ARTICLES.map((article) => article.category))].sort(),
-    []
-  );
-
-  const filteredArticles = React.useMemo(() => {
-    const normalizedQuery = query.trim().toLocaleLowerCase();
-    return KNOWLEDGE_BASE_ARTICLES.filter((article) => {
-      const matchesCategory = category === "all" || article.category === category;
-      const searchableText =
-        `${article.title} ${article.summary} ${article.content}`.toLocaleLowerCase();
-      return matchesCategory && (!normalizedQuery || searchableText.includes(normalizedQuery));
-    });
-  }, [category, query]);
 
   const uploadController = React.useRef<AbortController | null>(null);
   React.useEffect(() => () => uploadController.current?.abort(), [activeBoardId]);
@@ -769,57 +829,55 @@ export const KnowledgeBasePage: React.FC = () => {
   }
 
   return (
-    <div className="flex min-h-[calc(100vh-4rem)] w-full overflow-x-hidden rounded-2xl border border-neutral-200/80 bg-neutral-50/40">
-      <WikiSidebar
-        workspacePages={workspacePages}
-        boardSpaces={boardSpaces}
-        filesBoardName={activeBoard?.name}
-        uploadedFilesCount={activeBoard ? documents.length : 0}
-        activeView={wikiView}
+    <div className="w-full overflow-x-hidden rounded-xl border border-slate-200/80 bg-white">
+      <WikiHorizontalHeader
+        activeTab={params.pageId ? "pages" : activeRouteTab}
+        filesCount={activeBoard ? documents.length : 0}
         searchQuery={wikiSearch}
         onSearchChange={setWikiSearch}
-        onAskAi={handleAskAiFromWiki}
-        onSelectView={setWikiView}
+        onSelectTab={navigateToTab}
         onNewPage={resolvedWorkspaceId ? () => void handleCreateBlankWikiPage() : undefined}
-        onUploadFile={() => setIsUploadOpen(true)}
-        canUploadFile={canManageDocuments && Boolean(activeBoardId)}
-        isMobileOpen={isWikiSidebarOpen}
-        onCloseMobile={() => setIsWikiSidebarOpen(false)}
+        isCreatingPage={isCreatingWikiPage}
+        workspaceName={workspace?.name}
       />
 
-      <div className="min-w-0 flex-1 space-y-6 px-4 py-5 pb-16 sm:px-6">
-        {/* Mobile / Tablet Drawer Toggle */}
-        <div className="flex items-center justify-between gap-2 lg:hidden">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setIsWikiSidebarOpen(true)}
-            aria-label="Open wiki sidebar"
-            className="h-8 gap-1.5 rounded-lg text-xs"
-          >
-            <Menu className="h-4 w-4" aria-hidden="true" />
-            <span>Wiki menu</span>
-          </Button>
-          {resolvedWorkspaceId && (
-            <Button
+      <div className="min-w-0 space-y-6 px-4 py-5 pb-12 sm:px-6">
+        {treeFailed && (
+          <div className="flex items-center justify-between gap-2 rounded-lg border border-error-200 bg-error-50 px-3.5 py-2.5 text-xs text-error-700">
+            <span>Could not load wiki pages.</span>
+            <button
               type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => void handleCreateBlankWikiPage()}
-              className="h-8 rounded-lg text-xs"
+              className="font-medium underline"
+              onClick={() => void loadWikiTree(resolvedWorkspaceId)}
             >
-              New page
-            </Button>
-          )}
-        </div>
-
-        {/* WIKI PAGE VIEW */}
-        {treeFailed && <button type="button" className="text-sm text-error-600" onClick={()=>void loadWikiTree(resolvedWorkspaceId)}>Could not load Wiki. Retry</button>}
-        {wikiView.kind==="page" && activeWikiPage?.id!==wikiView.pageId && (
-          pageFailed ? <button type="button" onClick={()=>setWikiView({...wikiView})}>Page unavailable. Retry</button> : <p role="status">Loading page...</p>
+              Retry
+            </button>
+          </div>
         )}
-        {wikiView.kind === "page" && activeWikiPage?.id===wikiView.pageId && (
+
+        {/* PAGE VIEW (/knowledge/pages/:pageId) */}
+        {params.pageId && activeWikiPage?.id !== params.pageId && (
+          pageFailed ? (
+            <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-8 text-center">
+              <p className="text-sm text-slate-600">This page is unavailable.</p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="mt-3"
+                onClick={() => setWikiView({ kind: "page", pageId: params.pageId! })}
+              >
+                Retry
+              </Button>
+            </div>
+          ) : (
+            <p role="status" className="py-8 text-center text-sm text-slate-500">
+              Loading page...
+            </p>
+          )
+        )}
+
+        {params.pageId && activeWikiPage?.id === params.pageId && (
           <WikiPageView
             page={activeWikiPage}
             workspaceId={resolvedWorkspaceId}
@@ -870,7 +928,7 @@ export const KnowledgeBasePage: React.FC = () => {
               }
             }}
             onDeleteToTrash={handleDeleteWikiPage}
-            onOpenLinkedPage={(pageId) => setWikiView({ kind: "page", pageId })}
+            onOpenLinkedPage={(pageId) => navigateToWikiView({ kind: "page", pageId })}
             onRequestAiUpdate={handleRequestAiUpdate}
             onDismissStale={handleDismissStale}
             isRequestingAiUpdate={isRequestingAiUpdate}
@@ -887,59 +945,33 @@ export const KnowledgeBasePage: React.FC = () => {
           />
         )}
 
-        {/* INTERACTIVE KNOWLEDGE GRAPH VIEW */}
-        {wikiView.kind === "graph" && (
-          <WikiGraphView
-            nodes={graphData?.nodes ?? []}
-            edges={graphData?.edges ?? []}
-            onOpenWikiPage={(pageId) => setWikiView({ kind: "page", pageId })}
-            onOpenBoardCard={(boardId, cardId) => navigate(getBoardDetailRoute(boardId, cardId))}
-            onOpenDocuments={() => setWikiView({ kind: "files" })}
-          />
-        )}
-
-        {/* TRASH VIEW */}
-        {wikiView.kind === "trash" && (
-          <section className="space-y-4 rounded-2xl border border-neutral-200 bg-white p-6 shadow-xs">
-            <div className="flex items-center gap-2">
-              <Trash2 className="h-5 w-5 text-neutral-500" aria-hidden="true" />
-              <h2 className="text-lg font-bold text-neutral-900">Trash</h2>
-            </div>
-            {trashPages.length === 0 ? (
-              <p className="text-xs text-neutral-500">Trash is empty.</p>
-            ) : (
-              <ul className="divide-y divide-neutral-100 rounded-xl border border-neutral-200">
-                {trashPages.map((page) => (
-                  <li
-                    key={page.id}
-                    className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
-                  >
-                    <div className="min-w-0">
-                      <div className="truncate text-sm font-semibold text-neutral-900">
-                        {page.title}
-                      </div>
-                      <div className="text-xs text-neutral-400">{page.slug}</div>
-                    </div>
-                    {canWritePage(page) && <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => void handleRestoreWikiPage(page.id)}
-                      className="h-8 gap-1.5 rounded-lg text-xs"
-                    >
-                      <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                      Restore
-                    </Button>}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        )}
-
-        {/* HOME SMART EMPTY STATE */}
-        {wikiView.kind === "home" && resolvedWorkspaceId && !treeFailed && !isWikiTreeLoading && !hasAnyWikiPages && (
-          <WikiEmptyState
+        {/* HOME VIEW (/knowledge) — Executive Home, zero hero/stat cards */}
+        {!params.pageId && activeRouteTab === "home" && !isWikiTreeLoading && !treeFailed && (
+          <WikiHomeView
+            workspacePages={workspacePages}
+            boardSpaces={boardSpaces}
+            pinnedIds={pinnedIds}
+            searchQuery={wikiSearch}
+            onTogglePin={(pageId) => {
+              setPinnedIds((prev) => {
+                const next = new Set(prev);
+                if (next.has(pageId)) next.delete(pageId);
+                else next.add(pageId);
+                try {
+                  if (resolvedWorkspaceId) {
+                    localStorage.setItem(
+                      `nexora:wiki:pins:${resolvedWorkspaceId}`,
+                      JSON.stringify(Array.from(next))
+                    );
+                  }
+                } catch {
+                  // Ignore storage quota errors
+                }
+                return next;
+              });
+            }}
+            onOpenPage={(pageId) => navigateToWikiView({ kind: "page", pageId })}
+            onOpenSpace={(boardId) => navigate(`${ROUTES.WIKI_SPACES}/${encodeURIComponent(boardId)}`)}
             onUseSuggestedStructure={handleUseSuggestedStructure}
             onCreateBlankPage={handleCreateBlankWikiPage}
             isSeeding={isSeedingWiki}
@@ -947,104 +979,213 @@ export const KnowledgeBasePage: React.FC = () => {
           />
         )}
 
-        {/* Compact Header & Existing KB Documents/RAG Workspace (shown on Home & Files) */}
-        {(wikiView.kind === "home" || wikiView.kind === "files") && (
-          <>
-            <section className="rounded-2xl border border-neutral-200 bg-white px-6 py-6 shadow-xs sm:px-8 sm:py-7">
-              <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
-          <div className="max-w-2xl">
-            <span className="inline-flex items-center gap-2 rounded-md border border-neutral-200 bg-neutral-50 px-2.5 py-1 text-xs font-medium text-neutral-700">
-              <Database aria-hidden="true" className="h-3.5 w-3.5 text-primary-600" /> AI Knowledge Center
-            </span>
-            <h1 className="mt-3 text-2xl font-semibold tracking-tight text-neutral-900 sm:text-3xl">Knowledge Base</h1>
-            <p className="mt-1.5 text-sm leading-6 text-neutral-600">
-              Manage board documents here and ask grounded questions from the unified AI Copilot
-              drawer or full-page assistant.
-            </p>
-
-            {/* Tab Navigation Switcher */}
-            <div
-              role="tablist"
-              aria-label="Knowledge Base sections"
-              className="mt-5 flex w-fit flex-wrap items-center gap-1 rounded-xl border border-neutral-200 bg-neutral-100/80 p-1"
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === "rag"}
-                onClick={() => setActiveTab("rag")}
-                className={`flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-medium transition-colors ${
-                  activeTab === "rag"
-                    ? "bg-white text-neutral-900 shadow-xs"
-                    : "text-neutral-600 hover:text-neutral-900"
-                }`}
-              >
-                <FileText className="h-3.5 w-3.5" />
-                <span>Uploaded Files</span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === "playbook"}
-                onClick={() => setActiveTab("playbook")}
-                className={`flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-medium transition-colors ${
-                  activeTab === "playbook"
-                    ? "bg-white text-neutral-900 shadow-xs"
-                    : "text-neutral-600 hover:text-neutral-900"
-                }`}
-              >
-                <BookOpen className="h-3.5 w-3.5" />
-                <span>Playbook & Guides</span>
-              </button>
-            </div>
-          </div>
-
-          {activeTab === "rag" && canManageDocuments && activeBoardId && (
-            <Button
-              type="button"
-              onClick={() => setIsUploadOpen(true)}
-              className="w-fit shrink-0 gap-2 rounded-lg bg-primary-600 text-white shadow-xs hover:bg-primary-700"
-            >
-              <UploadCloud className="h-4 w-4" />
-              <span>Upload Document</span>
-            </Button>
-          )}
-        </div>
-      </section>
-
-      {/* TAB 1: Project Documents & RAG Engine (Two-column 7/5 layout) */}
-      {activeTab === "rag" && (
-        <section className="space-y-5">
-          {/* Board Selector & Metrics Header */}
-          <BoardSelectorHeader
-            boards={activeBoards.map((b) => ({ id: b.id, title: b.name || b.title }))}
-            activeBoardId={activeBoardId}
-            onSelectBoard={setActiveBoard}
-            documents={documents}
+        {/* PAGES TREE VIEW (/knowledge/pages) */}
+        {!params.pageId && activeRouteTab === "pages" && (
+          <WikiPagesView
+            workspacePages={workspacePages}
+            boardSpaces={boardSpaces}
+            currentUserId={currentUserId}
+            pinnedIds={pinnedIds}
+            searchQuery={wikiSearch}
+            onTogglePin={(pageId) => {
+              setPinnedIds((prev) => {
+                const next = new Set(prev);
+                if (next.has(pageId)) next.delete(pageId);
+                else next.add(pageId);
+                try {
+                  if (resolvedWorkspaceId) {
+                    localStorage.setItem(
+                      `nexora:wiki:pins:${resolvedWorkspaceId}`,
+                      JSON.stringify(Array.from(next))
+                    );
+                  }
+                } catch {
+                  // Ignore storage quota errors
+                }
+                return next;
+              });
+            }}
+            onOpenPage={(pageId) => navigateToWikiView({ kind: "page", pageId })}
+            onNewPage={resolvedWorkspaceId ? () => void handleCreateBlankWikiPage() : undefined}
           />
+        )}
 
-          <div className="space-y-3">
+        {/* BOARD SPACES VIEW (/knowledge/spaces & /knowledge/spaces/:boardId) */}
+        {!params.pageId && activeRouteTab === "spaces" && (
+          urlSpaceBoardId ? (
+            <section className="space-y-4">
+              <button
+                type="button"
+                onClick={() => navigate(ROUTES.WIKI_SPACES)}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-900"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                All board spaces
+              </button>
+              {(() => {
+                const space = boardSpaces.find((s) => s.boardId === urlSpaceBoardId);
+                if (!space) {
+                  return (
+                    <div className="rounded-lg border border-slate-200/80 bg-slate-50 px-4 py-8 text-center text-sm text-slate-500">
+                      Board space not found.
+                    </div>
+                  );
+                }
+                return (
+                  <WikiPagesView
+                    workspacePages={[]}
+                    boardSpaces={[space]}
+                    currentUserId={currentUserId}
+                    pinnedIds={pinnedIds}
+                    searchQuery={wikiSearch}
+                    onTogglePin={(pageId) => {
+                      setPinnedIds((prev) => {
+                        const next = new Set(prev);
+                        if (next.has(pageId)) next.delete(pageId);
+                        else next.add(pageId);
+                        return next;
+                      });
+                    }}
+                    onOpenPage={(pageId) => navigateToWikiView({ kind: "page", pageId })}
+                  />
+                );
+              })()}
+            </section>
+          ) : (
+            <section className="space-y-3">
+              {boardSpaces.length === 0 ? (
+                <div className="rounded-lg border border-slate-200/80 bg-slate-50 px-4 py-10 text-center text-sm text-slate-500">
+                  No board spaces yet.
+                </div>
+              ) : (
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {boardSpaces.map((space) => (
+                    <button
+                      key={space.boardId}
+                      type="button"
+                      onClick={() =>
+                        navigate(`${ROUTES.WIKI_SPACES}/${encodeURIComponent(space.boardId)}`)
+                      }
+                      className="flex items-center justify-between gap-3 rounded-lg border border-slate-200/80 bg-white px-4 py-4 text-left transition-colors hover:border-slate-300"
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <FolderKanban
+                          className="h-4 w-4 shrink-0 text-slate-400"
+                          aria-hidden="true"
+                        />
+                        <span className="truncate text-sm font-medium text-slate-900">
+                          {space.boardName}
+                        </span>
+                      </div>
+                      <span className="shrink-0 text-xs tabular-nums text-slate-500">
+                        {space.pages.length} {space.pages.length === 1 ? "page" : "pages"}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </section>
+          )
+        )}
+
+        {/* INTERACTIVE KNOWLEDGE GRAPH VIEW (/knowledge/graph) */}
+        {!params.pageId && activeRouteTab === "graph" && (
+          <WikiGraphView
+            nodes={graphData?.nodes ?? []}
+            edges={graphData?.edges ?? []}
+            onOpenWikiPage={(pageId) => navigateToWikiView({ kind: "page", pageId })}
+            onOpenBoardCard={(boardId, cardId) => navigate(getBoardDetailRoute(boardId, cardId))}
+            onOpenDocuments={() => navigateToTab("files")}
+          />
+        )}
+
+        {/* TRASH VIEW (/knowledge/trash) */}
+        {!params.pageId && activeRouteTab === "trash" && (
+          <section className="space-y-4">
+            <div className="flex items-center gap-2">
+              <Trash2 className="h-4 w-4 text-slate-500" aria-hidden="true" />
+              <h2 className="text-sm font-medium text-slate-900">Trash</h2>
+            </div>
+            {trashPages.length === 0 ? (
+              <p className="rounded-lg border border-slate-200/80 bg-slate-50 px-4 py-8 text-center text-sm text-slate-500">
+                Trash is empty.
+              </p>
+            ) : (
+              <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200/80">
+                {trashPages.map((page) => (
+                  <li
+                    key={page.id}
+                    className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
+                  >
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-medium text-slate-900">
+                        {page.title}
+                      </div>
+                      <div className="text-xs text-slate-400">{page.slug}</div>
+                    </div>
+                    {canWritePage(page) && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => void handleRestoreWikiPage(page.id)}
+                        className="h-8 gap-1.5 rounded-md text-xs"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                        Restore
+                      </Button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
+
+        {/* ZERO-SCROLL FILES TAB (/knowledge/files) */}
+        {!params.pageId && activeRouteTab === "files" && (
+          <section className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <FileText className="h-4 w-4 text-neutral-500" />
-                <h2 className="text-sm font-bold text-neutral-900">Project Documents</h2>
+                <FileText className="h-4 w-4 text-slate-500" aria-hidden="true" />
+                <h2 className="text-sm font-medium text-slate-900">Files</h2>
+                <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] tabular-nums text-slate-600">
+                  {documents.length}
+                </span>
               </div>
-              <div className="flex items-center gap-3">
-                <span className="text-xs text-neutral-500">{documents.length} document(s)</span>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() =>
-                    useAiCopilotStore.getState().openDrawer(activeBoardId ?? undefined)
-                  }
-                  className="h-8 gap-1.5 rounded-lg border-primary-200 bg-primary-50/70 text-xs font-medium text-primary-700 hover:bg-primary-100"
-                >
-                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Ask AI Copilot</span>
-                </Button>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {activeBoards.length > 0 && (
+                  <select
+                    aria-label="Filter files by board"
+                    value={activeBoardId ?? ""}
+                    onChange={(e) => {
+                      if (e.target.value) setActiveBoard(e.target.value);
+                    }}
+                    className="h-8 rounded-md border border-slate-200 bg-white px-2.5 text-xs text-slate-700 focus:border-[#2563EB] focus:outline-none"
+                  >
+                    {activeBoards.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name || b.title}
+                      </option>
+                    ))}
+                  </select>
+                )}
+
+                {canManageDocuments && activeBoardId && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => setIsUploadOpen(true)}
+                    className="h-8 gap-1.5 rounded-md bg-[#2563EB] px-3 text-xs font-medium text-white shadow-none hover:bg-blue-700"
+                  >
+                    <UploadCloud className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Upload</span>
+                  </Button>
+                )}
               </div>
             </div>
+
             <DocumentTable
               documents={documents}
               searchQuery={searchQuery}
@@ -1078,103 +1219,21 @@ export const KnowledgeBasePage: React.FC = () => {
                 </Button>
               </div>
             )}
-          </div>
-        </section>
-      )}
+          </section>
+        )}
 
-      {/* TAB 2: Playbook & Guides (Static guides) */}
-      {activeTab === "playbook" && (
-        <section aria-label="Knowledge articles" className="space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-slate-50/80 px-4 py-3 text-xs text-slate-600">
-            <span className="inline-flex items-center gap-2 font-semibold text-slate-800">
-              <span className="rounded-full border border-slate-300 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
-                Static guides
-              </span>
-              Built-in Nexora reference articles (not indexed by board RAG).
-            </span>
-          </div>
-
-          <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row sm:items-end">
-            <div className="flex-1">
-              <Input
-                type="search"
-                label="Search articles"
-                placeholder="Try “board status” or “membership”"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                actionSlot={<Search aria-hidden="true" className="h-4 w-4 text-slate-400" />}
-              />
-            </div>
-            <div className="w-full space-y-1.5 sm:w-56">
-              <label
-                htmlFor="knowledge-category"
-                className="block text-xs font-medium text-slate-700"
-              >
-                Filter by category
-              </label>
-              <select
-                id="knowledge-category"
-                value={category}
-                onChange={(event) => setCategory(event.target.value)}
-                className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-              >
-                <option value="all">All categories</option>
-                {categories.map((item) => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div className="grid gap-5 md:grid-cols-2">
-            {filteredArticles.map((article) => (
-              <article
-                key={article.id}
-                className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-md"
-              >
-                <div className="space-y-3">
-                  <span className="inline-flex rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700">
-                    {article.category}
-                  </span>
-                  <h3 className="text-lg font-semibold tracking-tight text-slate-900">
-                    {article.title}
-                  </h3>
-                  <p className="line-clamp-3 text-sm leading-6 text-slate-600">{article.summary}</p>
-                </div>
-                <div className="mt-6 flex items-center justify-between border-t border-slate-100 pt-4 text-xs text-slate-500">
-                  <span>{article.readMinutes} min read</span>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setSelectedArticle(article)}
-                  >
-                    Read article
-                  </Button>
-                </div>
-              </article>
-            ))}
-          </div>
-        </section>
-      )}
-
-      </>
-      )}
-
-      {/* Upload Document Modal */}
-      <DocumentUploadModal
-        open={isUploadOpen}
-        onOpenChange={setIsUploadOpen}
-        onUpload={handleUpload}
-        onCancelUpload={() => uploadController.current?.abort()}
-        onOpenExistingDocument={openExisting}
-        onRetry={handleRetryDocument}
-        isUploading={isUploading}
-        retryingIds={retryingIds}
-        uploadProgress={uploadProgress}
-      />
+        {/* Upload Document Modal */}
+        <DocumentUploadModal
+          open={isUploadOpen}
+          onOpenChange={setIsUploadOpen}
+          onUpload={handleUpload}
+          onCancelUpload={() => uploadController.current?.abort()}
+          onOpenExistingDocument={openExisting}
+          onRetry={handleRetryDocument}
+          isUploading={isUploading}
+          retryingIds={retryingIds}
+          uploadProgress={uploadProgress}
+        />
 
       {/* Document Preview Drawer */}
       <DocumentPreviewDrawer

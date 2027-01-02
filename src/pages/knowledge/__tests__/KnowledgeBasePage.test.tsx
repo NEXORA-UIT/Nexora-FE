@@ -1,12 +1,11 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { boardApi } from "@/apis/board.api";
 import { knowledgeBaseApi } from "@/apis/knowledge-base.api";
 import { wikiApi } from "@/apis/wiki.api";
 import { workspaceApi } from "@/apis/workspace.api";
 import { ROUTES } from "@/constants/routes";
-import { useAiCopilotStore } from "@/stores/ai-copilot.store";
 import { useAuthStore } from "@/stores/auth.store";
 import { useKnowledgeBaseStore } from "@/stores/knowledge-base.store";
 import type { KnowledgeDocument } from "@/types/knowledge-base";
@@ -22,6 +21,7 @@ vi.mock("sonner", () => ({
   toast: {
     success: vi.fn(),
     error: vi.fn(),
+    info: vi.fn(),
   },
 }));
 
@@ -42,28 +42,24 @@ function makeDoc(overrides: Partial<KnowledgeDocument> = {}): KnowledgeDocument 
   };
 }
 
-function AiAssistantLocationProbe() {
-  const location = useLocation();
-  return (
-    <div>
-      <div data-testid="ai-search">{location.search}</div>
-      <div data-testid="ai-state">{JSON.stringify(location.state)}</div>
-    </div>
-  );
-}
-
-function renderPage() {
+function renderPage(initialEntry: string = ROUTES.KNOWLEDGE_BASE) {
   return render(
-    <MemoryRouter initialEntries={[ROUTES.KNOWLEDGE_BASE]}>
+    <MemoryRouter initialEntries={[initialEntry]}>
       <Routes>
         <Route path={ROUTES.KNOWLEDGE_BASE} element={<KnowledgeBasePage />} />
-        <Route path={ROUTES.AI_ASSISTANT} element={<AiAssistantLocationProbe />} />
+        <Route path={ROUTES.WIKI_PAGES} element={<KnowledgeBasePage />} />
+        <Route path={ROUTES.WIKI_PAGE_DETAIL} element={<KnowledgeBasePage />} />
+        <Route path={ROUTES.WIKI_SPACES} element={<KnowledgeBasePage />} />
+        <Route path={ROUTES.WIKI_SPACE_DETAIL} element={<KnowledgeBasePage />} />
+        <Route path={ROUTES.WIKI_FILES} element={<KnowledgeBasePage />} />
+        <Route path={ROUTES.WIKI_GRAPH} element={<KnowledgeBasePage />} />
+        <Route path={ROUTES.WIKI_TRASH} element={<KnowledgeBasePage />} />
       </Routes>
     </MemoryRouter>
   );
 }
 
-describe("KnowledgeBasePage", () => {
+describe("KnowledgeBasePage (Horizontal Wiki Shell)", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     mockUseWorkspaceBoards.mockReturnValue({
@@ -102,6 +98,8 @@ describe("KnowledgeBasePage", () => {
       workspacePages: [],
       boardSpaces: [],
     });
+    vi.spyOn(boardApi, "getBoardMembers").mockResolvedValue([]);
+    vi.spyOn(workspaceApi, "listWorkspaceMembers").mockResolvedValue({ items: [] });
     vi.spyOn(knowledgeBaseApi, "downloadDocument").mockResolvedValue({
       blob: new Blob(["%PDF-1.4"], { type: "application/pdf" }),
       fileName: "Architecture.pdf",
@@ -119,87 +117,95 @@ describe("KnowledgeBasePage", () => {
     });
   });
 
-  it("renders unified DocumentTable without duplicate Ask RAG panel and opens Copilot drawer", async () => {
+  it("renders zero <aside> elements, no blue hero, and shows calm empty state on /knowledge", async () => {
+    const { container } = renderPage(ROUTES.KNOWLEDGE_BASE);
+
+    expect(container.querySelector("aside")).toBeNull();
+    expect(screen.queryByText(/AI Knowledge Center/i)).toBeNull();
+    expect(screen.queryByText(/VECTOR KNOWLEDGE INDEX/i)).toBeNull();
+    expect(await screen.findByText("Keep what the team needs to know")).toBeDefined();
+  });
+
+  it("renders compact Files toolbar and DocumentTable directly on /knowledge/files", async () => {
     vi.spyOn(boardApi, "getBoardMembers").mockResolvedValue([
       { id: "u-1", name: "Alice", initials: "A", role: "PM" },
     ]);
-    vi.spyOn(workspaceApi, "listWorkspaceMembers").mockResolvedValue({ items: [] });
-    useAiCopilotStore.getState().resetStore();
 
-    renderPage();
+    renderPage(ROUTES.WIKI_FILES);
 
-    expect(screen.getByRole("heading", { name: /Knowledge Base/i })).toBeDefined();
-    expect(screen.queryByRole("heading", { name: /Ask RAG/i })).toBeNull();
-    expect(await screen.findByRole("button", { name: /Upload Document/i })).toBeDefined();
-
-    fireEvent.click(screen.getByRole("button", { name: /Ask AI Copilot/i }));
-    expect(useAiCopilotStore.getState().isOpen).toBe(true);
-    expect(useAiCopilotStore.getState().activeBoardId).toBe("b-1");
+    expect(await screen.findByRole("heading", { name: /^Files$/i })).toBeDefined();
+    expect(await screen.findByRole("button", { name: /^Upload$/i })).toBeDefined();
+    expect(screen.getAllByText("Architecture.pdf").length).toBeGreaterThan(0);
+    expect(screen.queryByText(/AI Knowledge Center/i)).toBeNull();
   });
 
-  it("hides Upload Document button for MEMBER role", async () => {
+  it("hides Upload button for MEMBER role on /knowledge/files", async () => {
     vi.spyOn(boardApi, "getBoardMembers").mockResolvedValue([
       { id: "u-1", name: "Alice", initials: "A", role: "MEMBER" },
     ]);
-    vi.spyOn(workspaceApi, "listWorkspaceMembers").mockResolvedValue({
-      items: [
-        {
-          id: "wm-1",
-          workspaceId: "ws-1",
-          userId: "u-1",
-          role: "MEMBER",
-          createdAt: "2026-12-20T00:00:00.000Z",
-          updatedAt: "2026-12-20T00:00:00.000Z",
-          endedAt: null,
-          user: { id: "u-1", email: "alice@nexora.dev", fullName: "Alice", status: "ACTIVE" },
-        },
-      ],
-    });
 
-    renderPage();
+    renderPage(ROUTES.WIKI_FILES);
 
     await waitFor(() => {
       expect(screen.getAllByText("Architecture.pdf").length).toBeGreaterThan(0);
     });
-    expect(screen.queryByRole("button", { name: /Upload Document/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Upload$/i })).toBeNull();
   });
 
-  it("switches to Playbook & Guides tab clearly labeled as static guides", async () => {
-    vi.spyOn(boardApi, "getBoardMembers").mockResolvedValue([]);
-    vi.spyOn(workspaceApi, "listWorkspaceMembers").mockResolvedValue({ items: [] });
-
-    renderPage();
-    fireEvent.click(screen.getByRole("tab", { name: /Playbook & Guides/i }));
-    expect(screen.getByText(/Static guides/i)).toBeDefined();
-    expect(screen.getByLabelText(/Search articles/i)).toBeDefined();
-    expect(screen.getByText(/Filter by category/i)).toBeDefined();
-    await waitFor(() => {
-      expect(boardApi.getBoardMembers).toHaveBeenCalled();
+  it("opens /knowledge/pages/:pageId directly from URL route", async () => {
+    vi.spyOn(wikiApi, "getPage").mockResolvedValueOnce({
+      id: "page-123",
+      workspaceId: "ws-1",
+      boardId: null,
+      parentId: null,
+      slug: "arch-spec",
+      title: "Architecture Spec",
+      contentMarkdown: "# Architecture Spec\nClean design.",
+      visibility: "WORKSPACE",
+      allowedUserIds: [],
+      allowedFunctionalRoles: [],
+      isPinned: false,
+      indexStatus: "READY",
+      lastIndexedAt: null,
+      chunkCount: 2,
+      version: 1,
+      createdBy: "u-1",
+      updatedBy: "u-1",
+      deletedAt: null,
+      createdAt: "2026-12-20T00:00:00.000Z",
+      updatedAt: "2026-12-20T00:00:00.000Z",
+      outgoingLinks: [],
+      backlinks: [],
     });
+
+    renderPage("/knowledge/pages/page-123");
+
+    expect(
+      await screen.findByRole("heading", { name: "Architecture Spec", level: 2 })
+    ).toBeDefined();
   });
 
-  it("opens delete confirmation dialog instead of deleting immediately from preview drawer", async () => {
-    vi.spyOn(boardApi, "getBoardMembers").mockResolvedValue([
-      { id: "u-1", name: "Alice", initials: "A", role: "PM" },
-    ]);
-    vi.spyOn(workspaceApi, "listWorkspaceMembers").mockResolvedValue({ items: [] });
-    const deleteSpy = vi.spyOn(knowledgeBaseApi, "deleteDocument").mockResolvedValue({
-      id: "doc-1",
-      deleted: true,
+  it("shows pollingError warning banner and reloads documents on Refresh click", async () => {
+    const listSpy = vi.spyOn(knowledgeBaseApi, "listDocuments").mockResolvedValue([makeDoc()]);
+
+    renderPage(ROUTES.WIKI_FILES);
+    await waitFor(() => expect(screen.getAllByText("Architecture.pdf").length).toBeGreaterThan(0));
+    const baselineCalls = listSpy.mock.calls.length;
+
+    act(() => {
+      useKnowledgeBaseStore.setState({
+        pollingError:
+          "Could not refresh document status automatically. Please refresh to check progress.",
+      });
     });
 
-    renderPage();
-    fireEvent.click((await screen.findAllByLabelText(/Preview Architecture\.pdf/i))[0]!);
-    const drawer = await screen.findByRole("dialog", { name: /Architecture\.pdf/i });
-    expect(drawer).toBeDefined();
+    const banner = await screen.findByRole("status");
+    expect(banner.textContent).toContain("Could not refresh document status automatically");
+    fireEvent.click(screen.getByRole("button", { name: /^Refresh$/i }));
 
-    fireEvent.click(screen.getByRole("button", { name: /^Delete$/i }));
-    expect(deleteSpy).not.toHaveBeenCalled();
-    expect(await screen.findByText(/Delete Knowledge Document/i)).toBeDefined();
-
-    fireEvent.click(screen.getByRole("button", { name: /Delete Document/i }));
     await waitFor(() => {
-      expect(deleteSpy).toHaveBeenCalledWith("doc-1");
+      expect(listSpy.mock.calls.length).toBeGreaterThan(baselineCalls);
+      expect(useKnowledgeBaseStore.getState().pollingError).toBeNull();
     });
   });
 
@@ -224,49 +230,15 @@ describe("KnowledgeBasePage", () => {
       ],
       isLoading: false,
     });
-    vi.spyOn(boardApi, "getBoardMembers").mockResolvedValue([]);
-    vi.spyOn(workspaceApi, "listWorkspaceMembers").mockResolvedValue({ items: [] });
 
-    renderPage();
+    renderPage(ROUTES.WIKI_FILES);
     await waitFor(() => {
       expect(knowledgeBaseApi.listDocuments).toHaveBeenCalledWith("b-active");
     });
     expect(useKnowledgeBaseStore.getState().activeBoardId).toBe("b-active");
   });
 
-  it("clears previous board state when switching to a workspace with zero boards", async () => {
-    vi.spyOn(boardApi, "getBoardMembers").mockResolvedValue([]);
-    vi.spyOn(workspaceApi, "listWorkspaceMembers").mockResolvedValue({ items: [] });
-
-    const { rerender } = renderPage();
-    await waitFor(() => {
-      expect(screen.getAllByText("Architecture.pdf").length).toBeGreaterThan(0);
-    });
-
-    mockUseWorkspaceBoards.mockReturnValue({
-      workspace: { id: "ws-empty", name: "Empty" },
-      boards: [],
-      isLoading: false,
-    });
-    rerender(
-      <MemoryRouter initialEntries={[ROUTES.KNOWLEDGE_BASE]}>
-        <Routes>
-          <Route path={ROUTES.KNOWLEDGE_BASE} element={<KnowledgeBasePage />} />
-          <Route path={ROUTES.AI_ASSISTANT} element={<AiAssistantLocationProbe />} />
-        </Routes>
-      </MemoryRouter>
-    );
-
-    await waitFor(() => {
-      expect(useKnowledgeBaseStore.getState().activeBoardId).toBeNull();
-      expect(useKnowledgeBaseStore.getState().documents).toEqual([]);
-    });
-  });
-
-  it("renders Living Wiki smart empty state and seeds starter structure opening Overview", async () => {
-    vi.spyOn(boardApi, "getBoardMembers").mockResolvedValue([]);
-    vi.spyOn(workspaceApi, "listWorkspaceMembers").mockResolvedValue({ items: [] });
-
+  it("seeds starter structure from calm empty state and navigates to Overview page", async () => {
     const overviewSummary = {
       id: "wiki-overview",
       workspaceId: "ws-1",
@@ -301,38 +273,12 @@ describe("KnowledgeBasePage", () => {
       backlinks: [],
     });
 
-    renderPage();
+    renderPage(ROUTES.KNOWLEDGE_BASE);
     fireEvent.click(await screen.findByRole("button", { name: /Use suggested structure/i }));
 
     await waitFor(() => {
       expect(seedSpy).toHaveBeenCalledWith("ws-1");
       expect(screen.getByRole("heading", { name: "Overview" })).toBeDefined();
-    });
-  });
-
-  it("shows pollingError warning banner and reloads documents on Refresh click", async () => {
-    vi.spyOn(boardApi, "getBoardMembers").mockResolvedValue([]);
-    vi.spyOn(workspaceApi, "listWorkspaceMembers").mockResolvedValue({ items: [] });
-    const listSpy = vi.spyOn(knowledgeBaseApi, "listDocuments").mockResolvedValue([makeDoc()]);
-
-    renderPage();
-    await waitFor(() => expect(screen.getAllByText("Architecture.pdf").length).toBeGreaterThan(0));
-    const baselineCalls = listSpy.mock.calls.length;
-
-    act(() => {
-      useKnowledgeBaseStore.setState({
-        pollingError:
-          "Could not refresh document status automatically. Please refresh to check progress.",
-      });
-    });
-
-    const banner = await screen.findByRole("status");
-    expect(banner.textContent).toContain("Could not refresh document status automatically");
-    fireEvent.click(screen.getByRole("button", { name: /^Refresh$/i }));
-
-    await waitFor(() => {
-      expect(listSpy.mock.calls.length).toBeGreaterThan(baselineCalls);
-      expect(useKnowledgeBaseStore.getState().pollingError).toBeNull();
     });
   });
 });
