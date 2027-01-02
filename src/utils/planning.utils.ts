@@ -64,22 +64,55 @@ export function isCardOverdue(card: KanbanCard, listCategory: string): boolean {
   return isAfter(new Date(), due);
 }
 
-/**
- * Derives schedule warnings (Overdue, Blockers, Schedule Conflicts) directly
- * from existing KanbanCard.dependencies in the board lists.
- * Does not create or require a separate dependency graph store.
- */
-export function detectScheduleWarnings(lists: KanbanList[]): ScheduleWarning[] {
-  const warnings: ScheduleWarning[] = [];
-  const allCards = lists.flatMap((l) => l.cards);
-  const cardMap = new Map<string, KanbanCard>(allCards.map((c) => [c.id, c]));
-  const cardListCategoryMap = new Map<string, string>();
+export interface PrerequisiteStatusInfo {
+  key: "DONE" | "IN_PROGRESS" | "TODO";
+  label: "Done" | "In Progress" | "To Do";
+}
 
+/**
+ * Normalizes a prerequisite card's workflow status into the 3 BE-backed status groups.
+ */
+export function getPrerequisiteStatusInfo(
+  status?: string | null,
+  isCompleted?: boolean
+): PrerequisiteStatusInfo {
+  const normalized = status?.toUpperCase();
+  if (isCompleted || normalized === "DONE") {
+    return { key: "DONE", label: "Done" };
+  }
+  if (normalized === "IN_PROGRESS") {
+    return { key: "IN_PROGRESS", label: "In Progress" };
+  }
+  return { key: "TODO", label: "To Do" };
+}
+
+/**
+ * Builds a single lookup map from cardId to its containing list category.
+ */
+export function buildCardCategoryMap(lists: KanbanList[]): Map<string, string> {
+  const cardListCategoryMap = new Map<string, string>();
   for (const list of lists) {
     for (const card of list.cards) {
       cardListCategoryMap.set(card.id, list.category);
     }
   }
+  return cardListCategoryMap;
+}
+
+/**
+ * Derives schedule warnings (Overdue, Blockers, Schedule Conflicts) directly
+ * from existing KanbanCard.dependencies in the board lists.
+ * Pass `statusSourceLists` (unfiltered board lists) so filtered views still
+ * resolve prerequisite status and deadlines accurately.
+ */
+export function detectScheduleWarnings(
+  lists: KanbanList[],
+  statusSourceLists: KanbanList[] = lists
+): ScheduleWarning[] {
+  const warnings: ScheduleWarning[] = [];
+  const sourceCards = statusSourceLists.flatMap((l) => l.cards);
+  const cardMap = new Map<string, KanbanCard>(sourceCards.map((c) => [c.id, c]));
+  const cardListCategoryMap = buildCardCategoryMap(statusSourceLists);
 
   for (const list of lists) {
     for (const card of list.cards) {
@@ -103,13 +136,11 @@ export function detectScheduleWarnings(lists: KanbanList[]): ScheduleWarning[] {
       if (card.dependencies && card.dependencies.length > 0) {
         for (const dep of card.dependencies) {
           const prereqCard = cardMap.get(dep.prerequisiteCardId);
-          const prereqListCategory = prereqCard
+          const prereqStatusSource = prereqCard
             ? cardListCategoryMap.get(prereqCard.id)
-            : dep.prerequisiteStatus === "DONE"
-              ? "DONE"
-              : "TODO";
-
-          const isCompleted = dep.isCompleted || prereqListCategory === "DONE";
+            : dep.prerequisiteStatus;
+          const isCompleted =
+            getPrerequisiteStatusInfo(prereqStatusSource, dep.isCompleted).key === "DONE";
 
           // Blocker Warning: Incomplete prerequisite
           if (!isCompleted) {
@@ -249,36 +280,25 @@ export function canMoveCardToDone(
 
 /**
  * Evaluates whether a card is blocked by any incomplete prerequisite dependency.
- * A prerequisite is considered complete if:
- * 1. dep.isCompleted is true
- * 2. Prerequisite card is in a list with category === 'DONE'
- * 3. Prerequisite card has checklist items and all are completed
+ * Matches BE rule strictly: a prerequisite is complete only when:
+ * 1. dep.isCompleted is true, OR
+ * 2. Prerequisite card is in a list with category === 'DONE'.
  */
 export function isCardBlocked(
   card: KanbanCard,
-  lists: KanbanList[]
+  lists: KanbanList[],
+  precomputedCategoryMap?: ReadonlyMap<string, string>
 ): { isBlocked: boolean; blockReason?: string } {
   if (!card.dependencies || card.dependencies.length === 0) {
     return { isBlocked: false, blockReason: undefined };
   }
-  const allCards = lists.flatMap((l) => l.cards);
-  const cardMap = new Map(allCards.map((c) => [c.id, c]));
-  const listMap = new Map<string, string>();
-  for (const list of lists) {
-    for (const c of list.cards) {
-      listMap.set(c.id, list.category);
-    }
-  }
+  const listMap = precomputedCategoryMap ?? buildCardCategoryMap(lists);
 
   for (const dep of card.dependencies) {
-    const prereqCard = cardMap.get(dep.prerequisiteCardId);
     const prereqCategory = listMap.get(dep.prerequisiteCardId);
     const isDone =
-      dep.isCompleted ||
-      prereqCategory === "DONE" ||
-      (prereqCard?.checklist &&
-        prereqCard.checklist.length > 0 &&
-        prereqCard.checklist.every((t) => t.isCompleted));
+      getPrerequisiteStatusInfo(prereqCategory ?? dep.prerequisiteStatus, dep.isCompleted).key ===
+      "DONE";
 
     if (!isDone) {
       return {

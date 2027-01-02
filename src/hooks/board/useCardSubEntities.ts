@@ -14,6 +14,7 @@ export interface UseCardSubEntitiesOptions {
   board: BoardDetail | null;
   setBoard: React.Dispatch<React.SetStateAction<BoardDetail | null>>;
   refreshVersion?: number;
+  onDependenciesChanged?: (cardId: string) => void;
 }
 
 /**
@@ -26,13 +27,19 @@ export function useCardSubEntities({
   board,
   setBoard,
   refreshVersion,
+  onDependenciesChanged,
 }: UseCardSubEntitiesOptions) {
   const tasks = useCardTasks({ selectedCardId, setBoard, refreshVersion });
   const assignments = useCardAssignments({ selectedCardId, setBoard });
   const labels = useCardLabels({ boardId: board?.id, selectedCardId, setBoard });
   const comments = useCardComments({ selectedCardId, setBoard });
   const attachments = useCardAttachments({ selectedCardId, setBoard });
-  const dependencies = useCardDependencies({ selectedCardId, board, setBoard });
+  const dependencies = useCardDependencies({
+    selectedCardId,
+    board,
+    setBoard,
+    onDependenciesChanged,
+  });
 
   return {
     ...tasks,

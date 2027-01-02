@@ -82,4 +82,33 @@ describe("PlanningScheduleWarnings Component", () => {
       screen.getByText(/All scheduled cards are on track/i)
     ).toBeDefined();
   });
+
+  it("shows Filtered view badge when hasActiveFilter is true", () => {
+    render(
+      <PlanningScheduleWarnings
+        warnings={[]}
+        onCardClick={vi.fn()}
+        hasActiveFilter={true}
+      />
+    );
+
+    expect(screen.getByText("Filtered view")).toBeDefined();
+    expect(
+      screen.getByText(/No blockers or date conflicts detected among filtered cards/i)
+    ).toBeDefined();
+  });
+
+  it("renders indeterminate amber notice instead of 'on track' when dependencies are incomplete", () => {
+    render(
+      <PlanningScheduleWarnings
+        warnings={[]}
+        onCardClick={vi.fn()}
+        incompleteDependencyCount={1}
+      />
+    );
+
+    expect(screen.queryByText(/All scheduled cards are on track/i)).toBeNull();
+    expect(screen.getByText(/Dependency status could not be verified/i)).toBeDefined();
+    expect(screen.getByText(/incomplete for 1 card/i)).toBeDefined();
+  });
 });

@@ -9,11 +9,13 @@ export interface UseCardDependenciesOptions {
   selectedCardId: string | null;
   board?: BoardDetail | null;
   setBoard: React.Dispatch<React.SetStateAction<BoardDetail | null>>;
+  onDependenciesChanged?: (cardId: string) => void;
 }
 
 export function useCardDependencies({
   selectedCardId,
   setBoard,
+  onDependenciesChanged,
 }: UseCardDependenciesOptions) {
   const [isDependenciesLoading, setIsDependenciesLoading] = React.useState<boolean>(false);
   const [dependenciesError, setDependenciesError] = React.useState<string | null>(null);
@@ -51,6 +53,7 @@ export function useCardDependencies({
           })),
         };
       });
+      onDependenciesChanged?.(cardId);
       setDependenciesError(null);
     } catch (err) {
       if (activeDependenciesCardIdRef.current !== cardId) return;
@@ -60,7 +63,7 @@ export function useCardDependencies({
         setIsDependenciesLoading(false);
       }
     }
-  }, [setBoard]);
+  }, [onDependenciesChanged, setBoard]);
 
   React.useEffect(() => {
     if (!selectedCardId) {
@@ -103,12 +106,13 @@ export function useCardDependencies({
         }));
         return { ...prev, lists: nextLists };
       });
+      onDependenciesChanged?.(cardId);
       toast.success("Dependency added");
     } catch (err) {
       toast.error(getUserFacingApiError(err, "Failed to add dependency."));
       throw err;
     }
-  }, [setBoard]);
+  }, [onDependenciesChanged, setBoard]);
 
   // Action: Delete Dependency
   const handleDeleteDependency = React.useCallback(async (cardId: string, dependencyId: string): Promise<void> => {
@@ -128,12 +132,13 @@ export function useCardDependencies({
         }));
         return { ...prev, lists: nextLists };
       });
+      onDependenciesChanged?.(cardId);
       toast.success("Dependency removed");
     } catch (err) {
       toast.error(getUserFacingApiError(err, "Failed to delete dependency."));
       throw err;
     }
-  }, [setBoard]);
+  }, [onDependenciesChanged, setBoard]);
 
   return {
     isDependenciesLoading,
