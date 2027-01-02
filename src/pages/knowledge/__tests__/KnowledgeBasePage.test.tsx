@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { toast } from "sonner";
 import { boardApi } from "@/apis/board.api";
 import { knowledgeBaseApi } from "@/apis/knowledge-base.api";
+import { wikiApi } from "@/apis/wiki.api";
 import { workspaceApi } from "@/apis/workspace.api";
 import { ROUTES } from "@/constants/routes";
 import { useAuthStore } from "@/stores/auth.store";
@@ -97,6 +98,10 @@ describe("KnowledgeBasePage", () => {
     } as never);
     vi.spyOn(knowledgeBaseApi, "listDocuments").mockResolvedValue([makeDoc()]);
     vi.spyOn(knowledgeBaseApi, "listRagHistory").mockResolvedValue([]);
+    vi.spyOn(wikiApi, "getTree").mockResolvedValue({
+      workspacePages: [],
+      boardSpaces: [],
+    });
     vi.spyOn(knowledgeBaseApi, "downloadDocument").mockResolvedValue({
       blob: new Blob(["%PDF-1.4"], { type: "application/pdf" }),
       fileName: "Architecture.pdf",
@@ -151,7 +156,7 @@ describe("KnowledgeBasePage", () => {
     renderPage();
 
     await waitFor(() => {
-      expect(screen.getByText("Architecture.pdf")).toBeDefined();
+      expect(screen.getAllByText("Architecture.pdf").length).toBeGreaterThan(0);
     });
     expect(screen.queryByRole("button", { name: /Upload Document/i })).toBeNull();
   });
@@ -162,7 +167,7 @@ describe("KnowledgeBasePage", () => {
 
     renderPage();
     await waitFor(() => {
-      expect(screen.getByText("Architecture.pdf")).toBeDefined();
+      expect(screen.getAllByText("Architecture.pdf").length).toBeGreaterThan(0);
     });
 
     act(() => {
@@ -174,7 +179,7 @@ describe("KnowledgeBasePage", () => {
     expect(
       await screen.findByText(/AI services are temporarily disabled for maintenance\./i)
     ).toBeDefined();
-    expect(screen.getByText("Architecture.pdf")).toBeDefined();
+    expect(screen.getAllByText("Architecture.pdf").length).toBeGreaterThan(0);
   });
 
   it("opens preview drawer on citation click and shows toast if source document is missing", async () => {
@@ -206,7 +211,7 @@ describe("KnowledgeBasePage", () => {
 
     renderPage();
     await waitFor(() => {
-      expect(screen.getByText("Architecture.pdf")).toBeDefined();
+      expect(screen.getAllByText("Architecture.pdf").length).toBeGreaterThan(0);
     });
 
     act(() => {
@@ -236,7 +241,7 @@ describe("KnowledgeBasePage", () => {
 
     renderPage();
     await waitFor(() => {
-      expect(screen.getByText("Architecture.pdf")).toBeDefined();
+      expect(screen.getAllByText("Architecture.pdf").length).toBeGreaterThan(0);
     });
 
     act(() => {
@@ -289,7 +294,7 @@ describe("KnowledgeBasePage", () => {
     });
 
     renderPage();
-    fireEvent.click(await screen.findByLabelText(/Preview Architecture\.pdf/i));
+    fireEvent.click((await screen.findAllByLabelText(/Preview Architecture\.pdf/i))[0]!);
     const drawer = await screen.findByRole("dialog", { name: /Architecture\.pdf/i });
     expect(drawer).toBeDefined();
 
@@ -340,7 +345,7 @@ describe("KnowledgeBasePage", () => {
 
     const { rerender } = renderPage();
     await waitFor(() => {
-      expect(screen.getByText("Architecture.pdf")).toBeDefined();
+      expect(screen.getAllByText("Architecture.pdf").length).toBeGreaterThan(0);
     });
 
     mockUseWorkspaceBoards.mockReturnValue({
@@ -369,7 +374,7 @@ describe("KnowledgeBasePage", () => {
 
     renderPage();
     await waitFor(() => {
-      expect(screen.getByText("Architecture.pdf")).toBeDefined();
+      expect(screen.getAllByText("Architecture.pdf").length).toBeGreaterThan(0);
     });
 
     act(() => {
@@ -382,5 +387,52 @@ describe("KnowledgeBasePage", () => {
     });
     fireEvent.click(await screen.findByRole("button", { name: /Try again/i }));
     expect(useKnowledgeBaseStore.getState().aiDisabledMessage).toBeNull();
+  });
+
+  it("renders Living Wiki smart empty state and seeds starter structure opening Overview", async () => {
+    vi.spyOn(boardApi, "getBoardMembers").mockResolvedValue([]);
+    vi.spyOn(workspaceApi, "listWorkspaceMembers").mockResolvedValue({ items: [] });
+
+    const overviewSummary = {
+      id: "wiki-overview",
+      workspaceId: "ws-1",
+      boardId: null,
+      parentId: null,
+      slug: "overview",
+      title: "Overview",
+      visibility: "WORKSPACE" as const,
+      allowedUserIds: [],
+      allowedFunctionalRoles: [],
+      isPinned: true,
+      indexStatus: "READY" as const,
+      lastIndexedAt: null,
+      chunkCount: 1,
+      version: 1,
+      createdBy: "u-1",
+      updatedBy: "u-1",
+      deletedAt: null,
+      createdAt: "2026-12-20T00:00:00.000Z",
+      updatedAt: "2026-12-20T00:00:00.000Z",
+    };
+
+    const seedSpy = vi.spyOn(wikiApi, "seedStructure").mockResolvedValueOnce({
+      created: 5,
+      existing: 0,
+      pages: [overviewSummary],
+    });
+    vi.spyOn(wikiApi, "getPage").mockResolvedValueOnce({
+      ...overviewSummary,
+      contentMarkdown: "# Workspace Overview\nWelcome.",
+      outgoingLinks: [],
+      backlinks: [],
+    });
+
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /Use suggested structure/i }));
+
+    await waitFor(() => {
+      expect(seedSpy).toHaveBeenCalledWith("ws-1");
+      expect(screen.getByRole("heading", { name: "Overview" })).toBeDefined();
+    });
   });
 });
