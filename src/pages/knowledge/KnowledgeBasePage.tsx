@@ -41,7 +41,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ROUTES } from "@/constants/routes";
 import { useWorkspaceBoards } from "@/hooks";
-import { KNOWLEDGE_BASE_ARTICLES } from "@/mocks/data/knowledge-base.mock";
+import { KNOWLEDGE_BASE_ARTICLES } from "@/constants/knowledge-base-articles";
 import { useAuthStore } from "@/stores/auth.store";
 import { formatKbErrorMessage, useKnowledgeBaseStore } from "@/stores/knowledge-base.store";
 import { getUserFacingApiError } from "@/utils/api-error-message";
@@ -143,9 +143,11 @@ export const KnowledgeBasePage: React.FC = () => {
     searchQuery,
     selectedFilterStatus,
     errorMessage,
+    pollingError,
     accessDenied,
     setActiveBoard,
     clearActiveBoard,
+    loadDocuments,
     uploadDocument,
     retryDocument,
     deleteDocument,
@@ -625,7 +627,7 @@ export const KnowledgeBasePage: React.FC = () => {
         onCloseMobile={() => setIsWikiSidebarOpen(false)}
       />
 
-      <main className="min-w-0 flex-1 space-y-6 px-4 py-5 pb-16 sm:px-6">
+      <div className="min-w-0 flex-1 space-y-6 px-4 py-5 pb-16 sm:px-6">
         {/* Mobile / Tablet Drawer Toggle */}
         <div className="flex items-center justify-between gap-2 lg:hidden">
           <Button
@@ -866,6 +868,23 @@ export const KnowledgeBasePage: React.FC = () => {
                 errorMessage={errorMessage}
                 accessDenied={accessDenied}
               />
+              {pollingError && activeBoardId && (
+                <div
+                  role="status"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800"
+                >
+                  <span>{pollingError}</span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void loadDocuments(activeBoardId)}
+                    className="h-7 shrink-0 border-amber-300 bg-white px-2.5 text-[11px] text-amber-900 hover:bg-amber-100"
+                  >
+                    Refresh
+                  </Button>
+                </div>
+              )}
             </div>
 
             {/* Right Column (5/12, 4/12 on xl): Ask RAG + Answer Card + History */}
@@ -1069,7 +1088,7 @@ export const KnowledgeBasePage: React.FC = () => {
         onClose={() => setDeleteTarget(null)}
         onConfirm={() => void handleConfirmDelete()}
       />
-    </main>
+      </div>
     </div>
   );
 };

@@ -435,4 +435,30 @@ describe("KnowledgeBasePage", () => {
       expect(screen.getByRole("heading", { name: "Overview" })).toBeDefined();
     });
   });
+
+  it("shows pollingError warning banner and reloads documents on Refresh click", async () => {
+    vi.spyOn(boardApi, "getBoardMembers").mockResolvedValue([]);
+    vi.spyOn(workspaceApi, "listWorkspaceMembers").mockResolvedValue({ items: [] });
+    const listSpy = vi.spyOn(knowledgeBaseApi, "listDocuments").mockResolvedValue([makeDoc()]);
+
+    renderPage();
+    await waitFor(() => expect(screen.getAllByText("Architecture.pdf").length).toBeGreaterThan(0));
+    const baselineCalls = listSpy.mock.calls.length;
+
+    act(() => {
+      useKnowledgeBaseStore.setState({
+        pollingError:
+          "Could not refresh document status automatically. Please refresh to check progress.",
+      });
+    });
+
+    const banner = await screen.findByRole("status");
+    expect(banner.textContent).toContain("Could not refresh document status automatically");
+    fireEvent.click(screen.getByRole("button", { name: /^Refresh$/i }));
+
+    await waitFor(() => {
+      expect(listSpy.mock.calls.length).toBeGreaterThan(baselineCalls);
+      expect(useKnowledgeBaseStore.getState().pollingError).toBeNull();
+    });
+  });
 });

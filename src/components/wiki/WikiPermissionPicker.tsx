@@ -59,9 +59,10 @@ export const WikiPermissionPicker: React.FC<WikiPermissionPickerProps> = ({
   members,
   onSave,
 }) => {
+  const firstBoardId = boards[0]?.id ?? "";
   const [isOpen, setIsOpen] = React.useState(false);
   const [visibility, setVisibility] = React.useState<WikiVisibility>(page.visibility);
-  const [boardId, setBoardId] = React.useState<string>(page.boardId ?? boards[0]?.id ?? "");
+  const [boardId, setBoardId] = React.useState<string>(page.boardId ?? firstBoardId);
   const [allowedUserIds, setAllowedUserIds] = React.useState<string[]>(page.allowedUserIds ?? []);
   const [allowedRoles, setAllowedRoles] = React.useState<string[]>(
     page.allowedFunctionalRoles ?? []
@@ -72,7 +73,7 @@ export const WikiPermissionPicker: React.FC<WikiPermissionPickerProps> = ({
   React.useEffect(() => {
     if (isOpen) {
       setVisibility(page.visibility);
-      setBoardId(page.boardId ?? boards[0]?.id ?? "");
+      setBoardId(page.boardId ?? firstBoardId);
       setAllowedUserIds(page.allowedUserIds ?? []);
       setAllowedRoles(page.allowedFunctionalRoles ?? []);
       setError("");
@@ -80,6 +81,7 @@ export const WikiPermissionPicker: React.FC<WikiPermissionPickerProps> = ({
   }, [
     isOpen,
     page.id,
+    firstBoardId,
     page.visibility,
     page.boardId,
     page.allowedUserIds,

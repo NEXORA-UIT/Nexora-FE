@@ -55,7 +55,7 @@ export interface CardDependenciesSectionProps {
 export interface CardAttachmentsSectionProps {
   onUploadAttachment?: (cardId: string, file: File) => Promise<void>;
   onDeleteAttachment?: (attachmentId: string) => Promise<void>;
-  onDownloadAttachment?: (attachmentId: string) => Promise<Blob>;
+  onDownloadAttachment?: (attachmentId: string, options?: { silent?: boolean }) => Promise<Blob>;
   isLoadingAttachments?: boolean;
   attachmentsError?: string | null;
   onRetryAttachments?: () => void;
