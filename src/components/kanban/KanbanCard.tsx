@@ -69,7 +69,7 @@ export const KanbanCard: React.FC<KanbanCardProps> = ({
           handleCardActivate(e);
         }
       }}
-      className={`shadow-2xs focus-visible:outline-hidden group relative flex cursor-pointer select-none flex-col justify-between rounded-xl border bg-white p-3.5 transition-all focus-visible:ring-2 focus-visible:ring-primary-500 ${
+      className={`shadow-2xs focus-visible:outline-none group relative flex cursor-pointer select-none flex-col justify-between rounded-xl border bg-white p-3.5 transition-colors focus-visible:ring-2 focus-visible:ring-primary-500 ${
         isDragging
           ? "border-primary-400 opacity-40 shadow-md"
           : isSelected
@@ -110,6 +110,19 @@ export const KanbanCard: React.FC<KanbanCardProps> = ({
           </div>
         </div>
       )}
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={() => onClick?.(card)}
+        onKeyDown={(e) => {
+          if (e.target !== e.currentTarget) return;
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            onClick?.(card);
+          }
+        }}
+        className="flex cursor-pointer flex-col justify-between rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+      >
       <div className="space-y-2">
         {/* Top Tag & Priority Row */}
         <div className="flex items-center justify-between gap-2">
@@ -235,6 +248,7 @@ export const KanbanCard: React.FC<KanbanCardProps> = ({
             {primaryAssignee.initials}
           </div>
         )}
+      </div>
       </div>
     </div>
   );
