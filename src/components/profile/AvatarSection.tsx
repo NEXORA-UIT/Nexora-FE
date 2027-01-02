@@ -54,7 +54,11 @@ export const AvatarSection: React.FC<AvatarSectionProps> = ({
     setIsUploading(true);
     try {
       const updated = await authApi.uploadAvatar(file);
-      useAuthStore.getState().setUser(updated);
+      const latestUser = useAuthStore.getState().user;
+      useAuthStore.getState().setUser({
+        ...updated,
+        oauthAccounts: updated.oauthAccounts ?? latestUser?.oauthAccounts,
+      });
       onAvatarChange(updated.avatarUrl);
       toast.success("Avatar uploaded.");
     } catch (error) {
