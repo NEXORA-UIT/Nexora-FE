@@ -248,8 +248,7 @@ export const AvatarSection: React.FC<AvatarSectionProps> = ({
             <div className="flex items-start gap-2 rounded-xl bg-neutral-50 p-3 text-xs leading-relaxed text-neutral-600">
               <Info className="mt-0.5 h-4 w-4 shrink-0 text-neutral-400" aria-hidden="true" />
               <span>
-                Provide a direct URL to a JPEG, PNG, or WEBP image. Direct file uploading will be
-                enabled once Cloudinary integration is active.
+                Provide a direct URL to a JPEG, PNG, or WEBP image.
               </span>
             </div>
           </DialogBody>

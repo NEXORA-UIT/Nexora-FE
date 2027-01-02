@@ -29,17 +29,17 @@ export const BoardSelectorHeader: React.FC<BoardSelectorHeaderProps> = ({
   return (
     <div className={`space-y-4 ${className}`}>
       {/* Top Banner & Board Dropdown */}
-      <div className="flex flex-col gap-4 rounded-2xl border border-blue-100 bg-gradient-to-r from-blue-50/70 via-indigo-50/30 to-purple-50/40 p-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4 rounded-2xl border border-neutral-200 bg-white p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white shadow-xs">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-600 text-white shadow-xs">
             <Database className="h-5 w-5" />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-blue-700">
+              <span className="text-xs font-medium text-neutral-900">
                 Vector Knowledge Index
               </span>
-              <span className="rounded-full bg-blue-100/80 px-2 py-0.5 text-[10px] font-bold text-blue-800">
+              <span className="rounded-md bg-primary-50 px-2 py-0.5 text-[10px] font-medium text-primary-700">
                 Board-Scoped
               </span>
             </div>

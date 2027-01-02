@@ -446,10 +446,12 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({ section = "all
         title={meta.title}
         description={meta.description}
         actions={
-          <Button type="button" variant="outline" size="sm" onClick={handleRefreshAll} disabled={isAnyLoading}>
-            <RefreshCw className="mr-1.5 h-3.5 w-3.5" strokeWidth={1.5} />
-            Refresh
-          </Button>
+          section !== "audit-logs" ? (
+            <Button type="button" variant="outline" size="sm" onClick={handleRefreshAll} disabled={isAnyLoading}>
+              <RefreshCw className="mr-1.5 h-3.5 w-3.5" strokeWidth={1.5} />
+              Refresh
+            </Button>
+          ) : undefined
         }
       />
 
@@ -517,8 +519,8 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({ section = "all
 
       {section === "ai-usage" && (
         <section className="space-y-4 rounded-xl border border-neutral-200/80 bg-white p-5 dark:border-neutral-800/80 dark:bg-neutral-950">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div className="min-w-0">
               <h2 className="text-base font-medium text-neutral-950 dark:text-neutral-50">
                 Workspace BYOK LLM keys
               </h2>
@@ -526,21 +528,21 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({ section = "all
                 Select a workspace to configure, test, or remove its Bring-Your-Own-Key LLM credentials.
               </p>
             </div>
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center lg:shrink-0">
               <input
                 type="search"
                 aria-label="Filter BYOK workspaces"
                 value={byokWorkspaceSearch}
                 onChange={(event) => setByokWorkspaceSearch(event.target.value)}
                 placeholder="Search workspaces…"
-                className="h-9 rounded-md border border-neutral-200/80 bg-white px-3 text-sm text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-neutral-400 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-100"
+                className="h-9 w-full rounded-md border border-neutral-200/80 bg-white px-3 text-sm text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-neutral-400 sm:w-48 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-100"
               />
               <select
                 aria-label="Select workspace for BYOK LLM configuration"
                 value={effectiveByokWorkspaceId}
                 onChange={(event) => setSelectedByokWorkspaceId(event.target.value)}
                 disabled={isByokWorkspaceSearchPending || byokWorkspaces.length === 0}
-                className="h-9 rounded-md border border-neutral-200/80 bg-white px-3 text-sm text-neutral-900 focus:outline-none focus:ring-2 focus:ring-neutral-400 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-100"
+                className="h-9 w-full max-w-full rounded-md border border-neutral-200/80 bg-white px-3 text-sm text-neutral-900 focus:outline-none focus:ring-2 focus:ring-neutral-400 sm:w-56 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-100"
               >
                 {byokWorkspaces.length === 0 ? (
                   <option value="">

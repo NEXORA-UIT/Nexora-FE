@@ -1,6 +1,7 @@
 import * as React from "react";
 import {
   Columns3,
+  List as ListIcon,
   Calendar as CalendarIcon,
   CalendarCheck,
   Archive,
@@ -8,7 +9,7 @@ import {
   SlidersHorizontal,
   X,
   Image as ImageIcon,
-  Sparkles,
+  Bot,
   CheckSquare,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -16,8 +17,8 @@ import type { BoardCardFilters, BoardLabel, BoardMember, CardPriority, ListCateg
 import { BOARD_BACKGROUNDS, type BoardBackgroundPreset } from "./board-background";
 
 export interface BoardDetailToolbarProps {
-  activeView: "board" | "calendar" | "planning";
-  onViewChange: (view: "board" | "calendar" | "planning") => void;
+  activeView: "board" | "list" | "calendar" | "planning";
+  onViewChange: (view: "board" | "list" | "calendar" | "planning") => void;
   backgroundPreset: BoardBackgroundPreset;
   onBackgroundChange: (preset: BoardBackgroundPreset) => void;
   searchQuery: string;
@@ -70,7 +71,7 @@ export const BoardDetailToolbar: React.FC<BoardDetailToolbarProps> = ({
           onClick={() => onViewChange("board")}
           className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-[background-color,border-color,color] duration-150 ease-out ${
             activeView === "board"
-              ? "bg-white text-neutral-900 shadow-2xs border border-neutral-200/80"
+              ? "border border-neutral-200/80 bg-white text-neutral-900 shadow-2xs"
               : "text-neutral-500 hover:text-neutral-900"
           }`}
         >
@@ -80,10 +81,23 @@ export const BoardDetailToolbar: React.FC<BoardDetailToolbarProps> = ({
 
         <button
           type="button"
+          onClick={() => onViewChange("list")}
+          className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
+            activeView === "list"
+              ? "border border-neutral-200/80 bg-white text-neutral-900 shadow-2xs"
+              : "text-neutral-500 hover:text-neutral-900"
+          }`}
+        >
+          <ListIcon className="h-3.5 w-3.5" />
+          <span>List</span>
+        </button>
+
+        <button
+          type="button"
           onClick={() => onViewChange("calendar")}
           className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-[background-color,border-color,color] duration-150 ease-out ${
             activeView === "calendar"
-              ? "bg-white text-neutral-900 shadow-2xs border border-neutral-200/80"
+              ? "border border-neutral-200/80 bg-white text-neutral-900 shadow-2xs"
               : "text-neutral-500 hover:text-neutral-900"
           }`}
         >
@@ -96,7 +110,7 @@ export const BoardDetailToolbar: React.FC<BoardDetailToolbarProps> = ({
           onClick={() => onViewChange("planning")}
           className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-[background-color,border-color,color] duration-150 ease-out ${
             activeView === "planning"
-              ? "bg-white text-neutral-900 shadow-2xs border border-neutral-200/80"
+              ? "border border-neutral-200/80 bg-white text-neutral-900 shadow-2xs"
               : "text-neutral-500 hover:text-neutral-900"
           }`}
         >
@@ -163,7 +177,7 @@ export const BoardDetailToolbar: React.FC<BoardDetailToolbarProps> = ({
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder="Search cards..."
-            className="h-8 w-full rounded-lg border border-neutral-200/90 bg-white pl-8 pr-7 text-xs text-neutral-900 placeholder:text-neutral-400 transition-colors focus:border-primary-500 focus:outline-hidden focus:ring-1 focus:ring-primary-500"
+            className="h-8 w-full rounded-lg border border-neutral-200/90 bg-white pl-8 pr-7 text-xs text-neutral-900 placeholder:text-neutral-400 transition-colors focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
           />
           {searchQuery && (
             <button
@@ -269,7 +283,7 @@ export const BoardDetailToolbar: React.FC<BoardDetailToolbarProps> = ({
             aria-label="AI Copilot"
             className="h-8 gap-1.5 rounded-lg border-primary-200/90 bg-primary-50/70 text-xs font-semibold text-primary-700 hover:bg-primary-100 hover:border-primary-300 shadow-xs transition-[background-color,border-color,color] duration-150 ease-out cursor-pointer"
           >
-            <Sparkles className="h-3.5 w-3.5 text-primary-600" />
+            <Bot className="h-3.5 w-3.5 text-primary-600" />
             <span>AI Copilot</span>
           </Button>
         )}

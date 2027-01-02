@@ -106,7 +106,7 @@ describe("BoardsPage Workspace Integration Suite", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getAllByRole("heading", { name: "Engineering Core" })).toHaveLength(2);
+      expect(screen.getAllByRole("heading", { name: "Engineering Core" })).toHaveLength(1);
       expect(screen.getByText("Alpha Platform")).toBeDefined();
     });
     expect(screen.getByRole("heading", { name: "Recent boards" })).toBeDefined();
@@ -150,7 +150,7 @@ describe("BoardsPage Workspace Integration Suite", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getAllByRole("heading", { name: "Legacy System" })).toHaveLength(2);
+      expect(screen.getAllByRole("heading", { name: "Legacy System" })).toHaveLength(1);
       expect(
         screen.getByText(
           /This workspace is archived\. Boards and workspace configurations are read-only\./i

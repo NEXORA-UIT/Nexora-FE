@@ -1,6 +1,7 @@
 import * as React from "react";
 import { ArrowRight, BookOpen, CalendarDays, CircleHelp, Layers3, ListChecks, UsersRound } from "lucide-react";
 import { Link } from "react-router-dom";
+import { useAuthStore } from "@/stores/auth.store";
 import { ROUTES } from "@/constants/routes";
 import { HELP_FAQS } from "./help-content";
 
@@ -36,18 +37,18 @@ const GUIDES = [
 ];
 
 export const HelpPage: React.FC = () => {
+  const signedIn = useAuthStore(s => s.isAuthenticated && Boolean(s.accessToken));
   const [openFaq, setOpenFaq] = React.useState<number | null>(null);
 
   return (
     <div className="mx-auto max-w-6xl space-y-9 pb-12">
-      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#172554] via-[#1E40AF] to-[#2563EB] px-6 py-8 text-white shadow-lg shadow-blue-950/10 sm:px-10 sm:py-10">
-        <div aria-hidden="true" className="pointer-events-none absolute -right-12 -top-24 h-72 w-72 rounded-full border border-white/10 bg-white/5" />
-        <div className="relative max-w-3xl">
-          <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-semibold text-blue-50">
-            <BookOpen aria-hidden="true" className="h-4 w-4" /> Product help
+      <section className="rounded-2xl border border-neutral-200 bg-white px-6 py-6 shadow-xs sm:px-8 sm:py-8">
+        <div className="max-w-3xl">
+          <span className="inline-flex items-center gap-2 rounded-md border border-neutral-200 bg-neutral-50 px-2.5 py-1 text-xs font-medium text-neutral-700">
+            <BookOpen aria-hidden="true" className="h-3.5 w-3.5 text-primary-600" /> Product help
           </span>
-          <h1 className="mt-5 text-3xl font-semibold tracking-tight text-white sm:text-4xl">Help &amp; Guides</h1>
-          <p className="mt-3 max-w-2xl text-sm leading-6 text-blue-100">
+          <h1 className="mt-4 text-2xl font-semibold tracking-tight text-neutral-900 sm:text-3xl">Help &amp; Guides</h1>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-neutral-600">
             Get oriented, understand how access works, and jump straight into your next step.
           </p>
         </div>
@@ -60,7 +61,7 @@ export const HelpPage: React.FC = () => {
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           {GUIDES.map(({ title, description, href, icon: Icon, tone }) => (
-            <Link key={title} to={href} aria-label={title} className="group flex items-start gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 sm:p-6">
+            <Link key={title} to={signedIn ? href : ROUTES.LOGIN} aria-label={signedIn ? title : "Sign in to open " + title} className="group flex items-start gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 sm:p-6">
               <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${tone}`}>
                 <Icon aria-hidden="true" className="h-5 w-5" />
               </span>
@@ -68,7 +69,7 @@ export const HelpPage: React.FC = () => {
                 <span className="flex items-center justify-between gap-3 text-base font-semibold text-slate-900 group-hover:text-blue-700">
                   {title}<ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0 text-blue-600 transition-transform group-hover:translate-x-1" />
                 </span>
-                <span className="mt-2 block text-sm leading-6 text-slate-600">{description}</span>
+                <span className="mt-2 block text-sm leading-6 text-slate-600">{description}</span>{!signedIn && <span className="text-xs font-medium text-primary-700">Sign in to open</span>}
               </span>
             </Link>
           ))}
