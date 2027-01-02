@@ -89,7 +89,7 @@ export const Topbar: React.FC = () => {
               title={`Active Workspace: ${activeWorkspace?.name || "None"}`}
               aria-label="Switch workspace"
             >
-              <Layers className="h-3.5 w-3.5 shrink-0 text-primary-600" />
+              <Layers className="text-primary-600 h-3.5 w-3.5 shrink-0" />
               <span className="truncate">{activeWorkspace?.name || "Select Workspace"}</span>
               <ChevronDown className="h-3 w-3 shrink-0 text-neutral-400" />
             </button>
@@ -107,7 +107,10 @@ export const Topbar: React.FC = () => {
                     <DropdownMenuItem
                       key={ws.id}
                       onSelect={() => {
-                        setActiveWorkspaceId(ws.id);
+                        if (!isActive) {
+                          setActiveWorkspaceId(ws.id);
+                          navigate(ROUTES.BOARDS);
+                        }
                       }}
                       className="justify-between"
                     >
@@ -115,7 +118,7 @@ export const Topbar: React.FC = () => {
                         <Layers
                           className={
                             isActive
-                              ? "h-3.5 w-3.5 shrink-0 text-primary-600"
+                              ? "text-primary-600 h-3.5 w-3.5 shrink-0"
                               : "h-3.5 w-3.5 shrink-0 text-neutral-400"
                           }
                         />
@@ -126,14 +129,16 @@ export const Topbar: React.FC = () => {
                           </span>
                         )}
                       </span>
-                      {isActive && <Check className="h-3.5 w-3.5 shrink-0 text-primary-600" />}
+                      {isActive && <Check className="text-primary-600 h-3.5 w-3.5 shrink-0" />}
                     </DropdownMenuItem>
                   );
                 })}
               </div>
             )}
             <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={() => navigate(ROUTES.BOARDS)}>
+            <DropdownMenuItem
+              onSelect={() => navigate(ROUTES.BOARDS, { state: { createIntent: "workspace" } })}
+            >
               <Plus className="h-3.5 w-3.5 text-neutral-500" />
               <span>Create Workspace</span>
             </DropdownMenuItem>
@@ -146,7 +151,7 @@ export const Topbar: React.FC = () => {
         {/* Command Palette Trigger */}
         <button
           type="button"
-          onClick={() => navigate(ROUTES.BOARDS)}
+          onClick={() => window.dispatchEvent(new Event("nexora:open-palette"))}
           aria-label="Search and jump (Ctrl+K)"
           title="Search & jump (Ctrl+K)"
           className="hidden h-8 items-center gap-2 rounded-lg border border-neutral-200 bg-neutral-50/80 px-2.5 text-xs text-neutral-500 transition-colors hover:border-neutral-300 hover:bg-white hover:text-neutral-800 sm:flex"
@@ -175,21 +180,31 @@ export const Topbar: React.FC = () => {
           <DropdownMenuContent align="end" className="w-48">
             <DropdownMenuLabel className="text-xs text-neutral-500">Quick Create</DropdownMenuLabel>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={() => navigate(ROUTES.BOARDS)}>
+            <DropdownMenuItem
+              onSelect={() => navigate(ROUTES.BOARDS, { state: { createIntent: "board" } })}
+            >
               <LayoutGrid className="h-3.5 w-3.5 text-neutral-500" />
               <span>New Board</span>
             </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => navigate(ROUTES.QUICK_NOTES)}>
+            <DropdownMenuItem
+              onSelect={() => navigate(ROUTES.QUICK_NOTES, { state: { createIntent: "note" } })}
+            >
               <StickyNote className="h-3.5 w-3.5 text-neutral-500" />
               <span>Quick Note</span>
             </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => navigate(ROUTES.KNOWLEDGE_BASE)}>
+            <DropdownMenuItem
+              onSelect={() =>
+                navigate(ROUTES.KNOWLEDGE_BASE, { state: { createIntent: "upload" } })
+              }
+            >
               <FileUp className="h-3.5 w-3.5 text-neutral-500" />
               <span>Upload KB Doc</span>
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={() => navigate(ROUTES.AI_ASSISTANT)}>
-              <Sparkles className="h-3.5 w-3.5 text-primary-600" />
+            <DropdownMenuItem
+              onSelect={() => navigate(ROUTES.AI_ASSISTANT, { state: { createIntent: "ask" } })}
+            >
+              <Sparkles className="text-primary-600 h-3.5 w-3.5" />
               <span>Ask AI</span>
             </DropdownMenuItem>
           </DropdownMenuContent>
@@ -202,12 +217,12 @@ export const Topbar: React.FC = () => {
           type="button"
           variant="outline"
           size="sm"
-          className="shadow-xs h-8 gap-1.5 rounded-lg border-neutral-200 bg-white px-2 text-xs font-semibold text-neutral-700 transition-colors hover:border-primary-300 hover:bg-primary-50/50 hover:text-primary-700 sm:px-2.5"
+          className="shadow-xs hover:text-primary-700 h-8 gap-1.5 rounded-lg border-neutral-200 bg-white px-2 text-xs font-semibold text-neutral-700 transition-colors hover:border-primary-300 hover:bg-primary-50/50 sm:px-2.5"
           onClick={() => navigate(ROUTES.AI_ASSISTANT)}
           title="Open AI Assistant"
           aria-label="Open AI Assistant"
         >
-          <Sparkles className="h-3.5 w-3.5 text-primary-600" />
+          <Sparkles className="text-primary-600 h-3.5 w-3.5" />
           <span className="hidden sm:inline">AI Assistant</span>
         </Button>
 

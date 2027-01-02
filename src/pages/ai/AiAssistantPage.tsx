@@ -1,3 +1,4 @@
+import { useCreateIntent } from "@/hooks/useCreateIntent";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import {
@@ -150,6 +151,7 @@ export const AiAssistantPage: React.FC = () => {
     navigate(`${location.pathname}${nextSearch}`, { replace: true, state: null });
   }, [location.pathname, location.search, location.state, navigate, setActiveBoardId]);
 
+  useCreateIntent("ask",!isLoadingBoards && activeBoards.length > 0,()=>document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message AI Assistant"]')?.focus());
   // Abort active SSE stream on unmount
   useEffect(() => {
     return () => {

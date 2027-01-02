@@ -1,3 +1,4 @@
+import { useCreateIntent } from "@/hooks/useCreateIntent";
 import * as React from "react";
 import { useNavigate } from "react-router-dom";
 import { FolderArchive, FolderPlus, Plus } from "lucide-react";
@@ -93,6 +94,11 @@ export const BoardsPage: React.FC = () => {
 
   const isLoading = isBoardsLoading || isStoreLoading;
 
+  useCreateIntent("board", !isLoading && !!workspace && verifiedOwnerContext?.workspaceId === workspace.id, () => {
+    if (workspace?.status === "active" && isWorkspaceOwner) setIsCreateOpen(true);
+    else toast.error("Select an active workspace you own to create a board.");
+  });
+  useCreateIntent("workspace", !isLoading, () => setIsCreateWorkspaceOpen(true));
   // Actions for workspace lifecycle
   const handleArchiveWorkspace = async () => {
     if (!workspace) return;
@@ -223,6 +229,7 @@ export const BoardsPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
+      <CreateWorkspaceModal isOpen={isCreateWorkspaceOpen} onClose={()=>setIsCreateWorkspaceOpen(false)}/>
       {/* 1. Workspace Header */}
       <WorkspaceHeader
         workspace={workspace}

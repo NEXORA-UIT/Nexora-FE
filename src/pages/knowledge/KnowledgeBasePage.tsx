@@ -1,3 +1,4 @@
+import { useCreateIntent } from "@/hooks/useCreateIntent";
 import * as React from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -194,6 +195,7 @@ export const KnowledgeBasePage: React.FC = () => {
     };
   }, [activeBoard, resolvedWorkspaceId, currentUserId]);
 
+  useCreateIntent("upload",Boolean(activeBoardId && canManageDocuments),()=>{setActiveTab("rag");setIsUploadOpen(true);});
   // Keep previewTarget document synced with latest store updates (e.g. after Retry)
   const activePreviewDocument = React.useMemo(() => {
     if (!previewTarget) return null;

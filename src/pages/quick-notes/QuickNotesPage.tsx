@@ -1,3 +1,4 @@
+import { useCreateIntent } from "@/hooks/useCreateIntent";
 import * as React from "react";
 import { useNavigate } from "react-router-dom";
 import { format, parseISO } from "date-fns";
@@ -117,6 +118,7 @@ export const QuickNotesPage: React.FC = () => {
     }
   };
 
+  useCreateIntent("note",true,()=>document.getElementById("quick-note-draft")?.focus());
   const handleCreate = async (event: React.FormEvent) => {
     event.preventDefault();
     await submitNewNote();

@@ -25,21 +25,37 @@ import { useAuthStore } from "@/stores/auth.store";
 import { useWorkspaceStore } from "@/stores/workspace.store";
 import { CreateWorkspaceModal } from "@/components/workspace";
 
-const SidebarWorkspaceBoards: React.FC<{
+export const SidebarWorkspaceBoards: React.FC<{
   workspaceId: string;
   isActiveWorkspace: boolean;
   onSelectWorkspace: () => void;
 }> = ({ workspaceId, isActiveWorkspace, onSelectWorkspace }) => {
   const location = useLocation();
-  const { data: boards = [], isLoading } = useQuery({
+  const {
+    data: boards = [],
+    isLoading,
+    isError,
+    refetch,
+  } = useQuery({
     queryKey: ["sidebar-boards", workspaceId],
     queryFn: () => boardApi.getBoards(workspaceId, { includeArchived: false }),
     staleTime: 60_000,
     enabled: Boolean(workspaceId),
   });
 
-  const visibleBoards = boards.filter((b) => b.status === "active").slice(0, 5);
-  const hasMore = boards.filter((b) => b.status === "active").length > 5;
+  const activeBoards = React.useMemo(() => boards.filter((b) => b.status === "active"), [boards]);
+  const visibleBoards = activeBoards.slice(0, 5);
+  const hasMore = activeBoards.length > 5;
+  if (isError)
+    return (
+      <button
+        type="button"
+        className="text-error-700 px-2 py-1 text-xs"
+        onClick={() => void refetch()}
+      >
+        Could not load boards. Retry
+      </button>
+    );
 
   if (isLoading) {
     return (
@@ -70,7 +86,7 @@ const SidebarWorkspaceBoards: React.FC<{
             className={cn(
               "flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium transition-colors",
               isBoardActive
-                ? "bg-primary-50 font-semibold text-primary-700"
+                ? "text-primary-700 bg-primary-50 font-semibold"
                 : "text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900"
             )}
             title={board.name}
@@ -88,10 +104,13 @@ const SidebarWorkspaceBoards: React.FC<{
       {hasMore && (
         <Link
           to={ROUTES.BOARDS}
+          aria-current={
+            isActiveWorkspace && location.pathname === ROUTES.BOARDS ? "page" : undefined
+          }
           onClick={() => {
             if (!isActiveWorkspace) onSelectWorkspace();
           }}
-          className="flex items-center gap-2 rounded-lg px-2 py-1 text-[11px] font-medium text-primary-600 transition-colors hover:bg-primary-50"
+          className="text-primary-600 flex items-center gap-2 rounded-lg px-2 py-1 text-[11px] font-medium transition-colors hover:bg-primary-50"
         >
           <span>View all boards</span>
         </Link>
@@ -164,9 +183,7 @@ export const Sidebar: React.FC = () => {
       <div className="space-y-6">
         {/* Section 1: MENU */}
         <div>
-          <span className="px-2.5 text-[11px] font-medium text-neutral-500">
-            Menu
-          </span>
+          <span className="px-2.5 text-[11px] font-medium text-neutral-500">Menu</span>
           <nav className="mt-2 space-y-1">
             <Link
               to={ROUTES.HOME}
@@ -228,9 +245,7 @@ export const Sidebar: React.FC = () => {
 
         {/* Section 2: WORKSPACES */}
         <div>
-          <span className="px-2.5 text-[11px] font-medium text-neutral-500">
-            Workspaces
-          </span>
+          <span className="px-2.5 text-[11px] font-medium text-neutral-500">Workspaces</span>
           <div className="mt-2 space-y-1">
             {isLoading && workspaces.length === 0 ? (
               <div className="space-y-1 px-2.5 py-1">
@@ -348,9 +363,7 @@ export const Sidebar: React.FC = () => {
 
         {/* Section 3: TOOLS */}
         <div>
-          <span className="px-2.5 text-[11px] font-medium text-neutral-500">
-            Tools
-          </span>
+          <span className="px-2.5 text-[11px] font-medium text-neutral-500">Tools</span>
           <nav className="mt-2 space-y-1">
             <Link
               to={ROUTES.QUICK_NOTES}
@@ -413,9 +426,7 @@ export const Sidebar: React.FC = () => {
 
       {/* Bottom Pinned: SYSTEM */}
       <div className="border-t border-neutral-200/80 pt-3">
-        <span className="px-2.5 text-[11px] font-medium text-neutral-500">
-          System
-        </span>
+        <span className="px-2.5 text-[11px] font-medium text-neutral-500">System</span>
         <nav className="mt-1.5 space-y-0.5">
           {isSystemAdmin && (
             <Link
