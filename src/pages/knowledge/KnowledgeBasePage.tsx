@@ -9,13 +9,18 @@ import {
   Clock3,
   Database,
   FileText,
+  Menu,
+  Network,
+  RotateCcw,
   Search,
   Sparkles,
+  Trash2,
   UploadCloud,
 } from "lucide-react";
 import { toast } from "sonner";
 import { boardApi } from "@/apis/board.api";
 import { knowledgeBaseApi } from "@/apis/knowledge-base.api";
+import { wikiApi } from "@/apis/wiki.api";
 import { workspaceApi } from "@/apis/workspace.api";
 import {
   BoardSelectorHeader,
@@ -27,6 +32,12 @@ import {
   SemanticAnswerCard,
   SemanticSearchBox,
 } from "@/components/knowledge-base";
+import {
+  WikiEmptyState,
+  WikiPageView,
+  WikiSidebar,
+  type WikiActiveView,
+} from "@/components/wiki";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ROUTES } from "@/constants/routes";
@@ -34,6 +45,7 @@ import { useWorkspaceBoards } from "@/hooks";
 import { KNOWLEDGE_BASE_ARTICLES } from "@/constants/knowledge-base-articles";
 import { useAuthStore } from "@/stores/auth.store";
 import { formatKbErrorMessage, useKnowledgeBaseStore } from "@/stores/knowledge-base.store";
+import { getUserFacingApiError } from "@/utils/api-error-message";
 import type {
   AiAssistantSeedContext,
   KnowledgeBaseArticle,
@@ -41,6 +53,20 @@ import type {
   RAGCitation,
   RagHistoryEntry,
 } from "@/types/knowledge-base";
+import type {
+  UpdateWikiPageInput,
+  WikiBoardSpace,
+  WikiGraphResponse,
+  WikiPageDetail,
+  WikiPageSummary,
+} from "@/types/wiki";
+
+const GRAPH_NODE_TYPE_LABELS: Record<string, string> = {
+  WIKI_PAGE: "Wiki page",
+  CARD: "Card",
+  GITHUB_PR: "Pull request",
+  DOCUMENT: "Document",
+};
 
 function formatDate(value: string): string {
   return new Intl.DateTimeFormat("en", { month: "short", day: "numeric", year: "numeric" }).format(
@@ -63,6 +89,26 @@ export const KnowledgeBasePage: React.FC = () => {
   const [deleteTarget, setDeleteTarget] = React.useState<KnowledgeDocument | null>(null);
   const [isDeletingDoc, setIsDeletingDoc] = React.useState(false);
   const [canManageDocuments, setCanManageDocuments] = React.useState(false);
+  const [isWorkspaceOwner, setIsWorkspaceOwner] = React.useState(false);
+  const [workspaceMembers, setWorkspaceMembers] = React.useState<
+    Array<{ id: string; name: string; email?: string }>
+  >([]);
+
+  // Living Wiki shell states
+  const [wikiView, setWikiView] = React.useState<WikiActiveView>({ kind: "home" });
+  const [wikiSearch, setWikiSearch] = React.useState("");
+  const [isWikiSidebarOpen, setIsWikiSidebarOpen] = React.useState(false);
+  const [workspacePages, setWorkspacePages] = React.useState<WikiPageSummary[]>([]);
+  const [boardSpaces, setBoardSpaces] = React.useState<WikiBoardSpace[]>([]);
+  const [trashPages, setTrashPages] = React.useState<WikiPageSummary[]>([]);
+  const [graphData, setGraphData] = React.useState<WikiGraphResponse | null>(null);
+  const [activeWikiPage, setActiveWikiPage] = React.useState<WikiPageDetail | null>(null);
+  const [treeFailed,setTreeFailed]=React.useState(false);
+  const [pageFailed,setPageFailed]=React.useState(false);
+  const [isWikiTreeLoading, setIsWikiTreeLoading] = React.useState(false);
+  const [isSeedingWiki, setIsSeedingWiki] = React.useState(false);
+  const [isCreatingWikiPage, setIsCreatingWikiPage] = React.useState(false);
+  const wikiTreeRequestRef = React.useRef(0);
 
   // Playbook states (static guides)
   const [query, setQuery] = React.useState("");
@@ -155,24 +201,27 @@ export const KnowledgeBasePage: React.FC = () => {
   );
   const resolvedWorkspaceId = activeBoard?.workspaceId || workspace?.id || "";
 
-  // Resolve RBAC: Workspace OWNER or Board PM (only when activeBoard matches activeBoardId)
+  // Resolve workspace membership even when there are no active boards. Board PM
+  // permissions remain scoped to the selected active board.
   React.useEffect(() => {
-    if (!activeBoard || !currentUserId) {
+    if (!resolvedWorkspaceId || !currentUserId) {
+      setIsWorkspaceOwner(false);
+      setWorkspaceMembers([]);
       setCanManageDocuments(false);
       return;
     }
 
-    const boardIdForCheck = activeBoard.id;
-    const workspaceIdForCheck = activeBoard.workspaceId || resolvedWorkspaceId;
+    const workspaceIdForCheck = resolvedWorkspaceId;
+    const boardIdForCheck = activeBoard?.id;
     let cancelled = false;
+    setIsWorkspaceOwner(false);
+    setWorkspaceMembers([]);
     setCanManageDocuments(false);
 
     void (async () => {
       const [boardMembersResult, wsMembersResult] = await Promise.allSettled([
-        boardApi.getBoardMembers(boardIdForCheck),
-        workspaceIdForCheck
-          ? workspaceApi.listWorkspaceMembers(workspaceIdForCheck, { bypassCache: true })
-          : Promise.resolve({ items: [] }),
+        boardIdForCheck ? boardApi.getBoardMembers(boardIdForCheck) : Promise.resolve([]),
+        workspaceApi.listWorkspaceMembers(workspaceIdForCheck, { bypassCache: true }),
       ]);
       if (cancelled) return;
 
@@ -184,6 +233,19 @@ export const KnowledgeBasePage: React.FC = () => {
             m.role === "OWNER" &&
             !m.endedAt
         );
+      if (wsMembersResult.status === "fulfilled") {
+        setWorkspaceMembers(
+          wsMembersResult.value.items
+            .filter((m) => !m.endedAt)
+            .map((m) => ({
+              id: m.userId || m.user?.id || "",
+              name: m.user?.fullName || m.user?.email || "Member",
+              email: m.user?.email,
+            }))
+            .filter((m) => Boolean(m.id))
+        );
+      }
+      setIsWorkspaceOwner(isOwner);
       const isPm =
         boardMembersResult.status === "fulfilled" &&
         boardMembersResult.value.some((m) => m.id === currentUserId && m.role === "PM");
@@ -193,7 +255,197 @@ export const KnowledgeBasePage: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [activeBoard, resolvedWorkspaceId, currentUserId]);
+  }, [activeBoard?.id, resolvedWorkspaceId, currentUserId]);
+
+  const loadWikiTree = React.useCallback(async (wsId: string) => {
+    const requestId = ++wikiTreeRequestRef.current;
+    if (!wsId) {
+      setWorkspacePages([]);
+      setBoardSpaces([]);
+      return;
+    }
+    setTreeFailed(false);
+    setIsWikiTreeLoading(true);
+    try {
+      const tree = await wikiApi.getTree(wsId);
+      if (requestId !== wikiTreeRequestRef.current) return;
+      setWorkspacePages(tree.workspacePages ?? []);
+      setBoardSpaces(tree.boardSpaces ?? []);
+    } catch {
+      if (requestId !== wikiTreeRequestRef.current) return;
+      setTreeFailed(true);
+      setWorkspacePages([]);
+      setBoardSpaces([]);
+    } finally {
+      if (requestId === wikiTreeRequestRef.current) setIsWikiTreeLoading(false);
+    }
+  }, []);
+
+  React.useEffect(() => {
+    if (!resolvedWorkspaceId) {
+      wikiTreeRequestRef.current += 1;
+      setWorkspacePages([]);
+      setBoardSpaces([]);
+      setTrashPages([]);
+      setGraphData(null);
+      setActiveWikiPage(null);
+      return;
+    }
+    setWorkspacePages([]);setBoardSpaces([]);
+    setWikiView({ kind: "home" });
+    setActiveWikiPage(null);
+    setTrashPages([]);
+    setGraphData(null);
+    void loadWikiTree(resolvedWorkspaceId);
+  }, [resolvedWorkspaceId, loadWikiTree]);
+
+  React.useEffect(() => {
+    if (!resolvedWorkspaceId) return;
+    let cancelled = false;
+    if (wikiView.kind === "trash") {
+      void wikiApi
+        .getTrash(resolvedWorkspaceId)
+        .then((pages) => {
+          if (!cancelled) setTrashPages(pages);
+        })
+        .catch(() => {
+          if (!cancelled) setTrashPages([]);
+        });
+    } else if (wikiView.kind === "graph") {
+      void wikiApi
+        .getGraph(resolvedWorkspaceId)
+        .then((graph) => {
+          if (!cancelled) setGraphData(graph);
+        })
+        .catch(() => {
+          if (!cancelled) setGraphData({ nodes: [], edges: [] });
+        });
+    } else if (wikiView.kind === "page") {
+      setActiveWikiPage(null);setPageFailed(false);
+      void wikiApi
+        .getPage(resolvedWorkspaceId, wikiView.pageId)
+        .then((page) => {
+          if (!cancelled) setActiveWikiPage(page);
+        })
+        .catch((err) => {
+          if (cancelled) return;
+          setPageFailed(true);
+          toast.error(getUserFacingApiError(err, "Could not load wiki page."));
+          setActiveWikiPage(null);
+        });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [resolvedWorkspaceId, wikiView]);
+
+  const hasAnyWikiPages =
+    workspacePages.length > 0 || boardSpaces.some((space) => space.pages.length > 0);
+
+  const handleAskAiFromWiki = (q: string) => {
+    const targetBoardId = activeBoardId || activeBoards[0]?.id || "";
+    navigate(`${ROUTES.AI_ASSISTANT}?boardId=${encodeURIComponent(targetBoardId)}`, {
+      state: { seedContext: { boardId: targetBoardId, question: q, citations: [] } },
+    });
+  };
+
+  const handleUseSuggestedStructure = async () => {
+    if (!resolvedWorkspaceId) return;
+    setIsSeedingWiki(true);
+    try {
+      const seeded = await wikiApi.seedStructure(resolvedWorkspaceId);
+      await loadWikiTree(resolvedWorkspaceId);
+      const overview = seeded.pages.find((p) => p.slug === "overview") ?? seeded.pages[0];
+      if (overview) {
+        setWikiView({ kind: "page", pageId: overview.id });
+      }
+      toast.success("Starter wiki structure created.");
+    } catch (err) {
+      toast.error(getUserFacingApiError(err, "Failed to create starter wiki structure."));
+    } finally {
+      setIsSeedingWiki(false);
+    }
+  };
+
+  const handleCreateBlankWikiPage = async () => {
+    if (!resolvedWorkspaceId) return;
+    setIsCreatingWikiPage(true);
+    try {
+      const created = await wikiApi.createPage(resolvedWorkspaceId, {
+        title: "Untitled page",
+        contentMarkdown: "",
+      });
+      await loadWikiTree(resolvedWorkspaceId);
+      setWikiView({ kind: "page", pageId: created.id });
+      toast.success("Wiki page created.");
+    } catch (err) {
+      toast.error(getUserFacingApiError(err, "Failed to create wiki page."));
+    } finally {
+      setIsCreatingWikiPage(false);
+    }
+  };
+
+  const handleUpdateWikiPermissions = async (payload: UpdateWikiPageInput) => {
+    if (!resolvedWorkspaceId || !activeWikiPage) return;
+    const updated = await wikiApi.updatePage(resolvedWorkspaceId, activeWikiPage.id, payload);
+    const targetPageId = activeWikiPage.id;
+    setActiveWikiPage((prev) => (prev?.id === targetPageId ? { ...prev, ...updated } : prev));
+    await loadWikiTree(resolvedWorkspaceId);
+    toast.success("Page permissions updated.");
+  };
+
+  const handleDeleteWikiPage = async () => {
+    if (!resolvedWorkspaceId || !activeWikiPage) return;
+    try {
+      await wikiApi.deletePage(resolvedWorkspaceId, activeWikiPage.id);
+      await loadWikiTree(resolvedWorkspaceId);
+      setActiveWikiPage(null);
+      setWikiView({ kind: "home" });
+      toast.success("Page moved to Trash.");
+    } catch (err) {
+      toast.error(getUserFacingApiError(err, "Failed to move page to Trash."));
+    }
+  };
+
+  const handleRestoreWikiPage = async (pageId: string) => {
+    if (!resolvedWorkspaceId) return;
+    try {
+      await wikiApi.restorePage(resolvedWorkspaceId, pageId);
+      const [nextTrash] = await Promise.all([
+        wikiApi.getTrash(resolvedWorkspaceId),
+        loadWikiTree(resolvedWorkspaceId),
+      ]);
+      setTrashPages(nextTrash);
+      toast.success("Page restored.");
+    } catch (err) {
+      toast.error(getUserFacingApiError(err, "Could not restore page."));
+    }
+  };
+
+  const [managedBoards,setManagedBoards]=React.useState<Set<string>>(new Set());
+  const relevantBoards = [...new Set((wikiView.kind==="trash" ? trashPages : [activeWikiPage])
+    .flatMap(page=>page?.boardId ? [page.boardId] : []))].sort().join(",");
+  React.useEffect(()=>{
+    let active=true;
+    setManagedBoards(new Set());
+    if(!currentUserId || !resolvedWorkspaceId || !relevantBoards || isWorkspaceOwner)return;
+    void Promise.all(relevantBoards.split(",").map(async id=>{
+      try{
+        const members=await boardApi.getBoardMembers(id);
+        return members.some(m=>m.id===currentUserId && m.role==="PM") ? id : null;
+      }catch{return null;}
+    })).then(ids=>{if(active)setManagedBoards(new Set(ids.filter(id=>id!==null)));});
+    return ()=>{active=false};
+  },[currentUserId,resolvedWorkspaceId,relevantBoards,isWorkspaceOwner]);
+  const canWritePage=(page:WikiPageSummary)=>Boolean(page.workspaceId===resolvedWorkspaceId && currentUserId &&
+    (isWorkspaceOwner || page.createdBy===currentUserId || (page.boardId && managedBoards.has(page.boardId))));
+  const canEditActiveWikiPage=Boolean(activeWikiPage && canWritePage(activeWikiPage));
+
+  const activeWikiScopeLabel = React.useMemo(() => {
+    if (!activeWikiPage?.boardId) return "Workspace Wiki";
+    const match = boardSpaces.find((s) => s.boardId === activeWikiPage.boardId);
+    return match?.boardName || "Board Space";
+  }, [activeWikiPage, boardSpaces]);
 
   useCreateIntent("upload",Boolean(activeBoardId && canManageDocuments),()=>{setActiveTab("rag");setIsUploadOpen(true);});
   // Keep previewTarget document synced with latest store updates (e.g. after Retry)
@@ -395,10 +647,168 @@ export const KnowledgeBasePage: React.FC = () => {
   }
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6 pb-16">
-      {/* Compact Header */}
-      <section className="rounded-2xl border border-neutral-200 bg-white px-6 py-6 shadow-xs sm:px-8 sm:py-7">
-        <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+    <div className="flex min-h-[calc(100vh-4rem)] w-full overflow-x-hidden rounded-2xl border border-neutral-200/80 bg-neutral-50/40">
+      <WikiSidebar
+        workspacePages={workspacePages}
+        boardSpaces={boardSpaces}
+        filesBoardName={activeBoard?.name}
+        uploadedFilesCount={activeBoard ? documents.length : 0}
+        activeView={wikiView}
+        searchQuery={wikiSearch}
+        onSearchChange={setWikiSearch}
+        onAskAi={handleAskAiFromWiki}
+        onSelectView={setWikiView}
+        onNewPage={resolvedWorkspaceId ? () => void handleCreateBlankWikiPage() : undefined}
+        onUploadFile={() => setIsUploadOpen(true)}
+        canUploadFile={canManageDocuments && Boolean(activeBoardId)}
+        isMobileOpen={isWikiSidebarOpen}
+        onCloseMobile={() => setIsWikiSidebarOpen(false)}
+      />
+
+      <div className="min-w-0 flex-1 space-y-6 px-4 py-5 pb-16 sm:px-6">
+        {/* Mobile / Tablet Drawer Toggle */}
+        <div className="flex items-center justify-between gap-2 lg:hidden">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setIsWikiSidebarOpen(true)}
+            aria-label="Open wiki sidebar"
+            className="h-8 gap-1.5 rounded-lg text-xs"
+          >
+            <Menu className="h-4 w-4" aria-hidden="true" />
+            <span>Wiki menu</span>
+          </Button>
+          {resolvedWorkspaceId && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => void handleCreateBlankWikiPage()}
+              className="h-8 rounded-lg text-xs"
+            >
+              New page
+            </Button>
+          )}
+        </div>
+
+        {/* WIKI PAGE VIEW */}
+        {treeFailed && <button type="button" className="text-sm text-error-600" onClick={()=>void loadWikiTree(resolvedWorkspaceId)}>Could not load Wiki. Retry</button>}
+        {wikiView.kind==="page" && activeWikiPage?.id!==wikiView.pageId && (
+          pageFailed ? <button type="button" onClick={()=>setWikiView({...wikiView})}>Page unavailable. Retry</button> : <p role="status">Loading page...</p>
+        )}
+        {wikiView.kind === "page" && activeWikiPage?.id===wikiView.pageId && (
+          <WikiPageView
+            page={activeWikiPage}
+            scopeLabel={activeWikiScopeLabel}
+            canEdit={canEditActiveWikiPage}
+            boards={activeBoards.map((b) => ({ id: b.id, name: b.name || b.title }))}
+            members={workspaceMembers}
+            onUpdatePermissions={handleUpdateWikiPermissions}
+            onDeleteToTrash={handleDeleteWikiPage}
+            onOpenLinkedPage={(pageId) => setWikiView({ kind: "page", pageId })}
+          />
+        )}
+
+        {/* GRAPH VIEW (Placeholder summary for [Wiki-8]) */}
+        {wikiView.kind === "graph" && (
+          <section className="space-y-4 rounded-2xl border border-neutral-200 bg-white p-6 shadow-xs">
+            <div className="flex items-center gap-2">
+              <Network className="h-5 w-5 text-primary-600" aria-hidden="true" />
+              <h2 className="text-lg font-bold text-neutral-900">Knowledge Graph</h2>
+            </div>
+            <p className="text-xs text-neutral-500">
+              RBAC-filtered connections across wiki pages, linked cards, pull requests, and
+              uploaded documents.
+            </p>
+            <div className="grid grid-cols-2 gap-3 sm:max-w-sm">
+              <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-3">
+                <div className="text-xl font-bold tabular-nums text-neutral-900">
+                  {graphData?.nodes.length ?? 0}
+                </div>
+                <div className="text-xs text-neutral-500">Nodes</div>
+              </div>
+              <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-3">
+                <div className="text-xl font-bold tabular-nums text-neutral-900">
+                  {graphData?.edges.length ?? 0}
+                </div>
+                <div className="text-xs text-neutral-500">Edges</div>
+              </div>
+            </div>
+            {graphData && graphData.nodes.length > 0 ? (
+              <ul className="divide-y divide-neutral-100 rounded-xl border border-neutral-200">
+                {graphData.nodes.slice(0, 25).map((node) => (
+                  <li
+                    key={node.id}
+                    className="flex items-center justify-between gap-3 px-4 py-2.5 text-xs"
+                  >
+                    <span className="truncate font-medium text-neutral-800">{node.label}</span>
+                    <span className="shrink-0 rounded-full bg-neutral-100 px-2 py-0.5 text-[10px] font-semibold text-neutral-600">
+                      {GRAPH_NODE_TYPE_LABELS[node.type] ?? node.type}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-xs text-neutral-400">No graph nodes yet.</p>
+            )}
+          </section>
+        )}
+
+        {/* TRASH VIEW */}
+        {wikiView.kind === "trash" && (
+          <section className="space-y-4 rounded-2xl border border-neutral-200 bg-white p-6 shadow-xs">
+            <div className="flex items-center gap-2">
+              <Trash2 className="h-5 w-5 text-neutral-500" aria-hidden="true" />
+              <h2 className="text-lg font-bold text-neutral-900">Trash</h2>
+            </div>
+            {trashPages.length === 0 ? (
+              <p className="text-xs text-neutral-500">Trash is empty.</p>
+            ) : (
+              <ul className="divide-y divide-neutral-100 rounded-xl border border-neutral-200">
+                {trashPages.map((page) => (
+                  <li
+                    key={page.id}
+                    className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
+                  >
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-semibold text-neutral-900">
+                        {page.title}
+                      </div>
+                      <div className="text-xs text-neutral-400">{page.slug}</div>
+                    </div>
+                    {canWritePage(page) && <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void handleRestoreWikiPage(page.id)}
+                      className="h-8 gap-1.5 rounded-lg text-xs"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                      Restore
+                    </Button>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
+
+        {/* HOME SMART EMPTY STATE */}
+        {wikiView.kind === "home" && resolvedWorkspaceId && !treeFailed && !isWikiTreeLoading && !hasAnyWikiPages && (
+          <WikiEmptyState
+            onUseSuggestedStructure={handleUseSuggestedStructure}
+            onCreateBlankPage={handleCreateBlankWikiPage}
+            isSeeding={isSeedingWiki}
+            isCreating={isCreatingWikiPage}
+          />
+        )}
+
+        {/* Compact Header & Existing KB Documents/RAG Workspace (shown on Home & Files) */}
+        {(wikiView.kind === "home" || wikiView.kind === "files") && (
+          <>
+            <section className="rounded-2xl border border-neutral-200 bg-white px-6 py-6 shadow-xs sm:px-8 sm:py-7">
+              <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
           <div className="max-w-2xl">
             <span className="inline-flex items-center gap-2 rounded-md border border-neutral-200 bg-neutral-50 px-2.5 py-1 text-xs font-medium text-neutral-700">
               <Database aria-hidden="true" className="h-3.5 w-3.5 text-primary-600" /> AI Knowledge Center
@@ -501,10 +911,7 @@ export const KnowledgeBasePage: React.FC = () => {
                   role="status"
                   className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800"
                 >
-                  <div className="flex items-center gap-2">
-                    <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600" aria-hidden="true" />
-                    <span>{pollingError}</span>
-                  </div>
+                  <span>{pollingError}</span>
                   <Button
                     type="button"
                     size="sm"
@@ -683,6 +1090,9 @@ export const KnowledgeBasePage: React.FC = () => {
         </section>
       )}
 
+      </>
+      )}
+
       {/* Upload Document Modal */}
       <DocumentUploadModal
         open={isUploadOpen}
@@ -718,6 +1128,7 @@ export const KnowledgeBasePage: React.FC = () => {
         onClose={() => setDeleteTarget(null)}
         onConfirm={() => void handleConfirmDelete()}
       />
+      </div>
     </div>
   );
 };
