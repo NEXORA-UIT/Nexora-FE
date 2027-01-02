@@ -185,11 +185,13 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({
         toast.error("Source wiki page is no longer available.");
         return;
       }
-      const params = new URLSearchParams({ pageId: citation.pageId });
+      const params = new URLSearchParams();
       if (citation.headingAnchor) params.set("anchor", citation.headingAnchor);
-      if (citation.snippet) params.set("highlight", citation.snippet.slice(0, 140));
+      const qs = params.toString();
       closeDrawer();
-      navigate(`${ROUTES.KNOWLEDGE_BASE}?${params.toString()}`);
+      navigate(`${ROUTES.WIKI_PAGES}/${encodeURIComponent(citation.pageId)}${qs ? `?${qs}` : ""}`, {
+        state: citation.snippet ? { highlightSnippet: citation.snippet.slice(0, 160) } : undefined,
+      });
       return;
     }
     if (!citation.documentId) {
