@@ -4,9 +4,10 @@ import { MemoryRouter } from "react-router-dom";
 import { HelpPage } from "../HelpPage";
 
 describe("HelpPage", () => {
-  it("shows practical guides for the core demo flows with working links", () => {
-    render(<MemoryRouter><HelpPage /></MemoryRouter>);
+  it("shows practical guides for the core demo flows with working links without nested main", () => {
+    const { container } = render(<MemoryRouter><HelpPage /></MemoryRouter>);
 
+    expect(container.querySelector("main")).toBeNull();
     expect(screen.getByRole("heading", { name: /help & guides/i })).toBeTruthy();
     expect(screen.getByRole("link", { name: /workspace access/i }).getAttribute("href")).toBe("/boards");
     expect(screen.getByRole("link", { name: /board planning/i }).getAttribute("href")).toBe("/boards");
