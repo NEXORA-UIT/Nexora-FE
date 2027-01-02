@@ -84,9 +84,10 @@ export interface WikiPageViewProps {
 
 function slugifyHeading(text: string): string {
   return text
+    .normalize("NFC")
     .toLowerCase()
     .trim()
-    .replace(/[^a-z0-9\s-]/g, "")
+    .replace(/[^\p{L}\p{N}\s-]/gu, "")
     .replace(/\s+/g, "-");
 }
 
@@ -107,13 +108,24 @@ function transformWikiLinksForMarkdown(
   allPages: WikiPageSummary[]
 ): string {
   const bySlug = new Map(allPages.map((p) => [p.slug.toLowerCase(), p]));
+  // Split around fenced code blocks (```...```) and inline code (`...`) so code is never rewritten
   return markdown
-    .replace(/\[\[([a-zA-Z0-9_-]+)\]\]/g, (raw, slug: string) => {
-      const target = bySlug.get(slug.toLowerCase());
-      if (!target) return raw;
-      return `[${target.title}](#wiki-page:${target.id})`;
+    .split(/(```[\s\S]*?```|`[^`\n]+`)/g)
+    .map((segment, idx) => {
+      if (idx % 2 === 1) return segment;
+      return segment
+        .replace(/\[\[([a-zA-Z0-9_-]+)\]\]/g, (raw, slug: string) => {
+          const target = bySlug.get(slug.toLowerCase());
+          if (!target) return raw;
+          const safeTitle = target.title
+            .replace(/\\/g, "\\\\")
+            .replace(/\[/g, "\\[")
+            .replace(/\]/g, "\\]");
+          return `[${safeTitle}](#wiki-page:${target.id})`;
+        })
+        .replace(/(^|\s)#([A-Z][A-Z0-9]*-\d+)/g, "$1`#$2`");
     })
-    .replace(/(^|\s)#([A-Z][A-Z0-9]*-\d+)/g, "$1`#$2`");
+    .join("");
 }
 
 export const WikiPageView: React.FC<WikiPageViewProps> = ({
@@ -214,7 +226,10 @@ export const WikiPageView: React.FC<WikiPageViewProps> = ({
     if (viewMode !== "read") return;
     const selection = window.getSelection();
     const raw = selection?.toString().trim() ?? "";
-    if (!raw) return;
+    if (!raw) {
+      setSelectedText("");
+      return;
+    }
     const container = readBodyRef.current;
     if (
       container &&
@@ -531,6 +546,7 @@ export const WikiPageView: React.FC<WikiPageViewProps> = ({
         workspaceId={workspaceId}
         pageId={page.id}
         currentContent={page.contentMarkdown}
+        currentVersion={page.version}
         canEdit={canEdit}
         onClose={() => setIsHistoryOpen(false)}
         onRolledBack={(updated) => onRolledBack?.(updated)}

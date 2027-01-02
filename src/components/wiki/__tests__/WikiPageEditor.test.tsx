@@ -131,4 +131,31 @@ describe("WikiPageEditor", () => {
     expect(screen.getByText("Saved")).toBeDefined();
     expect(textarea.value).toBe("Updated text");
   });
+
+  it("queues edits made while a save is in flight with the returned OCC version", async () => {
+    let resolveFirst!: (value: typeof basePage) => void;
+    const onSave = vi.fn().mockImplementationOnce(
+      () => new Promise<typeof basePage>((resolve) => { resolveFirst = resolve; })
+    ).mockResolvedValueOnce({ ...basePage, version: 4, contentMarkdown: "second draft" });
+    render(
+      <WikiPageEditor
+        page={basePage}
+        allPages={[basePage]}
+        mode="edit"
+        onSave={onSave}
+        onReloadLatest={vi.fn()}
+      />
+    );
+    const editor = screen.getByLabelText("Wiki markdown editor");
+    fireEvent.change(editor, { target: { value: "first draft" } });
+    fireEvent.click(screen.getByRole("button", { name: /Save/i }));
+    fireEvent.change(editor, { target: { value: "second draft" } });
+
+    resolveFirst({ ...basePage, version: 3, contentMarkdown: "first draft" });
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(2));
+    expect(onSave.mock.calls[1]?.[0]).toMatchObject({
+      version: 3,
+      contentMarkdown: "second draft",
+    });
+  });
 });

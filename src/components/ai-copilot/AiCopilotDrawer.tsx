@@ -322,9 +322,16 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({
 
         {wikiContext && (
           <div className="flex shrink-0 items-center justify-between gap-2 border-b border-primary-100 bg-primary-50/70 px-4 py-2">
-            <span className="truncate text-xs font-medium text-primary-800">
-              Context: Wiki · {wikiContext.title}
-            </span>
+            <div className="min-w-0">
+              <span className="block truncate text-xs font-medium text-primary-800">
+                Context: Wiki · {wikiContext.title}
+              </span>
+              {wikiContext.snippet && (
+                <span className="block truncate text-[11px] text-primary-700/80">
+                  “{wikiContext.snippet}”
+                </span>
+              )}
+            </div>
             <button
               type="button"
               aria-label="Remove wiki context"

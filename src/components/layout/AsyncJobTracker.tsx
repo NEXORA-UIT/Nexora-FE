@@ -13,6 +13,7 @@ import { toast } from "sonner";
 import { jobsApi, type AsyncJobItem } from "@/apis/jobs.api";
 import { ROUTES } from "@/constants/routes";
 import { useRealtime } from "@/providers/realtime-hooks";
+import { useAuthStore } from "@/stores/auth.store";
 import { useWorkspaceStore } from "@/stores/workspace.store";
 import { getUserFacingApiError } from "@/utils/api-error-message";
 
@@ -36,17 +37,25 @@ export const AsyncJobTracker: React.FC = () => {
   const navigate = useNavigate();
   const { client } = useRealtime();
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
+  const currentUserId = useAuthStore((state) => state.user?.id ?? null);
+  const reqSeqRef = React.useRef(0);
 
   const [jobs, setJobs] = React.useState<AsyncJobItem[]>([]);
   const [isOpen, setIsOpen] = React.useState(false);
   const [cancellingIds, setCancellingIds] = React.useState<string[]>([]);
 
   const loadJobs = React.useCallback(async () => {
+    if (!activeWorkspaceId) {
+      setJobs([]);
+      return;
+    }
+    const seq = ++reqSeqRef.current;
     try {
       const items = await jobsApi.listJobs({
-        workspaceId: activeWorkspaceId ?? undefined,
+        workspaceId: activeWorkspaceId,
         limit: 10,
       });
+      if (seq !== reqSeqRef.current) return;
       setJobs(items);
     } catch {
       // Quietly ignore background tracker fetch failures
@@ -58,15 +67,26 @@ export const AsyncJobTracker: React.FC = () => {
   }, [loadJobs]);
 
   React.useEffect(() => {
-    if (!client) return;
+    if (!client || !activeWorkspaceId) return;
+    const unsubscribeWorkspace = client.subscribeWorkspace(activeWorkspaceId);
     const unsubscribe = client.onEvent((event) => {
       if (event.event !== "AI_JOB_UPDATED") return;
       void loadJobs();
     });
     return () => {
       unsubscribe();
+      unsubscribeWorkspace();
     };
-  }, [client, loadJobs]);
+  }, [client, activeWorkspaceId, loadJobs]);
+
+  const hasActiveJobs = jobs.some((j) => isActiveStatus(j.status));
+  React.useEffect(() => {
+    if (!hasActiveJobs || !activeWorkspaceId) return;
+    const timer = window.setInterval(() => {
+      void loadJobs();
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [hasActiveJobs, activeWorkspaceId, loadJobs]);
 
   const handleCancel = async (jobId: string) => {
     setCancellingIds((prev) => (prev.includes(jobId) ? prev : [...prev, jobId]));
@@ -78,6 +98,7 @@ export const AsyncJobTracker: React.FC = () => {
       toast.success("Task cancelled.");
     } catch (err) {
       toast.error(getUserFacingApiError(err, "Could not cancel task."));
+      void loadJobs();
     } finally {
       setCancellingIds((prev) => prev.filter((id) => id !== jobId));
     }
@@ -168,26 +189,32 @@ export const AsyncJobTracker: React.FC = () => {
                     </div>
                   )}
 
-                  {active && (
+                  {active && (!job.createdBy || job.createdBy === currentUserId) && (
                     <div className="flex justify-end">
                       <button
                         type="button"
                         disabled={isCancelling}
                         onClick={() => void handleCancel(job.id)}
-                        className="text-[11px] font-semibold text-neutral-500 hover:text-error-600 disabled:opacity-50"
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-neutral-500 hover:text-error-600 disabled:opacity-50"
                       >
+                        {isCancelling && <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />}
                         Cancel
                       </button>
                     </div>
                   )}
 
-                  {job.status === "COMPLETED" && pageId && (
+                  {job.status === "COMPLETED" && (pageId || job.resultJson?.proposalId) && (
                     <div className="flex justify-end">
                       <button
                         type="button"
                         onClick={() => {
                           setIsOpen(false);
-                          navigate(`${ROUTES.KNOWLEDGE_BASE}?pageId=${encodeURIComponent(pageId)}`);
+                          const params = new URLSearchParams();
+                          if (pageId) params.set("pageId", pageId);
+                          if (job.resultJson?.proposalId) {
+                            params.set("proposalId", job.resultJson.proposalId);
+                          }
+                          navigate(`${ROUTES.KNOWLEDGE_BASE}?${params.toString()}`);
                         }}
                         className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary-700 hover:text-primary-800"
                       >

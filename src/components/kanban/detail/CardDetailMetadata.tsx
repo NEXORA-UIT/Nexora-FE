@@ -57,7 +57,7 @@ export const CardDetailMetadata: React.FC<CardDetailMetadataProps> = ({
   return (
     <div className="grid grid-cols-1 gap-y-3 border-b border-neutral-200 py-4 text-xs sm:grid-cols-2 sm:gap-x-8">
       {/* Column 1 */}
-      <div className="space-y-3">
+      <div className="min-w-0 space-y-3">
         <CardStatusSelector card={card} lists={lists} onStatusChange={onStatusChange} />
         <CardPrioritySelector
           priority={card.priority}
@@ -77,7 +77,7 @@ export const CardDetailMetadata: React.FC<CardDetailMetadataProps> = ({
       </div>
 
       {/* Column 2 */}
-      <div className="space-y-3">
+      <div className="min-w-0 space-y-3">
         <CardDateFields
           startDate={card.startDate}
           dueDate={card.dueDate}

@@ -4,6 +4,13 @@ import { SafeMarkdown } from "../SafeMarkdown";
 import { isSafeHref } from "@/utils/markdown";
 
 describe("SafeMarkdown", () => {
+  it("renders internal wiki page links as clickable anchors", () => {
+    render(<SafeMarkdown content="[Linked page](#wiki-page:page_123)" />);
+    expect(screen.getByRole("link", { name: "Linked page" }).getAttribute("href")).toBe(
+      "#wiki-page:page_123"
+    );
+  });
+
   it("renders GFM formatting including headings, tables, code blocks, and read-only checklists", () => {
     const md = [
       "## Release Notes",

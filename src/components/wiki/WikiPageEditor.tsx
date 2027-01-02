@@ -93,7 +93,12 @@ export const WikiPageEditor: React.FC<WikiPageEditorProps> = ({
   const debounceTimerRef = React.useRef<number | null>(null);
   const lastSavedRef = React.useRef({ title: page.title, content: page.contentMarkdown });
   const currentVersionRef = React.useRef(page.version);
+  const titleRef = React.useRef(title);
+  const contentRef = React.useRef(content);
+  const saveInFlightRef = React.useRef(false);
   currentVersionRef.current = currentVersion;
+  titleRef.current = title;
+  contentRef.current = content;
 
   React.useEffect(() => {
     setTitle(page.title);
@@ -107,6 +112,7 @@ export const WikiPageEditor: React.FC<WikiPageEditorProps> = ({
   }, [page.id]);
 
   React.useEffect(() => {
+    if (page.version < currentVersionRef.current) return;
     if (page.version === currentVersionRef.current) return;
     if (
       page.title === lastSavedRef.current.title &&
@@ -115,13 +121,18 @@ export const WikiPageEditor: React.FC<WikiPageEditorProps> = ({
       setCurrentVersion(page.version);
       return;
     }
+    if (saveState === "dirty" || isSaving) {
+      setSaveState("conflict");
+      setSaveError("This page changed elsewhere. Your draft is preserved; reload latest to continue.");
+      return;
+    }
     setTitle(page.title);
     setContent(page.contentMarkdown);
     setCurrentVersion(page.version);
     lastSavedRef.current = { title: page.title, content: page.contentMarkdown };
     setSaveState("idle");
     setSaveError(null);
-  }, [page.version, page.title, page.contentMarkdown]);
+  }, [page.version, page.title, page.contentMarkdown, saveState, isSaving]);
 
   const performSave = React.useCallback(
     async (nextTitle: string, nextContent: string, versionToUse: number) => {
@@ -132,6 +143,8 @@ export const WikiPageEditor: React.FC<WikiPageEditorProps> = ({
       ) {
         return;
       }
+      if (saveInFlightRef.current) return;
+      saveInFlightRef.current = true;
 
       setIsSaving(true);
       onSavingChange?.(true);
@@ -142,12 +155,20 @@ export const WikiPageEditor: React.FC<WikiPageEditorProps> = ({
           title: trimmedTitle,
           contentMarkdown: nextContent,
         });
+        currentVersionRef.current = updated.version;
         setCurrentVersion(updated.version);
         lastSavedRef.current = {
           title: updated.title,
           content: updated.contentMarkdown,
         };
-        setSaveState("saved");
+        const hasNewerDraft =
+          titleRef.current.trim() !== updated.title || contentRef.current !== updated.contentMarkdown;
+        setSaveState(hasNewerDraft ? "dirty" : "saved");
+        if (hasNewerDraft) {
+          window.setTimeout(() => {
+            void performSave(titleRef.current, contentRef.current, updated.version);
+          }, 0);
+        }
       } catch (err) {
         if (err instanceof ApiError && err.status === 409) {
           setSaveState("conflict");
@@ -156,6 +177,7 @@ export const WikiPageEditor: React.FC<WikiPageEditorProps> = ({
           setSaveError(getUserFacingApiError(err, "Failed to save changes."));
         }
       } finally {
+        saveInFlightRef.current = false;
         setIsSaving(false);
         onSavingChange?.(false);
       }
@@ -169,7 +191,7 @@ export const WikiPageEditor: React.FC<WikiPageEditorProps> = ({
       window.clearTimeout(debounceTimerRef.current);
     }
     debounceTimerRef.current = window.setTimeout(() => {
-      void performSave(title, content, currentVersion);
+          void performSave(title, content, currentVersionRef.current);
     }, AUTO_SAVE_DEBOUNCE_MS);
     return () => {
       if (debounceTimerRef.current !== null) {

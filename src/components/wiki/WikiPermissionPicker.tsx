@@ -1,3 +1,4 @@
+import {DialogRoot,DialogContent,DialogTitle} from "@/components/ui/dialog";
 import * as React from "react";
 import { ChevronDown, Globe, Kanban, Loader2, Lock, ShieldCheck, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -59,9 +60,10 @@ export const WikiPermissionPicker: React.FC<WikiPermissionPickerProps> = ({
   members,
   onSave,
 }) => {
+  const firstBoardId = boards[0]?.id ?? "";
   const [isOpen, setIsOpen] = React.useState(false);
   const [visibility, setVisibility] = React.useState<WikiVisibility>(page.visibility);
-  const [boardId, setBoardId] = React.useState<string>(page.boardId ?? boards[0]?.id ?? "");
+  const [boardId, setBoardId] = React.useState<string>(page.boardId ?? firstBoardId);
   const [allowedUserIds, setAllowedUserIds] = React.useState<string[]>(page.allowedUserIds ?? []);
   const [allowedRoles, setAllowedRoles] = React.useState<string[]>(
     page.allowedFunctionalRoles ?? []
@@ -69,15 +71,17 @@ export const WikiPermissionPicker: React.FC<WikiPermissionPickerProps> = ({
   const [isSaving, setIsSaving] = React.useState(false);
   const [error, setError] = React.useState("");
 
-  React.useEffect(() => {
-    if (isOpen) {
-      setVisibility(page.visibility);
-      setBoardId(page.boardId ?? boards[0]?.id ?? "");
-      setAllowedUserIds(page.allowedUserIds ?? []);
-      setAllowedRoles(page.allowedFunctionalRoles ?? []);
-      setError("");
-    }
-  }, [isOpen, page, boards]);
+  React.useEffect(()=>{setIsOpen(false)},[page.id]);
+  const [editVersion,setEditVersion]=React.useState(page.version);
+  const openPermissions=()=>{
+    setEditVersion(page.version);
+    setVisibility(page.visibility);
+    setBoardId(page.boardId ?? firstBoardId);
+    setAllowedUserIds(page.allowedUserIds ?? []);
+    setAllowedRoles(page.allowedFunctionalRoles ?? []);
+    setError("");
+    setIsOpen(true);
+  };
 
   if (!canEdit) {
     return <WikiVisibilityBadge visibility={page.visibility} />;
@@ -105,9 +109,9 @@ export const WikiPermissionPicker: React.FC<WikiPermissionPickerProps> = ({
     setIsSaving(true);
     try {
       await onSave({
-        version: page.version,
+        version: editVersion,
         visibility,
-        boardId: visibility === "BOARD" ? boardId : page.boardId,
+        boardId: visibility === "BOARD" ? boardId : null,
         allowedUserIds: visibility === "RESTRICTED" ? allowedUserIds : [],
         allowedFunctionalRoles: visibility === "RESTRICTED" ? allowedRoles : [],
       });
@@ -123,7 +127,7 @@ export const WikiPermissionPicker: React.FC<WikiPermissionPickerProps> = ({
     <div className="relative">
       <button
         type="button"
-        onClick={() => setIsOpen((open) => !open)}
+        onClick={openPermissions}
         aria-label="Edit page permissions"
         aria-expanded={isOpen}
         title="Change page visibility"
@@ -133,25 +137,16 @@ export const WikiPermissionPicker: React.FC<WikiPermissionPickerProps> = ({
         <ChevronDown className="h-3.5 w-3.5 text-neutral-400" aria-hidden="true" />
       </button>
 
-      {isOpen && (
-        <div
-          role="dialog"
-          aria-label="Page permissions"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-900/35 p-4 backdrop-blur-xs"
-          onClick={() => setIsOpen(false)}
-        >
-          <div
-            className="w-full max-w-md max-h-[85vh] overflow-y-auto rounded-2xl border border-neutral-200 bg-white p-5 shadow-xl"
-            onClick={(event) => event.stopPropagation()}
-          >
+      <DialogRoot open={isOpen} onOpenChange={open=>{if(!isSaving)setIsOpen(open)}}>
+        <DialogContent aria-modal="true" aria-label="Page permissions" aria-describedby={undefined} className="max-h-[85vh] max-w-md overflow-y-auto p-5">
             <div className="flex items-center justify-between border-b border-neutral-100 pb-3">
               <div className="flex items-center gap-2">
                 <ShieldCheck className="h-4 w-4 text-primary-600" aria-hidden="true" />
-                <h3 className="text-sm font-bold text-neutral-900">Page Visibility</h3>
+                <DialogTitle className="text-sm font-bold text-neutral-900">Page Visibility</DialogTitle>
               </div>
               <button
                 type="button"
-                onClick={() => setIsOpen(false)}
+                onClick={() => !isSaving && setIsOpen(false)}
                 aria-label="Close permissions dialog"
                 className="rounded-lg p-1 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700"
               >
@@ -295,7 +290,7 @@ export const WikiPermissionPicker: React.FC<WikiPermissionPickerProps> = ({
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => setIsOpen(false)}
+                onClick={() => !isSaving && setIsOpen(false)}
                 disabled={isSaving}
                 className="h-8 rounded-lg text-xs"
               >
@@ -312,9 +307,8 @@ export const WikiPermissionPicker: React.FC<WikiPermissionPickerProps> = ({
                 Save permissions
               </Button>
             </div>
-          </div>
-        </div>
-      )}
+        </DialogContent>
+      </DialogRoot>
     </div>
   );
 };

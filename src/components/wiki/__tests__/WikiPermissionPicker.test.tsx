@@ -42,6 +42,17 @@ describe("WikiPermissionPicker", () => {
     expect(screen.queryByRole("button", { name: /Edit page permissions/i })).toBeNull();
   });
 
+  it("keeps edits across rerenders and dismisses on Escape",()=>{
+    const picker=()=> <WikiPermissionPicker page={{...samplePage,allowedUserIds:[]}} canEdit boards={[]} members={[]} onSave={vi.fn()}/>;
+    const {rerender}=render(picker());
+    fireEvent.click(screen.getByLabelText("Edit page permissions"));
+    fireEvent.click(screen.getByRole("radio",{name:/Restricted/i}));
+    rerender(picker());
+    expect((screen.getByRole("radio",{name:/Restricted/i}) as HTMLInputElement).checked).toBe(true);
+    fireEvent.keyDown(screen.getByRole("dialog"),{key:"Escape"});
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("allows writer to switch to RESTRICTED, select role/member, and save with OCC version", async () => {
     const onSave = vi.fn().mockResolvedValueOnce(undefined);
     render(

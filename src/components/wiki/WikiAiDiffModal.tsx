@@ -47,6 +47,17 @@ export const WikiAiDiffModal: React.FC<WikiAiDiffModalProps> = ({
     }
   }, [isOpen, proposal?.id]);
 
+  React.useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && busy === null) {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, busy, onClose]);
+
   if (!isOpen || !proposal) return null;
 
   const lines = buildDiff(
@@ -84,7 +95,9 @@ export const WikiAiDiffModal: React.FC<WikiAiDiffModalProps> = ({
       aria-modal="true"
       aria-label="Review AI wiki update"
       className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-900/40 p-4 backdrop-blur-xs"
-      onClick={onClose}
+      onClick={() => {
+        if (busy === null) onClose();
+      }}
     >
       <div
         onClick={(e) => e.stopPropagation()}
@@ -104,8 +117,11 @@ export const WikiAiDiffModal: React.FC<WikiAiDiffModalProps> = ({
           <button
             type="button"
             aria-label="Close AI diff modal"
-            onClick={onClose}
-            className="rounded-lg p-1 text-neutral-400 hover:bg-neutral-100"
+            disabled={busy !== null}
+            onClick={() => {
+              if (busy === null) onClose();
+            }}
+            className="rounded-lg p-1 text-neutral-400 hover:bg-neutral-100 disabled:opacity-50"
           >
             <X className="h-4 w-4" />
           </button>

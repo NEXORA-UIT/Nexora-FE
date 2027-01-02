@@ -7,6 +7,7 @@ export interface AsyncJobItem {
   id: string;
   workspaceId?: string | null;
   boardId?: string | null;
+  createdBy?: string | null;
   type: string;
   status: AsyncJobStatus;
   progress: number;

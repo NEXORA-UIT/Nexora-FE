@@ -58,9 +58,16 @@ const FILTER_OPTIONS: Array<{ value: NodeTypeFilter; label: string }> = [
 const CANVAS_W = 860;
 const CANVAS_H = 520;
 
-function isSafeHttpUrl(url?: string): boolean {
-  if (!url) return false;
-  return /^https?:\/\//i.test(url.trim());
+function parseSafeUrl(url?: string): string | null {
+  if (!url) return null;
+  try {
+    const parsed = new URL(url.trim());
+    return parsed.protocol === "http:" || parsed.protocol === "https:"
+      ? parsed.toString()
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 function layoutNodes(nodes: WikiGraphNode[]): Map<string, { x: number; y: number }> {
@@ -154,7 +161,7 @@ export const WikiGraphView: React.FC<WikiGraphViewProps> = ({
   const positions = React.useMemo(() => layoutNodes(filteredNodes), [filteredNodes]);
 
   const selectedNode = filteredNodes.find((n) => n.id === selectedNodeId) ?? null;
-  const focusId = hoveredNodeId ?? selectedNodeId;
+  const focusId = hoveredNodeId ?? selectedNode?.id ?? null;
 
   const connectedNeighbors = React.useMemo(() => {
     if (!selectedNode) return [];
@@ -419,25 +426,29 @@ export const WikiGraphView: React.FC<WikiGraphViewProps> = ({
             </div>
 
             {selectedNode.type === "GITHUB_PR" ? (
-              isSafeHttpUrl(selectedNode.url) ? (
-                <a
-                  href={selectedNode.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-lg bg-primary-600 text-xs font-semibold text-white hover:bg-primary-700"
-                >
-                  Open pull request
-                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                </a>
-              ) : (
-                <p className="text-xs text-neutral-400">External URL unavailable.</p>
-              )
+              (() => {
+                const safeUrl = parseSafeUrl(selectedNode.url);
+                return safeUrl ? (
+                  <a
+                    href={safeUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-lg bg-primary-600 text-xs font-semibold text-white hover:bg-primary-700"
+                  >
+                    Open pull request
+                    <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                  </a>
+                ) : (
+                  <p className="text-xs text-neutral-400">External URL unavailable.</p>
+                );
+              })()
             ) : (
               <Button
                 type="button"
                 size="sm"
+                disabled={selectedNode.type === "CARD" && !selectedNode.boardId}
                 onClick={() => handleJump(selectedNode)}
-                className="h-8 w-full rounded-lg bg-primary-600 text-xs font-semibold text-white hover:bg-primary-700"
+                className="h-8 w-full rounded-lg bg-primary-600 text-xs font-semibold text-white hover:bg-primary-700 disabled:opacity-50"
               >
                 {selectedNode.type === "WIKI_PAGE"
                   ? "Open wiki page"
