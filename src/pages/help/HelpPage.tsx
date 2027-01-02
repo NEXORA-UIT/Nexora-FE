@@ -39,7 +39,7 @@ export const HelpPage: React.FC = () => {
   const [openFaq, setOpenFaq] = React.useState<number | null>(null);
 
   return (
-    <main className="mx-auto max-w-6xl space-y-9 pb-12">
+    <div className="mx-auto max-w-6xl space-y-9 pb-12">
       <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#172554] via-[#1E40AF] to-[#2563EB] px-6 py-8 text-white shadow-lg shadow-blue-950/10 sm:px-10 sm:py-10">
         <div aria-hidden="true" className="pointer-events-none absolute -right-12 -top-24 h-72 w-72 rounded-full border border-white/10 bg-white/5" />
         <div className="relative max-w-3xl">
@@ -101,6 +101,6 @@ export const HelpPage: React.FC = () => {
           })}
         </div>
       </section>
-    </main>
+    </div>
   );
 };
