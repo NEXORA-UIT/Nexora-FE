@@ -174,7 +174,7 @@ export const WikiHorizontalHeader: React.FC<WikiHorizontalHeaderProps> = ({
           <span aria-hidden="true" className="text-slate-300">
             /
           </span>
-          <h1 className="shrink-0 text-sm font-medium text-slate-600">Wiki</h1>
+          <span className="shrink-0 text-sm font-medium text-slate-600">Wiki</span>
         </div>
 
         <div className="flex w-full items-center gap-2 sm:w-auto">

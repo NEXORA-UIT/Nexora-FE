@@ -57,7 +57,7 @@ describe("WikiPageView (Editorial Canvas)", () => {
     expect(screen.getByText("Saved")).toBeDefined();
     const syncLabel = screen.getByText("Synced with AI");
     expect(syncLabel.getAttribute("title")).toContain("4 chunks");
-    expect(screen.getByText("Verified")).toBeDefined();
+    expect(screen.getByText("Up to date")).toBeDefined();
     expect(screen.getByText("Linked cards (1)")).toBeDefined();
     expect(screen.getByText("Backlinks (1)")).toBeDefined();
     expect(screen.queryByRole("group", { name: /Editor view mode/i })).toBeNull();
