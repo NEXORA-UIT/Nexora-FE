@@ -76,7 +76,11 @@ export interface AiCopilotStoreState {
   selectConversation: (conversationId: string, boardId?: string) => Promise<void>;
   startNewConversation: () => void;
   deleteConversation: (conversationId: string, boardId?: string) => Promise<void>;
-  sendMessage: (question: string, boardId?: string) => Promise<void>;
+  sendMessage: (
+    question: string,
+    boardId?: string,
+    options?: { githubEnabled?: boolean | null }
+  ) => Promise<void>;
   cancelStream: () => void;
   loadPendingProposals: (boardId: string) => Promise<void>;
   loadBoardProposals: (boardId: string, status?: AiProposalFilterStatus) => Promise<void>;

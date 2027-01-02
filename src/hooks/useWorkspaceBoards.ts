@@ -1,3 +1,4 @@
+import { QueryClientContext } from "@tanstack/react-query";
 import * as React from "react";
 import { toast } from "sonner";
 import { boardApi } from "@/apis/board.api";
@@ -14,6 +15,7 @@ import type {
 import { useWorkspaceRealtime } from "@/providers/realtime-hooks";
 
 export function useWorkspaceBoards(customWorkspaceId?: string) {
+  const queryClient=React.useContext(QueryClientContext);
   const storeWorkspaces = useWorkspaceStore((state) => state.workspaces);
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
 
@@ -138,6 +140,7 @@ export function useWorkspaceBoards(customWorkspaceId?: string) {
     setIsSubmitting(true);
     try {
       const newBoard = await boardApi.createBoard(input);
+      void queryClient?.invalidateQueries({queryKey:["sidebar-boards",resolvedWorkspaceId]});
       setBoards((prev) => [newBoard, ...prev]);
       toast.success(`Board "${newBoard.name}" created successfully.`);
       setIsCreateOpen(false);
@@ -157,6 +160,7 @@ export function useWorkspaceBoards(customWorkspaceId?: string) {
 
     try {
       const updated = await boardApi.updateBoard(boardId, data);
+      void queryClient?.invalidateQueries({queryKey:["sidebar-boards",resolvedWorkspaceId]});
       setBoards((prev) => prev.map((b) => (b.id === boardId ? updated : b)));
       toast.success(`Board "${updated.name}" updated successfully.`);
       return updated;
@@ -179,6 +183,7 @@ export function useWorkspaceBoards(customWorkspaceId?: string) {
     try {
       const target = visibleBoards.find((b) => b.id === boardId);
       await boardApi.archiveBoard(boardId);
+      void queryClient?.invalidateQueries({queryKey:["sidebar-boards",resolvedWorkspaceId]});
       setBoards((prev) =>
         prev.map((b) =>
           b.id === boardId ? { ...b, status: "archived", updatedAt: new Date().toISOString() } : b
@@ -203,6 +208,7 @@ export function useWorkspaceBoards(customWorkspaceId?: string) {
     try {
       const target = visibleBoards.find((b) => b.id === boardId);
       await boardApi.restoreBoard(boardId);
+      void queryClient?.invalidateQueries({queryKey:["sidebar-boards",resolvedWorkspaceId]});
       setBoards((prev) =>
         prev.map((b) =>
           b.id === boardId ? { ...b, status: "active", updatedAt: new Date().toISOString() } : b
@@ -244,6 +250,7 @@ export function useWorkspaceBoards(customWorkspaceId?: string) {
     setIsDeleting(true);
     try {
       await boardApi.deleteBoard(boardId, confirmationName);
+      void queryClient?.invalidateQueries({queryKey:["sidebar-boards",resolvedWorkspaceId]});
       setBoards((prev) => prev.filter((b) => b.id !== boardId));
       toast.success("Board deleted permanently.");
       setDeleteTargetBoard(null);

@@ -102,11 +102,12 @@ describe("knowledgeBaseApi REST endpoints", () => {
       data: { success: true, data: failedDoc },
     });
     const file = new File(["hello"], "spec.pdf", { type: "application/pdf" });
-    const uploaded = await knowledgeBaseApi.uploadDocument(BOARD_ID, file);
+    const {signal} = new AbortController();
+    const uploaded = await knowledgeBaseApi.uploadDocument(BOARD_ID, file, undefined, signal);
     expect(postSpy).toHaveBeenCalledWith(
       `/boards/${BOARD_ID}/documents`,
       expect.any(FormData),
-      expect.objectContaining({ headers: { "Content-Type": "multipart/form-data" } })
+      expect.objectContaining({ signal, headers: { "Content-Type": "multipart/form-data" } })
     );
     expect(uploaded.status).toBe("FAILED");
     expect(uploaded.errorMessage).toBe("Embedding quota exceeded");

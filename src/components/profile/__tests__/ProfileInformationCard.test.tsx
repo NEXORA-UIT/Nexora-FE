@@ -23,7 +23,7 @@ describe("ProfileInformationCard", () => {
     );
 
     render(<ProfileInformationCard user={user} />);
-    const nameInput = screen.getByPlaceholderText("e.g. Đạt Phan");
+    const nameInput = screen.getByPlaceholderText("e.g. Alex Nguyen");
     expect((nameInput as HTMLInputElement).value).toBe("Đạt Nguyễn");
     fireEvent.change(nameInput, { target: { value: "Dat Nguyen" } });
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));

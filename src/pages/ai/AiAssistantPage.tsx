@@ -1,3 +1,4 @@
+import { useCreateIntent } from "@/hooks/useCreateIntent";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import {
@@ -151,6 +152,7 @@ export const AiAssistantPage: React.FC = () => {
     navigate(`${location.pathname}${nextSearch}`, { replace: true, state: null });
   }, [location.pathname, location.search, location.state, navigate, setActiveBoardId]);
 
+  useCreateIntent("ask",!isLoadingBoards && activeBoards.length > 0,()=>document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message AI Assistant"]')?.focus());
   // Abort active SSE stream on unmount
   useEffect(() => {
     return () => {
@@ -394,7 +396,7 @@ export const AiAssistantPage: React.FC = () => {
     setSearchParams({ boardId: newBoardId });
   };
 
-  const handleSend = (text: string) => {
+  const handleSend = (text: string, options?: { githubEnabled: boolean }) => {
     if (!currentBoardId) {
       toast.warning("Please select a board first.");
       return;
@@ -405,7 +407,11 @@ export const AiAssistantPage: React.FC = () => {
     setTtftMs(null);
     setSeedContext(null);
     setPrefillText("");
-    void sendMessage(text, currentBoardId);
+    void sendMessage(
+      text,
+      currentBoardId,
+      options ? { githubEnabled: options.githubEnabled } : undefined
+    );
   };
 
   const handleCreateNew = () => {
@@ -511,7 +517,7 @@ export const AiAssistantPage: React.FC = () => {
           >
             <Menu className="h-4 w-4" />
           </button>
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-tr from-primary-600 to-indigo-600 text-white shadow-xs sm:h-10 sm:w-10 sm:rounded-2xl">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-primary-600 text-white shadow-xs sm:h-10 sm:w-10">
             <Sparkles className="h-4 w-4 sm:h-5 sm:w-5" />
           </div>
           <div className="min-w-0">

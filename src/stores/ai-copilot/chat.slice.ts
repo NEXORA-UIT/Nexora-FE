@@ -12,12 +12,20 @@ import {
 } from "./types";
 
 export interface ChatSlice {
-  sendMessage: (question: string, boardId?: string) => Promise<void>;
+  sendMessage: (
+    question: string,
+    boardId?: string,
+    options?: { githubEnabled?: boolean | null }
+  ) => Promise<void>;
   cancelStream: () => void;
 }
 
 export const createChatSlice: AiCopilotSliceCreator<ChatSlice> = (set, get) => ({
-  sendMessage: async (question: string, boardId?: string) => {
+  sendMessage: async (
+    question: string,
+    boardId?: string,
+    options?: { githubEnabled?: boolean | null }
+  ) => {
     const targetBoardId = boardId || get().activeBoardId;
     const wikiContext = get().wikiContext;
     const workspaceId = useWorkspaceStore.getState().activeWorkspaceId;
@@ -163,6 +171,7 @@ export const createChatSlice: AiCopilotSliceCreator<ChatSlice> = (set, get) => (
         {
           question: trimmed,
           ...(startingConversationId ? { conversationId: startingConversationId } : {}),
+          ...(options?.githubEnabled !== undefined ? { githubEnabled: options.githubEnabled } : {}),
         },
         {
           onStatus: (step) => {

@@ -77,7 +77,7 @@ describe("OAuth Integration Flow Tests", () => {
 
       await waitFor(() => {
         expect(
-          screen.getByText(/Google OAuth is not configured on the server/i)
+          screen.getByText(/Google sign-in is temporarily unavailable/i)
         ).toBeDefined();
       });
     });
@@ -127,7 +127,7 @@ describe("OAuth Integration Flow Tests", () => {
 
       await waitFor(() => {
         expect(
-          screen.getByText(/GitHub OAuth is not configured on the server/i)
+          screen.getByText(/GitHub sign-in is temporarily unavailable/i)
         ).toBeDefined();
       });
     });
