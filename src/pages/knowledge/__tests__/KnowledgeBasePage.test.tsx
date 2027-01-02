@@ -1,15 +1,15 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
-import { toast } from "sonner";
 import { boardApi } from "@/apis/board.api";
 import { knowledgeBaseApi } from "@/apis/knowledge-base.api";
 import { wikiApi } from "@/apis/wiki.api";
 import { workspaceApi } from "@/apis/workspace.api";
 import { ROUTES } from "@/constants/routes";
+import { useAiCopilotStore } from "@/stores/ai-copilot.store";
 import { useAuthStore } from "@/stores/auth.store";
 import { useKnowledgeBaseStore } from "@/stores/knowledge-base.store";
-import type { KnowledgeDocument, RAGAnswer } from "@/types/knowledge-base";
+import type { KnowledgeDocument } from "@/types/knowledge-base";
 import { KnowledgeBasePage } from "../KnowledgeBasePage";
 
 const mockUseWorkspaceBoards = vi.fn();
@@ -119,19 +119,22 @@ describe("KnowledgeBasePage", () => {
     });
   });
 
-  it("renders two-column layout and allows PM/OWNER to see Upload Document button", async () => {
+  it("renders unified DocumentTable without duplicate Ask RAG panel and opens Copilot drawer", async () => {
     vi.spyOn(boardApi, "getBoardMembers").mockResolvedValue([
       { id: "u-1", name: "Alice", initials: "A", role: "PM" },
     ]);
     vi.spyOn(workspaceApi, "listWorkspaceMembers").mockResolvedValue({ items: [] });
+    useAiCopilotStore.getState().resetStore();
 
-    const { container } = renderPage();
+    renderPage();
 
     expect(screen.getByRole("heading", { name: /Knowledge Base/i })).toBeDefined();
-    expect(container.querySelector(".lg\\:grid-cols-12")).not.toBeNull();
-    expect(container.querySelector(".lg\\:col-span-7")).not.toBeNull();
-    expect(container.querySelector(".lg\\:col-span-5")).not.toBeNull();
+    expect(screen.queryByRole("heading", { name: /Ask RAG/i })).toBeNull();
     expect(await screen.findByRole("button", { name: /Upload Document/i })).toBeDefined();
+
+    fireEvent.click(screen.getByRole("button", { name: /Ask AI Copilot/i }));
+    expect(useAiCopilotStore.getState().isOpen).toBe(true);
+    expect(useAiCopilotStore.getState().activeBoardId).toBe("b-1");
   });
 
   it("hides Upload Document button for MEMBER role", async () => {
@@ -159,114 +162,6 @@ describe("KnowledgeBasePage", () => {
       expect(screen.getAllByText("Architecture.pdf").length).toBeGreaterThan(0);
     });
     expect(screen.queryByRole("button", { name: /Upload Document/i })).toBeNull();
-  });
-
-  it("shows AI maintenance banner on 503 AI_SERVICE_DISABLED without blocking documents", async () => {
-    vi.spyOn(boardApi, "getBoardMembers").mockResolvedValue([]);
-    vi.spyOn(workspaceApi, "listWorkspaceMembers").mockResolvedValue({ items: [] });
-
-    renderPage();
-    await waitFor(() => {
-      expect(screen.getAllByText("Architecture.pdf").length).toBeGreaterThan(0);
-    });
-
-    act(() => {
-      useKnowledgeBaseStore.setState({
-        aiDisabledMessage: "AI services are temporarily disabled for maintenance.",
-      });
-    });
-
-    expect(
-      await screen.findByText(/AI services are temporarily disabled for maintenance\./i)
-    ).toBeDefined();
-    expect(screen.getAllByText("Architecture.pdf").length).toBeGreaterThan(0);
-  });
-
-  it("opens preview drawer on citation click and shows toast if source document is missing", async () => {
-    vi.spyOn(boardApi, "getBoardMembers").mockResolvedValue([]);
-    vi.spyOn(workspaceApi, "listWorkspaceMembers").mockResolvedValue({ items: [] });
-
-    const answer: RAGAnswer = {
-      question: "Where is the diagram?",
-      boardId: "b-1",
-      answer: "On page 2 of Architecture.pdf.",
-      refused: false,
-      citations: [
-        {
-          chunkId: "c-1",
-          documentId: "doc-1",
-          fileName: "Architecture.pdf",
-          pageNumber: 2,
-          snippet: "System topology",
-        },
-        {
-          chunkId: "c-2",
-          documentId: "doc-missing",
-          fileName: "Deleted.pdf",
-          pageNumber: 1,
-          snippet: "Old snippet",
-        },
-      ],
-    };
-
-    renderPage();
-    await waitFor(() => {
-      expect(screen.getAllByText("Architecture.pdf").length).toBeGreaterThan(0);
-    });
-
-    act(() => {
-      useKnowledgeBaseStore.setState({ ragAnswer: answer });
-    });
-
-    fireEvent.click(await screen.findByRole("button", { name: /Deleted\.pdf/i }));
-    expect(toast.error).toHaveBeenCalledWith("Source document is no longer available.");
-
-    fireEvent.click(screen.getByRole("button", { name: /Architecture\.pdf.*Page 2/i }));
-    expect(await screen.findByRole("dialog", { name: /Architecture\.pdf/i })).toBeDefined();
-  });
-
-  it("navigates to AI Assistant with seedContext state on Continue in AI Assistant", async () => {
-    vi.spyOn(boardApi, "getBoardMembers").mockResolvedValue([]);
-    vi.spyOn(workspaceApi, "listWorkspaceMembers").mockResolvedValue({ items: [] });
-
-    const citations = [
-      {
-        chunkId: "c-1",
-        documentId: "doc-1",
-        fileName: "Architecture.pdf",
-        pageNumber: 2,
-        snippet: "Topology",
-      },
-    ];
-
-    renderPage();
-    await waitFor(() => {
-      expect(screen.getAllByText("Architecture.pdf").length).toBeGreaterThan(0);
-    });
-
-    act(() => {
-      useKnowledgeBaseStore.setState({
-        activeBoardId: "b-1",
-        ragAnswer: {
-          question: "Summarize architecture",
-          boardId: "b-1",
-          answer: "Three-tier architecture.",
-          refused: false,
-          citations,
-        },
-      });
-    });
-
-    fireEvent.click(await screen.findByRole("button", { name: /Continue in AI Assistant/i }));
-    expect(await screen.findByTestId("ai-search")).toBeDefined();
-    expect(screen.getByTestId("ai-search").textContent).toBe("?boardId=b-1");
-    expect(JSON.parse(screen.getByTestId("ai-state").textContent || "{}")).toEqual({
-      seedContext: {
-        boardId: "b-1",
-        question: "Summarize architecture",
-        citations,
-      },
-    });
   });
 
   it("switches to Playbook & Guides tab clearly labeled as static guides", async () => {
@@ -366,27 +261,6 @@ describe("KnowledgeBasePage", () => {
       expect(useKnowledgeBaseStore.getState().activeBoardId).toBeNull();
       expect(useKnowledgeBaseStore.getState().documents).toEqual([]);
     });
-  });
-
-  it("renders ragError in the Ask RAG column and allows Try again on 503 banner", async () => {
-    vi.spyOn(boardApi, "getBoardMembers").mockResolvedValue([]);
-    vi.spyOn(workspaceApi, "listWorkspaceMembers").mockResolvedValue({ items: [] });
-
-    renderPage();
-    await waitFor(() => {
-      expect(screen.getAllByText("Architecture.pdf").length).toBeGreaterThan(0);
-    });
-
-    act(() => {
-      useKnowledgeBaseStore.setState({ ragError: "RAG query failed badly." });
-    });
-    expect(await screen.findByText(/RAG query failed badly\./i)).toBeDefined();
-
-    act(() => {
-      useKnowledgeBaseStore.setState({ aiDisabledMessage: "Maintenance mode" });
-    });
-    fireEvent.click(await screen.findByRole("button", { name: /Try again/i }));
-    expect(useKnowledgeBaseStore.getState().aiDisabledMessage).toBeNull();
   });
 
   it("renders Living Wiki smart empty state and seeds starter structure opening Overview", async () => {
