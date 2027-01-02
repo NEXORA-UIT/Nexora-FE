@@ -1,7 +1,13 @@
 import * as React from "react";
-import { Edit3, X, Loader2 } from "lucide-react";
+import { Edit3, X, Loader2, Upload, Trash2, Image as ImageIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useAuthenticatedBoardMedia } from "@/hooks/useAuthenticatedBoardMedia";
+import {
+  BOARD_MEDIA_ACCEPT_ATTR,
+  getBoardMediaErrorMessage,
+  validateBoardMediaFile,
+} from "@/utils/board-media";
 import { getUserFacingApiError } from "@/utils/api-error-message";
 import type { EditBoardModalProps } from "@/types";
 
@@ -11,22 +17,88 @@ export const EditBoardModal: React.FC<EditBoardModalProps> = ({
   onSubmit,
   initialName,
   initialDescription,
+  initialCoverColor,
+  initialCoverUrl,
+  onUploadCover,
+  onDeleteCover,
+  isCoverDisabled = false,
+  coverDisabledReason,
   isSubmitting = false,
 }) => {
   const [name, setName] = React.useState(initialName);
   const [description, setDescription] = React.useState(initialDescription || "");
+  const [coverUrl, setCoverUrl] = React.useState<string | null>(initialCoverUrl ?? null);
+  const [coverError, setCoverError] = React.useState("");
+  const [isUpdatingCover, setIsUpdatingCover] = React.useState(false);
+  const [coverImgFailed, setCoverImgFailed] = React.useState(false);
   const [error, setError] = React.useState("");
   const [localSubmitting, setLocalSubmitting] = React.useState(false);
+  const fileInputRef = React.useRef<HTMLInputElement>(null);
+
+  const { resolvedUrl: resolvedCoverUrl, hasError: coverLoadError } = useAuthenticatedBoardMedia(
+    isOpen ? coverUrl : null
+  );
 
   React.useEffect(() => {
     if (isOpen) {
       setName(initialName);
       setDescription(initialDescription || "");
+      setCoverUrl(initialCoverUrl ?? null);
+      setCoverError("");
+      setCoverImgFailed(false);
       setError("");
     }
-  }, [isOpen, initialName, initialDescription]);
+  }, [isOpen, initialName, initialDescription, initialCoverUrl]);
+
+  React.useEffect(() => {
+    setCoverImgFailed(false);
+  }, [resolvedCoverUrl]);
 
   if (!isOpen) return null;
+
+  const showCoverSection = Boolean(onUploadCover || onDeleteCover || initialCoverUrl);
+  const showCoverImage = Boolean(resolvedCoverUrl && !coverLoadError && !coverImgFailed);
+  const coverStyle = initialCoverColor ? { backgroundColor: initialCoverColor } : undefined;
+
+  const handleCoverFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !onUploadCover || isCoverDisabled || isUpdatingCover) return;
+
+    const validationError = validateBoardMediaFile(file);
+    if (validationError) {
+      setCoverError(validationError);
+      return;
+    }
+
+    setCoverError("");
+    setIsUpdatingCover(true);
+    try {
+      const nextUrl = await onUploadCover(file);
+      if (nextUrl !== undefined) {
+        setCoverUrl(nextUrl ?? null);
+      }
+    } catch (err) {
+      setCoverError(getBoardMediaErrorMessage(err, "Failed to upload cover image."));
+    } finally {
+      setIsUpdatingCover(false);
+    }
+  };
+
+  const handleRemoveCover = async () => {
+    if (!onDeleteCover || isCoverDisabled || isUpdatingCover || !coverUrl) return;
+
+    setCoverError("");
+    setIsUpdatingCover(true);
+    try {
+      await onDeleteCover();
+      setCoverUrl(null);
+    } catch (err) {
+      setCoverError(getBoardMediaErrorMessage(err, "Failed to remove cover image."));
+    } finally {
+      setIsUpdatingCover(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -72,7 +144,7 @@ export const EditBoardModal: React.FC<EditBoardModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl border border-neutral-200/80 animate-in zoom-in-95 duration-150 select-text"
+        className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-6 shadow-xl border border-neutral-200/80 animate-in zoom-in-95 duration-150 select-text"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -106,6 +178,108 @@ export const EditBoardModal: React.FC<EditBoardModalProps> = ({
 
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+          {showCoverSection && (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="block text-xs font-semibold text-neutral-700">
+                  Board Cover <span className="text-neutral-400 font-normal">(PNG, JPEG, WEBP · max 10 MB)</span>
+                </span>
+              </div>
+
+              <div
+                data-testid="edit-board-cover-preview"
+                className={`relative h-28 w-full overflow-hidden rounded-xl border border-neutral-200 ${
+                  initialCoverColor ? "" : "bg-primary-100"
+                }`}
+                style={coverStyle}
+              >
+                {showCoverImage ? (
+                  <img
+                    src={resolvedCoverUrl!}
+                    alt="Board cover preview"
+                    onError={() => setCoverImgFailed(true)}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <>
+                    <div className="absolute -right-7 -top-12 h-36 w-36 rounded-full border border-white/40" />
+                    <div className="absolute -right-1 -top-6 h-24 w-24 rounded-full border border-white/40" />
+                    <div className="absolute bottom-0 left-0 h-1 w-full bg-primary-500" />
+                    <div className="relative z-10 flex h-full items-center justify-center gap-1.5 text-xs font-medium text-neutral-600/90">
+                      <ImageIcon className="h-4 w-4" aria-hidden="true" />
+                      <span>{initialCoverColor ? "Using color cover" : "Default cover"}</span>
+                    </div>
+                  </>
+                )}
+
+                {isUpdatingCover && (
+                  <div className="absolute inset-0 flex items-center justify-center bg-white/70 backdrop-blur-[1px]">
+                    <Loader2 className="h-5 w-5 animate-spin text-primary-600" aria-label="Updating cover" />
+                  </div>
+                )}
+              </div>
+
+              {(onUploadCover || onDeleteCover) && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {onUploadCover && (
+                    <>
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept={BOARD_MEDIA_ACCEPT_ATTR}
+                        aria-label="Upload board cover"
+                        className="sr-only"
+                        disabled={isCoverDisabled || isUpdatingCover}
+                        onChange={(e) => {
+                          void handleCoverFileChange(e);
+                        }}
+                      />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={isCoverDisabled || isUpdatingCover}
+                        title={isCoverDisabled ? coverDisabledReason : undefined}
+                        onClick={() => fileInputRef.current?.click()}
+                        className="h-8 gap-1.5 rounded-lg text-xs"
+                      >
+                        {isUpdatingCover ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                        ) : (
+                          <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                        )}
+                        <span>{coverUrl ? "Replace Cover" : "Upload Cover"}</span>
+                      </Button>
+                    </>
+                  )}
+
+                  {onDeleteCover && coverUrl && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={isCoverDisabled || isUpdatingCover}
+                      title={isCoverDisabled ? coverDisabledReason : undefined}
+                      onClick={() => {
+                        void handleRemoveCover();
+                      }}
+                      className="h-8 gap-1.5 rounded-lg text-xs text-error-600 hover:bg-error-50 hover:text-error-700"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Remove Cover</span>
+                    </Button>
+                  )}
+                </div>
+              )}
+
+              {coverError && (
+                <p role="alert" className="text-xs font-medium text-error-600">
+                  {coverError}
+                </p>
+              )}
+            </div>
+          )}
+
           <div>
             <label
               htmlFor="edit-board-name-input"
@@ -168,7 +342,7 @@ export const EditBoardModal: React.FC<EditBoardModalProps> = ({
             <Button
               type="submit"
               size="sm"
-              disabled={submitting}
+              disabled={submitting || isUpdatingCover}
               className="h-9 px-4 rounded-xl text-xs bg-primary-600 hover:bg-primary-700 text-white"
             >
               {submitting ? (

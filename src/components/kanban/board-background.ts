@@ -1,4 +1,7 @@
 import type { CSSProperties } from "react";
+import type { BoardBackgroundPreset } from "@/types/board";
+
+export type { BoardBackgroundPreset };
 
 export const BOARD_BACKGROUNDS = {
   aurora: {
@@ -39,9 +42,13 @@ export const BOARD_BACKGROUNDS = {
   },
 } satisfies Record<string, { label: string; swatch: string; style: CSSProperties }>;
 
-export type BoardBackgroundPreset = keyof typeof BOARD_BACKGROUNDS;
-
 export const DEFAULT_BOARD_BACKGROUND: BoardBackgroundPreset = "aurora";
+
+export const resolveBoardBackgroundPreset = (
+  preset?: BoardBackgroundPreset | null
+): BoardBackgroundPreset => {
+  return preset && preset in BOARD_BACKGROUNDS ? preset : DEFAULT_BOARD_BACKGROUND;
+};
 
 const getPreferenceKey = (boardId: string) => `nexora:board-background:${boardId}`;
 

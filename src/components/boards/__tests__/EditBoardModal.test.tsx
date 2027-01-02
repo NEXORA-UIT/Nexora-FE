@@ -221,4 +221,62 @@ describe("EditBoardModal", () => {
     expect(nameInput.value).toBe("Board 2");
     expect(descInput.value).toBe("Desc 2");
   });
+
+  it("uploads valid cover image, rejects SVG/oversize client-side, surfaces 415, and removes cover", async () => {
+    const onUploadCover = vi
+      .fn()
+      .mockResolvedValueOnce("https://cdn.example.com/cover.png")
+      .mockRejectedValueOnce(new ApiError("Unsupported media type", "UNSUPPORTED_MEDIA_TYPE", 415));
+    const onDeleteCover = vi.fn().mockResolvedValueOnce(undefined);
+
+    render(
+      <EditBoardModal
+        isOpen={true}
+        onClose={vi.fn()}
+        onSubmit={vi.fn()}
+        initialName="Board Cover Test"
+        initialDescription=""
+        onUploadCover={onUploadCover}
+        onDeleteCover={onDeleteCover}
+      />
+    );
+
+    const fileInput = screen.getByLabelText("Upload board cover") as HTMLInputElement;
+
+    // Reject SVG client-side
+    const svgFile = new File(["<svg/>"], "bad.svg", { type: "image/svg+xml" });
+    fireEvent.change(fileInput, { target: { files: [svgFile] } });
+    expect(screen.getByRole("alert").textContent).toMatch(/SVG/i);
+    expect(onUploadCover).not.toHaveBeenCalled();
+
+    // Reject >10 MB client-side
+    const bigFile = new File([new Uint8Array(10 * 1024 * 1024 + 1)], "huge.png", {
+      type: "image/png",
+    });
+    fireEvent.change(fileInput, { target: { files: [bigFile] } });
+    expect(screen.getByRole("alert").textContent).toMatch(/10 MB/i);
+    expect(onUploadCover).not.toHaveBeenCalled();
+
+    // Accept valid PNG
+    const validFile = new File(["png"], "cover.png", { type: "image/png" });
+    fireEvent.change(fileInput, { target: { files: [validFile] } });
+    await waitFor(() => {
+      expect(onUploadCover).toHaveBeenCalledWith(validFile);
+    });
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /Remove Cover/i })).toBeTruthy();
+    });
+
+    // Surface 415 server error on spoofed file
+    fireEvent.change(fileInput, { target: { files: [validFile] } });
+    await waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toMatch(/Unsupported image format/i);
+    });
+
+    // Remove cover
+    fireEvent.click(screen.getByRole("button", { name: /Remove Cover/i }));
+    await waitFor(() => {
+      expect(onDeleteCover).toHaveBeenCalled();
+    });
+  });
 });

@@ -1,4 +1,4 @@
-import type { BoardMember } from "./board";
+import type { BoardBackgroundPreset, BoardMember } from "./board";
 import type { ChecklistItem, CardDependency, CardAttachment, CardComment } from "./task";
 
 export type CardPriority = "LOW" | "MEDIUM" | "HIGH" | "URGENT";
@@ -68,6 +68,10 @@ export interface BoardDetail {
   name: string;
   description?: string | null;
   status: "ACTIVE" | "ARCHIVED";
+  coverColor?: string | null;
+  coverUrl?: string | null;
+  backgroundUrl?: string | null;
+  backgroundPreset?: BoardBackgroundPreset | null;
   members: BoardMember[];
   labels: BoardLabel[];
   lists: KanbanList[];

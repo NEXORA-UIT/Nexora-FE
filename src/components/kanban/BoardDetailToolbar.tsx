@@ -10,8 +10,11 @@ import {
   Image as ImageIcon,
   Sparkles,
   CheckSquare,
+  Upload,
+  Loader2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { BOARD_MEDIA_ACCEPT_ATTR, validateBoardMediaFile } from "@/utils/board-media";
 import type { BoardCardFilters, BoardLabel, BoardMember, CardPriority, ListCategory } from "@/types";
 import { BOARD_BACKGROUNDS, type BoardBackgroundPreset } from "./board-background";
 
@@ -19,7 +22,14 @@ export interface BoardDetailToolbarProps {
   activeView: "board" | "calendar" | "planning";
   onViewChange: (view: "board" | "calendar" | "planning") => void;
   backgroundPreset: BoardBackgroundPreset;
+  backgroundUrl?: string | null;
   onBackgroundChange: (preset: BoardBackgroundPreset) => void;
+  onUploadBackground?: (file: File) => Promise<void> | void;
+  onDeleteBackground?: () => Promise<void> | void;
+  onBackgroundValidationError?: (message: string) => void;
+  canManageBackground?: boolean;
+  backgroundDisabledReason?: string;
+  isUpdatingBackground?: boolean;
   searchQuery: string;
   onSearchChange: (query: string) => void;
   archivedListsCount?: number;
@@ -39,7 +49,14 @@ export const BoardDetailToolbar: React.FC<BoardDetailToolbarProps> = ({
   activeView,
   onViewChange,
   backgroundPreset,
+  backgroundUrl,
   onBackgroundChange,
+  onUploadBackground,
+  onDeleteBackground,
+  onBackgroundValidationError,
+  canManageBackground = true,
+  backgroundDisabledReason,
+  isUpdatingBackground = false,
   searchQuery,
   onSearchChange,
   archivedListsCount = 0,
@@ -55,10 +72,25 @@ export const BoardDetailToolbar: React.FC<BoardDetailToolbarProps> = ({
   onToggleSelectionMode,
 }) => {
   const [isFilterOpen, setIsFilterOpen] = React.useState(false);
+  const bgFileInputRef = React.useRef<HTMLInputElement>(null);
   const activeFilterCount = Object.values(filters).filter((value) => Array.isArray(value) ? value.length > 0 : value !== "ALL").length;
 
   const updateFilter = <K extends keyof BoardCardFilters>(key: K, value: BoardCardFilters[K]) => {
     onFiltersChange({ ...filters, [key]: value });
+  };
+
+  const handleBackgroundFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file || !onUploadBackground || !canManageBackground || isUpdatingBackground) return;
+
+    const validationError = validateBoardMediaFile(file);
+    if (validationError) {
+      onBackgroundValidationError?.(validationError);
+      return;
+    }
+
+    void onUploadBackground(file);
   };
 
   return (
@@ -107,26 +139,83 @@ export const BoardDetailToolbar: React.FC<BoardDetailToolbarProps> = ({
 
       {/* 2. Utility Actions: Archived Lists, Search, Filter */}
       <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap">
-        <label className="flex h-8 items-center gap-2 rounded-lg border border-neutral-200/90 bg-white px-2.5 text-xs font-medium text-neutral-600 focus-within:border-primary-500 focus-within:ring-1 focus-within:ring-primary-500">
-          <ImageIcon aria-hidden="true" className="h-3.5 w-3.5 text-neutral-500" />
-          <span className="sr-only">Board background</span>
-          <span aria-hidden="true" className="hidden sm:inline">Background</span>
-          <span
-            aria-hidden="true"
-            className="h-4 w-5 rounded border border-black/10"
-            style={{ background: (BOARD_BACKGROUNDS[backgroundPreset] ?? BOARD_BACKGROUNDS.aurora).swatch }}
-          />
-          <select
-            aria-label="Board background"
-            value={backgroundPreset}
-            onChange={(event) => onBackgroundChange(event.target.value as BoardBackgroundPreset)}
-            className="max-w-24 cursor-pointer bg-transparent text-xs text-neutral-700 outline-none"
+        <div className="flex flex-wrap items-center gap-1.5">
+          <label
+            title={!canManageBackground ? backgroundDisabledReason : undefined}
+            className={`flex h-8 items-center gap-2 rounded-lg border border-neutral-200/90 bg-white px-2.5 text-xs font-medium text-neutral-600 focus-within:border-primary-500 focus-within:ring-1 focus-within:ring-primary-500 ${
+              !canManageBackground || isUpdatingBackground ? "opacity-70" : ""
+            }`}
           >
-            {Object.entries(BOARD_BACKGROUNDS).map(([preset, background]) => (
-              <option key={preset} value={preset}>{background.label}</option>
-            ))}
-          </select>
-        </label>
+            {isUpdatingBackground ? (
+              <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin text-primary-600" />
+            ) : (
+              <ImageIcon aria-hidden="true" className="h-3.5 w-3.5 text-neutral-500" />
+            )}
+            <span className="sr-only">Board background</span>
+            <span aria-hidden="true" className="hidden sm:inline">Background</span>
+            <span
+              aria-hidden="true"
+              className="h-4 w-5 rounded border border-black/10"
+              style={{ background: (BOARD_BACKGROUNDS[backgroundPreset] ?? BOARD_BACKGROUNDS.aurora).swatch }}
+            />
+            <select
+              aria-label="Board background"
+              value={backgroundPreset}
+              disabled={!canManageBackground || isUpdatingBackground}
+              onChange={(event) => onBackgroundChange(event.target.value as BoardBackgroundPreset)}
+              className="max-w-24 cursor-pointer bg-transparent text-xs text-neutral-700 outline-none disabled:cursor-not-allowed"
+            >
+              {Object.entries(BOARD_BACKGROUNDS).map(([preset, background]) => (
+                <option key={preset} value={preset}>{background.label}</option>
+              ))}
+            </select>
+          </label>
+
+          {canManageBackground && onUploadBackground && (
+            <>
+              <input
+                ref={bgFileInputRef}
+                type="file"
+                accept={BOARD_MEDIA_ACCEPT_ATTR}
+                aria-label="Upload background image"
+                className="sr-only"
+                disabled={isUpdatingBackground}
+                onChange={handleBackgroundFileChange}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={isUpdatingBackground}
+                onClick={() => bgFileInputRef.current?.click()}
+                aria-label={backgroundUrl ? "Change background image" : "Upload background image"}
+                title="Upload PNG, JPEG, or WEBP background (max 10 MB)"
+                className="h-8 gap-1.5 rounded-lg border-neutral-200/90 bg-white px-2.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50"
+              >
+                <Upload className="h-3.5 w-3.5 text-neutral-500" aria-hidden="true" />
+                <span className="hidden sm:inline">{backgroundUrl ? "Replace bg" : "Upload bg"}</span>
+              </Button>
+            </>
+          )}
+
+          {canManageBackground && onDeleteBackground && backgroundUrl && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={isUpdatingBackground}
+              onClick={() => {
+                void onDeleteBackground();
+              }}
+              aria-label="Remove background image"
+              title="Remove custom background image"
+              className="h-8 gap-1 rounded-lg border-neutral-200/90 bg-white px-2 text-xs font-medium text-error-600 hover:bg-error-50 hover:text-error-700"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden md:inline">Remove</span>
+            </Button>
+          )}
+        </div>
 
         {/* Archived Lists Counter Pill */}
         <Button

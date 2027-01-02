@@ -190,6 +190,10 @@ describe("BoardDetailPage Workspace Owner Permission & Dependency Access Suite",
       handleDeleteDependency: vi.fn(),
       handleCreateBoardLabel: vi.fn(),
       handleUpdateBoard: vi.fn(),
+      handleUploadBoardCover: vi.fn(),
+      handleDeleteBoardCover: vi.fn(),
+      handleUploadBoardBackground: vi.fn(),
+      handleDeleteBoardBackground: vi.fn(),
     });
   };
 

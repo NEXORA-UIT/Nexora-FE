@@ -285,5 +285,16 @@ describe("board.mapper Suite", () => {
         completionRate: 0,
       });
     });
+
+    it("maps backgroundUrl and backgroundPreset when provided on BoardDto", () => {
+      const result = mapBoardDtoToBoard({
+        ...mockActiveDto,
+        backgroundUrl: "/api/v1/boards/board-uuid-1/background/bg.png",
+        backgroundPreset: "meadow",
+      });
+
+      expect(result.backgroundUrl).toBe("/api/v1/boards/board-uuid-1/background/bg.png");
+      expect(result.backgroundPreset).toBe("meadow");
+    });
   });
 });

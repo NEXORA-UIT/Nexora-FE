@@ -1,5 +1,7 @@
 export type BoardStatus = "active" | "archived";
 
+export type BoardBackgroundPreset = "aurora" | "coast" | "meadow" | "dusk";
+
 export type FunctionalRole =
   | "PM"
   | "BA"
@@ -36,6 +38,8 @@ export interface Board {
   maxVisibleAvatars?: number;
   coverColor?: string | null;
   coverUrl?: string | null;
+  backgroundUrl?: string | null;
+  backgroundPreset?: BoardBackgroundPreset | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -107,6 +111,12 @@ export interface EditBoardModalProps {
   onSubmit: (input: { name: string; description: string | null }) => Promise<void> | void;
   initialName: string;
   initialDescription?: string | null;
+  initialCoverColor?: string | null;
+  initialCoverUrl?: string | null;
+  onUploadCover?: (file: File) => Promise<string | null | void>;
+  onDeleteCover?: () => Promise<void>;
+  isCoverDisabled?: boolean;
+  coverDisabledReason?: string;
   isSubmitting?: boolean;
 }
 

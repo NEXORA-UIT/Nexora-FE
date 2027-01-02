@@ -76,6 +76,9 @@ const ERROR_MESSAGES_BY_CODE: Record<string, string> = {
   TASK_LIMIT_REACHED: "Checklist limit reached: A card can have at most 50 tasks.",
   CARD_LABEL_EXISTS: "This label is already attached to this card.",
   ATTACHMENT_TYPE_INVALID: "Invalid file format. Allowed formats: PDF, DOCX, TXT, PNG, JPG.",
+  BOARD_MEDIA_REQUIRED: "Please select an image file to upload.",
+  BOARD_MEDIA_EMPTY: "The selected file is empty. Please choose a valid image.",
+  UNSUPPORTED_MEDIA_TYPE: "Unsupported image format. Please upload a PNG, JPEG, or WEBP image.",
   PAYLOAD_TOO_LARGE: "File size exceeds 25MB limit.",
   ATTACHMENT_EMPTY: "Attachment file cannot be empty.",
   COMMENT_INVALID: "Comment content must be between 1 and 10,000 characters.",
@@ -99,6 +102,7 @@ const ERROR_MESSAGES_BY_STATUS: Record<number, string> = {
   403: "You do not have permission to perform this action.",
   404: "The requested item could not be found.",
   409: "This action conflicts with the current state. Refresh and try again.",
+  415: "Unsupported image format. Please upload a PNG, JPEG, or WEBP image.",
   429: "Too many requests. Please wait a moment and try again.",
 };
 
