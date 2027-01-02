@@ -51,7 +51,7 @@ export const MyTasksPage: React.FC = () => {
   const dueTodayCount = tasks.filter((task) => isTaskInDateFilter(task, "TODAY", today) && task.statusGroup !== "DONE").length;
 
   return (
-    <main className="space-y-7">
+    <div className="space-y-7">
       <PageHeader
         title="My tasks"
         description="Active cards assigned to you across Boards you can access."
@@ -209,6 +209,6 @@ export const MyTasksPage: React.FC = () => {
           ))}
         </div>
       )}
-    </main>
+    </div>
   );
 };

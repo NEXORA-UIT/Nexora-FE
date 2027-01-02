@@ -49,6 +49,7 @@ describe("QuickNotesPage", () => {
       </MemoryRouter>
     );
 
+    expect(container.querySelector("main")).toBeNull();
     expect(screen.queryByText("Create a Card in")).toBeNull();
     expect(screen.getByText("Bold note").tagName).toBe("STRONG");
     expect(container.querySelector("br")).not.toBeNull();

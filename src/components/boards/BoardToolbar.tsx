@@ -32,16 +32,16 @@ export const BoardToolbar: React.FC<BoardToolbarProps> = ({
   ];
 
   return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
       {/* Search Input */}
-      <div className="relative flex-1 max-w-sm">
+      <div className="relative min-w-[180px] flex-1 lg:max-w-sm">
         <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-neutral-400" />
         <input
           type="text"
           value={searchQuery}
           onChange={(e) => onSearchChange(e.target.value)}
           placeholder="Search boards..."
-          className="h-9 w-full rounded-xl border border-neutral-200/90 bg-neutral-50/60 pl-9 pr-8 text-xs text-neutral-800 placeholder-neutral-400 outline-none transition-all focus:border-primary-500 focus:bg-white focus:ring-1 focus:ring-primary-500/20"
+          className="h-9 w-full rounded-xl border border-neutral-200/90 bg-neutral-50/60 pl-9 pr-8 text-xs text-neutral-800 placeholder-neutral-400 outline-none transition-[background-color,border-color,box-shadow] duration-150 ease-out focus:border-primary-500 focus:bg-white focus:ring-1 focus:ring-primary-500/20"
         />
         {searchQuery && (
           <button
@@ -75,7 +75,7 @@ export const BoardToolbar: React.FC<BoardToolbarProps> = ({
                 <span>{tab.label}</span>
                 <span
                   className={cn(
-                    "ml-1.5 text-[10px]",
+                    "ml-1.5 text-[10px] tabular-nums",
                     isSelected ? "text-primary-600 font-bold" : "text-neutral-400"
                   )}
                 >

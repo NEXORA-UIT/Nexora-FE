@@ -114,11 +114,11 @@ describe("WorkspaceOverviewPanel", () => {
     vi.mocked(useWorkspaceMembership).mockReturnValue(membershipState);
   });
 
-  it("shows workspace details and counts from the loaded workspace, boards, and members", () => {
+  it("shows counts from the loaded workspace, boards, and members without repeating the header hero", () => {
     renderOverview();
 
-    expect(screen.getByRole("heading", { name: "Core Platform" }).className).toMatch(/text-white/);
-    expect(screen.getByText("A shared product workspace.")).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Core Platform" })).toBeNull();
+    expect(screen.queryByText("A shared product workspace.")).toBeNull();
     expect(screen.getByText("Active boards").parentElement?.textContent).toContain("2");
     expect(screen.getByText("Archived boards").parentElement?.textContent).toContain("1");
     expect(screen.getByText("Members").parentElement?.textContent).toContain("2");
@@ -133,18 +133,11 @@ describe("WorkspaceOverviewPanel", () => {
     expect(screen.queryByRole("link", { name: /Legacy Migration/i })).toBeNull();
   });
 
-  it("opens the existing create board flow from the overview", () => {
-    const { onCreateBoardClick } = renderOverview();
-    fireEvent.click(screen.getByRole("button", { name: /Create board/i }));
-
-    expect(onCreateBoardClick).toHaveBeenCalledOnce();
-  });
-
   it("provides a create action when the workspace has no boards", () => {
     const { onCreateBoardClick } = renderOverview([]);
 
     expect(screen.getByText(/No boards in this workspace yet/i)).toBeTruthy();
-    fireEvent.click(screen.getAllByRole("button", { name: /Create board/i })[1]);
+    fireEvent.click(screen.getByRole("button", { name: /Create board/i }));
     expect(onCreateBoardClick).toHaveBeenCalledOnce();
   });
 
