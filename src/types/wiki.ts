@@ -156,3 +156,33 @@ export interface RollbackWikiPageInput {
   targetVersion: number;
   version?: number;
 }
+
+export interface WikiProposalPayload {
+  pageId: string;
+  workspaceId: string;
+  baseVersion: number;
+  title?: string;
+  previousContentMarkdown: string;
+  proposedContentMarkdown: string;
+  diffSummary?: string;
+  linkedCardKeys?: string[];
+  linkedPrUrls?: string[];
+}
+
+export interface WikiProposal {
+  id: string;
+  workspaceId: string | null;
+  boardId: string | null;
+  actionType: "UPDATE_WIKI_PAGE" | string;
+  status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED";
+  summary: string;
+  reason?: string | null;
+  payloadJson: WikiProposalPayload;
+  createdAt: string;
+  decidedAt?: string | null;
+}
+
+export interface WikiProposalDecisionResponse {
+  proposal: WikiProposal;
+  page: WikiPageDetail | null;
+}

@@ -9,6 +9,8 @@ import type {
   WikiPageDetail,
   WikiPageSummary,
   WikiPageVersion,
+  WikiProposal,
+  WikiProposalDecisionResponse,
   WikiSeedResponse,
   WikiTreeResponse,
 } from "@/types/wiki";
@@ -132,7 +134,7 @@ export const wikiApi = {
     id: string;
     status: "QUEUED" | "RUNNING" | "COMPLETED" | "FAILED" | "CANCELLED";
     progress: number;
-    resultJson: { pageId?: string; slug?: string; title?: string } | null;
+    resultJson: { pageId?: string; slug?: string; title?: string; proposalId?: string } | null;
     error: string | null;
   }> {
     const response = await apiClient.get<
@@ -140,10 +142,46 @@ export const wikiApi = {
         id: string;
         status: "QUEUED" | "RUNNING" | "COMPLETED" | "FAILED" | "CANCELLED";
         progress: number;
-        resultJson: { pageId?: string; slug?: string; title?: string } | null;
+        resultJson: { pageId?: string; slug?: string; title?: string; proposalId?: string } | null;
         error: string | null;
       }>
     >(`/jobs/${jobId}`);
+    return response.data.data;
+  },
+
+  async requestAiUpdate(wsId: string, pageId: string): Promise<WikiAsyncJobRef> {
+    const response = await apiClient.post<ApiSuccessResponse<WikiAsyncJobRef>>(
+      `/workspaces/${wsId}/wiki/pages/${pageId}/ai-update`
+    );
+    return response.data.data;
+  },
+
+  async dismissStale(wsId: string, pageId: string): Promise<WikiPageDetail> {
+    const response = await apiClient.post<ApiSuccessResponse<WikiPageDetail>>(
+      `/workspaces/${wsId}/wiki/pages/${pageId}/stale/dismiss`
+    );
+    return response.data.data;
+  },
+
+  async getPageProposals(wsId: string, pageId: string): Promise<WikiProposal[]> {
+    const response = await apiClient.get<ApiSuccessResponse<WikiProposal[]>>(
+      `/workspaces/${wsId}/wiki/pages/${pageId}/proposals`
+    );
+    return response.data.data;
+  },
+
+  async decideProposal(
+    wsId: string,
+    proposalId: string,
+    payload: {
+      decision: "APPROVE" | "REJECT";
+      editedPayload?: { title?: string; proposedContentMarkdown?: string };
+    }
+  ): Promise<WikiProposalDecisionResponse> {
+    const response = await apiClient.post<ApiSuccessResponse<WikiProposalDecisionResponse>>(
+      `/workspaces/${wsId}/wiki/proposals/${proposalId}/decide`,
+      payload
+    );
     return response.data.data;
   },
 };

@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { WikiPageView } from "../WikiPageView";
 import type { WikiPageDetail } from "@/types/wiki";
 
@@ -70,5 +70,93 @@ describe("WikiPageView", () => {
     expect(screen.getByText("Index failed")).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: /Retry index/i }));
     expect(onReindex).toHaveBeenCalledTimes(1);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("shows stale banner with Update with AI and Dismiss only for writers", () => {
+    const onRequestAiUpdate = vi.fn().mockResolvedValueOnce(undefined);
+    const onDismissStale = vi.fn().mockResolvedValueOnce(undefined);
+
+    const { rerender } = render(
+      <WikiPageView
+        page={{
+          ...page,
+          isPotentiallyStale: true,
+          staleReason: "PR #42 changed auth middleware",
+        }}
+        workspaceId="ws-1"
+        scopeLabel="Workspace Wiki"
+        canEdit={false}
+        boards={[]}
+        members={[]}
+        onUpdatePermissions={vi.fn()}
+        onRequestAiUpdate={onRequestAiUpdate}
+        onDismissStale={onDismissStale}
+        onDeleteToTrash={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText(/Possibly outdated/i)).toBeDefined();
+    expect(screen.getByText(/PR #42 changed auth middleware/i)).toBeDefined();
+    expect(screen.queryByRole("button", { name: /Update with AI/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Dismiss$/i })).toBeNull();
+
+    rerender(
+      <WikiPageView
+        page={{
+          ...page,
+          isPotentiallyStale: true,
+          staleReason: "PR #42 changed auth middleware",
+        }}
+        workspaceId="ws-1"
+        scopeLabel="Workspace Wiki"
+        canEdit={true}
+        boards={[]}
+        members={[]}
+        onUpdatePermissions={vi.fn()}
+        onRequestAiUpdate={onRequestAiUpdate}
+        onDismissStale={onDismissStale}
+        onDeleteToTrash={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Update with AI/i }));
+    expect(onRequestAiUpdate).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: /^Dismiss$/i }));
+    expect(onDismissStale).toHaveBeenCalledTimes(1);
+  });
+
+  it("applies and clears citation highlight pulse after 3 seconds", () => {
+    vi.useFakeTimers();
+
+    render(
+      <WikiPageView
+        page={{
+          ...page,
+          contentMarkdown: "## RBAC Policy\nEnforce permissions in SQL.",
+        }}
+        workspaceId="ws-1"
+        scopeLabel="Workspace Wiki"
+        canEdit={false}
+        boards={[]}
+        members={[]}
+        highlightAnchor="rbac-policy"
+        onUpdatePermissions={vi.fn()}
+        onDeleteToTrash={vi.fn()}
+      />
+    );
+
+    const heading = screen.getByText("RBAC Policy");
+    expect(heading.className).toContain("bg-amber-200/70");
+
+    act(() => {
+      vi.advanceTimersByTime(3000);
+    });
+
+    expect(heading.className).not.toContain("bg-amber-200/70");
   });
 });
