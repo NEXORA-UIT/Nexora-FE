@@ -3,6 +3,7 @@ import { AlertCircle, Check, Code2, Heading2, Link2, ListTodo, MessageSquareQuot
 import { ApiError } from "@/apis/client";
 import { Button } from "@/components/ui/button";
 import { SafeMarkdown } from "@/components/ui/SafeMarkdown";
+import { useAuthStore } from "@/stores/auth.store";
 import { getUserFacingApiError } from "@/utils/api-error-message";
 import type { WikiPageDetail, WikiPageSummary } from "@/types/wiki";
 
@@ -80,12 +81,16 @@ export const WikiPageEditor: React.FC<WikiPageEditorProps> = ({
   onSavingChange,
   onReloadLatest,
 }) => {
+  const currentUserId = useAuthStore((state) => state.user?.id ?? "anon");
+  const draftKey = `nexora:wiki:draft:${currentUserId}:${page.workspaceId}:${page.id}:v${page.version}`;
+
   const [title, setTitle] = React.useState(page.title);
   const [content, setContent] = React.useState(page.contentMarkdown);
   const [currentVersion, setCurrentVersion] = React.useState(page.version);
   const [isSaving, setIsSaving] = React.useState(false);
   const [saveState, setSaveState] = React.useState<"idle" | "dirty" | "saved" | "conflict">("idle");
   const [saveError, setSaveError] = React.useState<string | null>(null);
+  const [recoveredDraft, setRecoveredDraft] = React.useState<{ title: string; content: string } | null>(null);
   const [trigger, setTrigger] = React.useState<TriggerState>(null);
   const [activeIndex, setActiveIndex] = React.useState(0);
 
@@ -95,11 +100,14 @@ export const WikiPageEditor: React.FC<WikiPageEditorProps> = ({
   const currentVersionRef = React.useRef(page.version);
   const titleRef = React.useRef(title);
   const contentRef = React.useRef(content);
+  const saveStateRef = React.useRef(saveState);
   const saveInFlightRef = React.useRef(false);
   currentVersionRef.current = currentVersion;
   titleRef.current = title;
   contentRef.current = content;
+  saveStateRef.current = saveState;
 
+  // Check for recovered local draft when opening a page
   React.useEffect(() => {
     setTitle(page.title);
     setContent(page.contentMarkdown);
@@ -107,9 +115,49 @@ export const WikiPageEditor: React.FC<WikiPageEditorProps> = ({
     lastSavedRef.current = { title: page.title, content: page.contentMarkdown };
     setSaveState("idle");
     setSaveError(null);
+    setRecoveredDraft(null);
+    try {
+      const raw = localStorage.getItem(draftKey);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { title?: string; content?: string };
+        if (
+          typeof parsed.content === "string" &&
+          (parsed.content !== page.contentMarkdown || (parsed.title && parsed.title !== page.title))
+        ) {
+          setRecoveredDraft({
+            title: parsed.title || page.title,
+            content: parsed.content,
+          });
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
     // Reset editor only when switching to a different page
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page.id]);
+
+  // Persist unsaved draft to localStorage while dirty
+  React.useEffect(() => {
+    if (saveState !== "dirty" && saveState !== "conflict") return;
+    try {
+      localStorage.setItem(draftKey, JSON.stringify({ title, content }));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [draftKey, title, content, saveState]);
+
+  // Warn on browser close/refresh while unsaved edits exist
+  React.useEffect(() => {
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (saveStateRef.current === "dirty" || saveInFlightRef.current) {
+        event.preventDefault();
+        event.returnValue = "";
+      }
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, []);
 
   React.useEffect(() => {
     if (page.version < currentVersionRef.current) return;
@@ -161,6 +209,11 @@ export const WikiPageEditor: React.FC<WikiPageEditorProps> = ({
           title: updated.title,
           content: updated.contentMarkdown,
         };
+        try {
+          localStorage.removeItem(draftKey);
+        } catch {
+          // Ignore storage errors
+        }
         const hasNewerDraft =
           titleRef.current.trim() !== updated.title || contentRef.current !== updated.contentMarkdown;
         setSaveState(hasNewerDraft ? "dirty" : "saved");
@@ -182,7 +235,7 @@ export const WikiPageEditor: React.FC<WikiPageEditorProps> = ({
         onSavingChange?.(false);
       }
     },
-    [onSave, onSavingChange]
+    [onSave, onSavingChange, draftKey]
   );
 
   React.useEffect(() => {
@@ -191,7 +244,7 @@ export const WikiPageEditor: React.FC<WikiPageEditorProps> = ({
       window.clearTimeout(debounceTimerRef.current);
     }
     debounceTimerRef.current = window.setTimeout(() => {
-          void performSave(title, content, currentVersionRef.current);
+      void performSave(title, content, currentVersionRef.current);
     }, AUTO_SAVE_DEBOUNCE_MS);
     return () => {
       if (debounceTimerRef.current !== null) {
@@ -199,6 +252,20 @@ export const WikiPageEditor: React.FC<WikiPageEditorProps> = ({
       }
     };
   }, [title, content, currentVersion, saveState, performSave]);
+
+  // Flush pending dirty save immediately on unmount (Edit -> Read / page switch)
+  React.useEffect(() => {
+    return () => {
+      if (debounceTimerRef.current !== null) {
+        window.clearTimeout(debounceTimerRef.current);
+      }
+      if (saveStateRef.current === "dirty" && !saveInFlightRef.current) {
+        void performSave(titleRef.current, contentRef.current, currentVersionRef.current);
+      }
+    };
+    // Run cleanup on unmount only
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const detectTrigger = (value: string, cursor: number): TriggerState => {
     const before = value.slice(0, cursor);
@@ -290,25 +357,108 @@ export const WikiPageEditor: React.FC<WikiPageEditorProps> = ({
 
   return (
     <div className="space-y-3">
+      {recoveredDraft && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-700"
+        >
+          <span>Recovered unsaved local draft</span>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => {
+                setTitle(recoveredDraft.title);
+                setContent(recoveredDraft.content);
+                setSaveState("dirty");
+                setRecoveredDraft(null);
+              }}
+              className="h-7 rounded-md bg-[#2563EB] px-2.5 text-xs font-medium text-white hover:bg-blue-700"
+            >
+              Keep draft
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setRecoveredDraft(null);
+                try {
+                  localStorage.removeItem(draftKey);
+                } catch {
+                  // Ignore storage errors
+                }
+              }}
+              className="h-7 rounded-md border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+            >
+              Discard draft
+            </Button>
+          </div>
+        </div>
+      )}
+
       {saveState === "conflict" && (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800"
+          className="space-y-3 rounded-lg border border-amber-200 bg-amber-50/70 p-4 text-xs text-amber-900"
         >
-          <span className="inline-flex items-center gap-1.5 font-medium">
-            <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" />
-            This page was updated elsewhere.
-          </span>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => void onReloadLatest()}
-            className="h-7 gap-1 border-amber-300 bg-white px-2.5 text-xs text-amber-900 hover:bg-amber-100"
-          >
-            <RefreshCw className="h-3 w-3" aria-hidden="true" />
-            Reload latest
-          </Button>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 font-medium">
+              <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" />
+              This page was updated elsewhere (server v{page.version}). Compare before saving.
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  void navigator.clipboard?.writeText(content);
+                }}
+                className="h-7 border-amber-300 bg-white px-2.5 text-xs text-amber-900 hover:bg-amber-100"
+              >
+                Copy my draft
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  void performSave(title, content, page.version);
+                }}
+                className="h-7 border-amber-300 bg-white px-2.5 text-xs text-amber-900 hover:bg-amber-100"
+              >
+                Keep my changes
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => void onReloadLatest()}
+                className="h-7 gap-1 border-amber-300 bg-white px-2.5 text-xs text-amber-900 hover:bg-amber-100"
+              >
+                <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                Load latest version
+              </Button>
+            </div>
+          </div>
+
+          <div className="grid gap-3 md:grid-cols-2">
+            <div className="rounded-md border border-amber-200 bg-white p-2.5">
+              <p className="mb-1 text-[11px] font-medium text-slate-600">Your draft</p>
+              <pre className="max-h-36 overflow-auto whitespace-pre-wrap font-mono text-[11px] text-slate-800">
+                {content}
+              </pre>
+            </div>
+            <div className="rounded-md border border-amber-200 bg-white p-2.5">
+              <p className="mb-1 text-[11px] font-medium text-slate-600">
+                Latest server version v{page.version}
+              </p>
+              <pre className="max-h-36 overflow-auto whitespace-pre-wrap font-mono text-[11px] text-slate-800">
+                {page.contentMarkdown}
+              </pre>
+            </div>
+          </div>
         </div>
       )}
 

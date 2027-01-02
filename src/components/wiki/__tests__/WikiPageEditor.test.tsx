@@ -90,7 +90,7 @@ describe("WikiPageEditor", () => {
     expect(await screen.findByText(/This page was updated elsewhere/i)).toBeDefined();
     expect(textarea.value).toBe("My unsaved draft");
 
-    fireEvent.click(screen.getByRole("button", { name: /Reload latest/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Load latest version/i }));
     expect(onReloadLatest).toHaveBeenCalledTimes(1);
   });
 
