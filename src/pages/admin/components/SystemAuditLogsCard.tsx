@@ -22,14 +22,8 @@ function formatTimestamp(iso: string): string {
 }
 
 function formatActor(item: SystemAuditLogItem): { primary: string; secondary?: string; title?: string } {
-  if (!item.actor) {
-    const raw = item.actorId || "System";
-    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(raw);
-    return isUuid ? { primary: `${raw.slice(0, 8)}…`, title: raw } : { primary: raw };
-  }
-  if (typeof item.actor === "string") {
-    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(item.actor);
-    return isUuid ? { primary: `${item.actor.slice(0, 8)}…`, title: item.actor } : { primary: item.actor };
+  if (!item.actor || typeof item.actor === "string") {
+    return { primary: item.actor || item.actorId || "System" };
   }
   return {
     primary: item.actor.fullName || item.actor.email || item.actor.id,
@@ -215,7 +209,7 @@ export const SystemAuditLogsCard: React.FC = () => {
                         {formatTimestamp(entry.createdAt)}
                       </td>
                       <td className="px-4 py-3" title={actor.title}>
-                        <div className="font-medium text-neutral-900 dark:text-neutral-100">
+                        <div className="max-w-52 select-text break-all font-medium text-neutral-900 dark:text-neutral-100">
                           {actor.primary}
                         </div>
                         {actor.secondary ? (

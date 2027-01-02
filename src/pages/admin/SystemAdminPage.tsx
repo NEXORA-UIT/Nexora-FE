@@ -446,7 +446,7 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({ section = "all
         title={meta.title}
         description={meta.description}
         actions={
-          section !== "audit-logs" && section !== "security" ? (
+          section !== "audit-logs" ? (
             <Button type="button" variant="outline" size="sm" onClick={handleRefreshAll} disabled={isAnyLoading}>
               <RefreshCw className="mr-1.5 h-3.5 w-3.5" strokeWidth={1.5} />
               Refresh
