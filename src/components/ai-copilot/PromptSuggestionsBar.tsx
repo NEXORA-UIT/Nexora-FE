@@ -28,12 +28,12 @@ export const PromptSuggestionsBar: React.FC<PromptSuggestionsBarProps> = ({
   return (
     <div
       className={cn(
-        "flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1.5 px-3 border-t border-neutral-100 bg-neutral-50/50",
+        "flex items-center gap-1.5 overflow-x-auto no-scrollbar border-t border-neutral-100 bg-neutral-50/50 px-2 py-1 sm:px-3 sm:py-1.5",
         className
       )}
     >
-      <span className="text-[11px] font-semibold text-neutral-400 flex items-center gap-1 shrink-0">
-        <Sparkles className="w-3 h-3 text-primary-500" />
+      <span className="hidden shrink-0 items-center gap-1 text-[11px] font-semibold text-neutral-400 sm:flex">
+        <Sparkles className="h-3 w-3 text-primary-500" />
         Suggestions:
       </span>
       {DEFAULT_PROMPT_SUGGESTION_ITEMS.map((item) => (
@@ -41,7 +41,7 @@ export const PromptSuggestionsBar: React.FC<PromptSuggestionsBarProps> = ({
           key={item.id}
           type="button"
           onClick={() => onSelectPrompt(item.prompt)}
-          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs text-neutral-600 bg-white hover:bg-neutral-100 border border-neutral-200/80 rounded-full shrink-0 shadow-xs transition-colors cursor-pointer"
+          className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-neutral-200/80 bg-white px-2 py-0.5 text-[11px] text-neutral-600 shadow-xs transition-colors hover:bg-neutral-100 sm:px-2.5 sm:py-1 sm:text-xs"
         >
           {getIcon(item.iconName)}
           <span>{item.label}</span>

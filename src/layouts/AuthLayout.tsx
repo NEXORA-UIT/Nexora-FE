@@ -39,7 +39,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({ children }) => {
 
       {/* Bottom Footer Bar */}
       <footer className="relative z-10 flex items-center justify-center px-6 py-4 text-xs text-neutral-400 select-none md:px-12 border-t border-neutral-200/50 text-center">
-        <span>© 2025 Nexora Systems Inc. Intelligent Project Workspace.</span>
+        <span>© 2026 Nexora Systems Inc. Intelligent Project Workspace.</span>
       </footer>
     </div>
   );

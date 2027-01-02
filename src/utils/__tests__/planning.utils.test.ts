@@ -254,18 +254,18 @@ describe("planning.utils - getBoardDashboardMetrics", () => {
 });
 
 describe("planning.utils - canUserManageDependencies", () => {
-  it("allows Project Manager (PM / PROJECT_MANAGER) and Owner (OWNER)", () => {
+  it("allows Owner, Project Manager (PM / PROJECT_MANAGER), and Member to match BE write access", () => {
     expect(canUserManageDependencies("PM")).toBe(true);
     expect(canUserManageDependencies("pm")).toBe(true);
     expect(canUserManageDependencies("PROJECT_MANAGER")).toBe(true);
     expect(canUserManageDependencies("project_manager")).toBe(true);
     expect(canUserManageDependencies("OWNER")).toBe(true);
     expect(canUserManageDependencies("owner")).toBe(true);
+    expect(canUserManageDependencies("MEMBER")).toBe(true);
+    expect(canUserManageDependencies("member")).toBe(true);
   });
 
-  it("denies Member, Viewer, or unassigned roles", () => {
-    expect(canUserManageDependencies("MEMBER")).toBe(false);
-    expect(canUserManageDependencies("member")).toBe(false);
+  it("denies Viewer, undefined, or empty roles", () => {
     expect(canUserManageDependencies("VIEWER")).toBe(false);
     expect(canUserManageDependencies("viewer")).toBe(false);
     expect(canUserManageDependencies(undefined)).toBe(false);

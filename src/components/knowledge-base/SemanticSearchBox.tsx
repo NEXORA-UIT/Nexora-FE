@@ -49,7 +49,7 @@ export const SemanticSearchBox: React.FC<SemanticSearchBoxProps> = ({
           onChange={(e) => setQuestion(e.target.value)}
           onKeyDown={handleKeyDown}
           disabled={isLocked}
-          placeholder="Ask any question against your project knowledge (RAG)..."
+          placeholder="Ask about board documents..."
           className="h-11 w-full rounded-2xl border border-neutral-200/90 bg-white pl-10 pr-28 text-xs sm:text-sm text-neutral-900 placeholder:text-neutral-400 shadow-2xs focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 disabled:bg-neutral-50 disabled:text-neutral-400"
         />
         <div className="absolute right-2">

@@ -93,6 +93,18 @@ export const createChatSlice: AiCopilotSliceCreator<ChatSlice> = (set, get) => (
               ),
             }));
           },
+          onReplace: (payload) => {
+            if (!isCurrentChat()) return;
+            streamedText = payload.text;
+            set((state) => ({
+              messages: state.messages.map((msg) =>
+                msg.id === currentAssistantId
+                  ? { ...msg, text: payload.text, isStreaming: true }
+                  : msg
+              ),
+              thinkingStep: "Verifying sources and rewriting response…",
+            }));
+          },
           onDone: (payload) => {
             if (!isCurrentChat()) return;
             const finalText = payload.answer || streamedText;
@@ -106,6 +118,7 @@ export const createChatSlice: AiCopilotSliceCreator<ChatSlice> = (set, get) => (
                       status: payload.status,
                       citations: payload.citations,
                       referencedCards: payload.referencedCards,
+                      githubReferences: payload.githubReferences ?? [],
                       executionSteps: payload.executionSteps,
                       isStreaming: false,
                     }

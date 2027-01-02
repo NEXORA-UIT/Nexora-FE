@@ -159,7 +159,7 @@ describe("Authentication Routes & Flow Tests", () => {
       );
 
       const emailInput = screen.getByLabelText(/Email/i);
-      const passwordInput = screen.getByPlaceholderText("EnterpriseShield2025!");
+      const passwordInput = screen.getByPlaceholderText("Enter your password");
       const submitButton = screen.getByRole("button", { name: /Sign in/i });
 
       fireEvent.change(emailInput, { target: { value: "developer@nexora.io" } });
@@ -191,7 +191,7 @@ describe("Authentication Routes & Flow Tests", () => {
       );
 
       const emailInput = screen.getByLabelText(/Email/i);
-      const passwordInput = screen.getByPlaceholderText("EnterpriseShield2025!");
+      const passwordInput = screen.getByPlaceholderText("Enter your password");
       const submitButton = screen.getByRole("button", { name: /Sign in/i });
 
       fireEvent.change(emailInput, { target: { value: "developer@nexora.io" } });
@@ -221,7 +221,7 @@ describe("Authentication Routes & Flow Tests", () => {
       fireEvent.change(screen.getByLabelText(/Email/i), {
         target: { value: "developer@nexora.io" },
       });
-      fireEvent.change(screen.getByPlaceholderText("EnterpriseShield2025!"), {
+      fireEvent.change(screen.getByPlaceholderText("Enter your password"), {
         target: { value: "Password123!" },
       });
       fireEvent.click(screen.getByRole("button", { name: /Sign in/i }));

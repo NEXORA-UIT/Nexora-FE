@@ -33,4 +33,17 @@ describe("CreateBoardModal", () => {
     });
     expect(screen.queryByText("Không thể tạo Board")).toBeNull();
   });
+
+  it("does not hardcode Core Platform in the modal description", () => {
+    render(
+      <CreateBoardModal
+        isOpen
+        onClose={vi.fn()}
+        onSubmit={vi.fn()}
+        workspaceId="workspace-1"
+        isSubmitting={false}
+      />
+    );
+    expect(screen.queryByText(/Core Platform/i)).toBeNull();
+  });
 });

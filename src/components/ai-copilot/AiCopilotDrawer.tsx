@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   AlertCircle,
@@ -16,12 +16,20 @@ import { useAiCopilotStore } from "@/stores/ai-copilot.store";
 import { useAuthStore } from "@/stores/auth.store";
 import { useWorkspaceStore } from "@/stores/workspace.store";
 import { cn } from "@/lib/utils";
-import type { AiCitation, AiProposalDecision, AiProposalSummary } from "@/types/ai";
+import type {
+  AiCitation,
+  AiProposalDecision,
+  AiProposalFilterStatus,
+  AiProposalSummary,
+} from "@/types/ai";
 import { AiDocumentPreviewDrawer, type AiDocumentPreviewTarget } from "./AiDocumentPreviewDrawer";
+import { BoardProposalsPanel } from "./BoardProposalsPanel";
 import { ChatInputBar } from "./ChatInputBar";
 import { ChatMessageItem } from "./ChatMessageItem";
 import { PromptSuggestionsBar, PromptSuggestionsGrid } from "./PromptSuggestionsBar";
+import { ProposalResolvedChip } from "./ProposalResolvedChip";
 import { ProposalReviewCard } from "./ProposalReviewCard";
+import { partitionConversationProposals } from "./proposal-utils";
 import { useAiProposalRealtime } from "./useAiProposalRealtime";
 
 export interface AiCopilotDrawerProps {
@@ -40,6 +48,8 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({
   const navigate = useNavigate();
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const [previewTarget, setPreviewTarget] = useState<AiDocumentPreviewTarget | null>(null);
+  const [isProposalsPanelOpen, setIsProposalsPanelOpen] = useState(false);
+  const [proposalFilter, setProposalFilter] = useState<AiProposalFilterStatus>("ALL");
 
   const {
     isOpen,
@@ -51,7 +61,11 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({
     thinkingStep,
     chatError,
     aiDisabledMessage,
+    proposalsByBoard,
+    allProposalsByBoard,
     proposalsByConversation,
+    pendingProposalCount,
+    isLoadingProposals,
     decidingProposalIds,
     proposalErrors,
     proposalReplays,
@@ -61,6 +75,7 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({
     startNewConversation,
     setActiveBoardId,
     loadPendingProposals,
+    loadBoardProposals,
     loadBoardProposalMeta,
     decideProposal,
     selectConversation,
@@ -72,20 +87,33 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({
   const { isWorkspaceOwner } = useWorkspaceOwnership(activeWorkspaceId ?? undefined, currentUserId);
   const boardMeta = boardId ? boardMetaByBoard[boardId] : undefined;
 
-  useAiProposalRealtime(isOpen ? boardId : null);
+  useAiProposalRealtime(isOpen || isProposalsPanelOpen ? boardId : null);
 
-  // Sync activeBoardId when drawer opens for a different board
+  // Close the board proposals panel if the user navigates to a different board
   useEffect(() => {
-    if (isOpen && boardId && storeBoardId !== boardId) {
+    setIsProposalsPanelOpen(false);
+    setProposalFilter("ALL");
+  }, [boardId]);
+
+  // Never stack the copilot drawer and proposals panel at the same time
+  useEffect(() => {
+    if (isOpen && isProposalsPanelOpen) {
+      setIsProposalsPanelOpen(false);
+    }
+  }, [isOpen, isProposalsPanelOpen]);
+
+  // Sync activeBoardId when drawer or proposals panel is open for a different board
+  useEffect(() => {
+    if ((isOpen || isProposalsPanelOpen) && boardId && storeBoardId !== boardId) {
       setActiveBoardId(boardId);
     }
-  }, [isOpen, boardId, storeBoardId, setActiveBoardId]);
+  }, [isOpen, isProposalsPanelOpen, boardId, storeBoardId, setActiveBoardId]);
 
   useEffect(() => {
-    if (isOpen && boardId) {
+    if ((isOpen || isProposalsPanelOpen) && boardId) {
       void loadBoardProposalMeta(boardId, { isWorkspaceOwner });
     }
-  }, [isOpen, boardId, isWorkspaceOwner, loadBoardProposalMeta]);
+  }, [isOpen, isProposalsPanelOpen, boardId, isWorkspaceOwner, loadBoardProposalMeta]);
 
   // Auto-scroll to bottom on new messages or thinking change
   useEffect(() => {
@@ -94,7 +122,33 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({
     }
   }, [messages.length, isThinking, isOpen]);
 
-  if (!isOpen) return null;
+  const conversationProposals = useMemo(
+    () =>
+      activeConversationId
+        ? (proposalsByConversation[activeConversationId] ?? [])
+        : [],
+    [activeConversationId, proposalsByConversation]
+  );
+
+  const proposalsById = useMemo(() => {
+    const map = new Map<string, AiProposalSummary>();
+    for (const p of allProposalsByBoard[boardId] ?? []) map.set(p.id, p);
+    for (const p of proposalsByBoard[boardId] ?? []) map.set(p.id, p);
+    for (const p of conversationProposals) map.set(p.id, p);
+    return map;
+  }, [allProposalsByBoard, boardId, conversationProposals, proposalsByBoard]);
+
+  const partitionedProposals = useMemo(
+    () =>
+      partitionConversationProposals(
+        messages,
+        conversationProposals,
+        proposalsById
+      ),
+    [conversationProposals, messages, proposalsById]
+  );
+
+  if (!isOpen && !isProposalsPanelOpen) return null;
 
   const handleSend = (text: string) => {
     void sendMessage(text, boardId);
@@ -116,9 +170,19 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({
     });
   };
 
-  const conversationProposals = activeConversationId
-    ? (proposalsByConversation[activeConversationId] ?? [])
-    : [];
+  const panelSource =
+    allProposalsByBoard[boardId] ?? proposalsByBoard[boardId] ?? [];
+  const panelProposals =
+    proposalFilter === "ALL"
+      ? panelSource
+      : panelSource.filter((p) => p.status === proposalFilter);
+
+  const handleOpenProposalPanel = () => {
+    setProposalFilter("ALL");
+    closeDrawer();
+    setIsProposalsPanelOpen(true);
+    void loadBoardProposals(boardId, "ALL");
+  };
 
   const handleDecideProposal = async (
     proposalId: string,
@@ -137,6 +201,7 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({
 
   const handleRefreshProposals = () => {
     void loadPendingProposals(boardId);
+    void loadBoardProposals(boardId, "ALL");
     void loadBoardProposalMeta(boardId, { force: true, isWorkspaceOwner });
     if (activeConversationId) {
       void selectConversation(activeConversationId, boardId);
@@ -171,21 +236,23 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({
 
   return (
     <>
-      {/* Mobile Backdrop */}
-      <div
-        className="fixed inset-0 z-30 bg-black/20 backdrop-blur-sm sm:hidden"
-        onClick={closeDrawer}
-        aria-hidden="true"
-      />
+      {isOpen && (
+        <>
+          {/* Mobile Backdrop */}
+          <div
+            className="fixed inset-0 z-40 bg-black/20 backdrop-blur-sm sm:hidden"
+            onClick={closeDrawer}
+            aria-hidden="true"
+          />
 
-      {/* Slide-over Drawer Panel */}
-      <aside
-        className={cn(
-          "fixed right-0 top-0 z-40 flex h-full w-full flex-col border-l border-neutral-200/90 bg-white shadow-2xl transition-all duration-300 ease-in-out sm:w-[460px]",
-          className
-        )}
-        aria-label="AI Copilot Drawer"
-      >
+          {/* Slide-over Drawer Panel */}
+          <aside
+            className={cn(
+              "fixed right-0 top-0 z-50 flex h-full w-full flex-col border-l border-neutral-200/90 bg-white shadow-2xl transition-[transform,opacity] duration-300 ease-in-out sm:w-[460px]",
+              className
+            )}
+            aria-label="AI Copilot Drawer"
+          >
         {/* Header */}
         <header className="flex shrink-0 items-center justify-between border-b border-neutral-100 bg-neutral-50/50 px-4 py-3.5">
           <div className="flex min-w-0 items-center gap-2.5">
@@ -263,15 +330,29 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({
                 <ChatMessageItem
                   key={msg.id}
                   message={msg}
+                  proposals={partitionedProposals.byMessageId.get(msg.id) ?? []}
                   renderProposals={renderProposalCards}
+                  onOpenProposalPanel={handleOpenProposalPanel}
                   onSelectCard={onSelectCard}
                   onSelectDoc={handleSelectDoc}
                 />
               ))}
 
-              {conversationProposals.length > 0 && (
-                <div className="rounded-2xl border border-neutral-200/80 bg-white px-3 pb-3 pt-1 shadow-xs">
-                  {renderProposalCards(conversationProposals)}
+              {partitionedProposals.unassignedPending.length > 0 && (
+                <div className="rounded-xl border border-neutral-200/80 bg-white px-3 pb-3 pt-1 shadow-xs">
+                  {renderProposalCards(partitionedProposals.unassignedPending)}
+                </div>
+              )}
+
+              {partitionedProposals.unassignedResolved.length > 0 && (
+                <div className="space-y-1.5">
+                  {partitionedProposals.unassignedResolved.map((proposal) => (
+                    <ProposalResolvedChip
+                      key={proposal.id}
+                      proposal={proposal}
+                      onOpenProposalPanel={handleOpenProposalPanel}
+                    />
+                  ))}
                 </div>
               )}
 
@@ -332,6 +413,31 @@ export const AiCopilotDrawer: React.FC<AiCopilotDrawerProps> = ({
           />
         </div>
       </aside>
+        </>
+      )}
+
+      <BoardProposalsPanel
+        isOpen={isProposalsPanelOpen}
+        onClose={() => setIsProposalsPanelOpen(false)}
+        boardId={boardId}
+        proposals={panelProposals}
+        filterStatus={proposalFilter}
+        isLoading={isLoadingProposals}
+        pendingCount={pendingProposalCount}
+        lists={boardMeta?.lists ?? []}
+        members={boardMeta?.members ?? []}
+        cards={boardMeta?.cards ?? []}
+        canDecide={boardMeta?.canDecide ?? false}
+        roleResolved={boardMeta?.roleResolved ?? false}
+        aiDisabledMessage={aiDisabledMessage}
+        decidingProposalIds={decidingProposalIds}
+        proposalReplays={proposalReplays}
+        proposalErrors={proposalErrors}
+        onFilterChange={setProposalFilter}
+        onRefresh={handleRefreshProposals}
+        onDecide={handleDecideProposal}
+        onOpenCard={onSelectCard}
+      />
 
       <AiDocumentPreviewDrawer
         target={previewTarget}

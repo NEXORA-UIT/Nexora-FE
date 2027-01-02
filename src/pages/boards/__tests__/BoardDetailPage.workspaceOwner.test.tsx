@@ -255,8 +255,8 @@ describe("BoardDetailPage Workspace Owner Permission & Dependency Access Suite",
       expect(workspaceApi.listWorkspaceMembers).toHaveBeenCalledWith("ws-alpha");
     });
 
-    // Both privileges must remain denied
-    expect(screen.queryByRole("button", { name: /Add dependency/i })).toBeNull();
+    // Owner-only attachment delete remains denied; verified board MEMBER retains dependency write (matches BE)
+    expect(screen.getByRole("button", { name: /Add dependency/i })).toBeDefined();
     expect(screen.queryByRole("button", { name: /Delete other_user_spec\.pdf/i })).toBeNull();
   });
 
@@ -280,7 +280,9 @@ describe("BoardDetailPage Workspace Owner Permission & Dependency Access Suite",
       expect(workspaceApi.listWorkspaceMembers).toHaveBeenCalledWith("ws-alpha");
     });
 
-    expect(screen.queryByRole("button", { name: /Add dependency/i })).toBeNull();
+    // Verified board MEMBER may manage dependencies (matches BE requireBoardWriteAccessInTransaction),
+    // but cannot delete another user's attachment.
+    expect(screen.getByRole("button", { name: /Add dependency/i })).toBeDefined();
     expect(screen.queryByRole("button", { name: /Delete other_user_spec\.pdf/i })).toBeNull();
   });
 
@@ -345,7 +347,7 @@ describe("BoardDetailPage Workspace Owner Permission & Dependency Access Suite",
 
     // Context-bound invariant check: Even while Beta fetch is pending, Alpha's owner status is NOT used!
     expect(screen.queryByRole("button", { name: /Delete other_user_spec\.pdf/i })).toBeNull();
-    expect(screen.queryByRole("button", { name: /Add dependency/i })).toBeNull();
+    expect(screen.getByRole("button", { name: /Add dependency/i })).toBeDefined();
   });
 
   it("ensures Owner permissions of User A are NOT reused when switching to User B on the same board", async () => {
@@ -447,9 +449,9 @@ describe("BoardDetailPage Workspace Owner Permission & Dependency Access Suite",
       });
     });
 
-    // Must still remain denied on Beta
+    // Must still remain denied owner attachment delete on Beta
     expect(screen.queryByRole("button", { name: /Delete other_user_spec\.pdf/i })).toBeNull();
-    expect(screen.queryByRole("button", { name: /Add dependency/i })).toBeNull();
+    expect(screen.getByRole("button", { name: /Add dependency/i })).toBeDefined();
   });
 
   it("allows uploader to delete own attachment even when regular MEMBER, but denies other attachments", async () => {
@@ -520,6 +522,67 @@ describe("BoardDetailPage Workspace Owner Permission & Dependency Access Suite",
       expect(screen.getByRole("button", { name: /Add dependency/i })).toBeDefined();
       // PM can also delete attachments per attachment contract
       expect(screen.getByRole("button", { name: /Delete other_user_spec\.pdf/i })).toBeDefined();
+    });
+  });
+
+  it("resolves dependency role strictly by ID when two members share the same fullName (both orders and unresolved role)", async () => {
+    const mockMember = (
+      id: string,
+      role: "PM" | "MEMBER" | "VIEWER"
+    ): BoardDetail["members"][number] => ({
+      id,
+      name: "Target User",
+      initials: "TU",
+      role: role as BoardDetail["members"][number]["role"],
+    });
+
+    // Order 1: PM with identical fullName listed BEFORE current user whose role is VIEWER -> denied
+    const boardPmFirst = createMockBoard("ws-alpha", "MEMBER");
+    boardPmFirst.members = [mockMember("other-pm", "PM"), mockMember("user-target-1", "VIEWER")];
+    setupMockHook(boardPmFirst);
+    vi.spyOn(workspaceApi, "listWorkspaceMembers").mockResolvedValue({
+      items: [createMockMemberDto("ws-alpha", "MEMBER")],
+    });
+
+    const { rerender } = render(
+      <MemoryRouter initialEntries={["/boards/board-101"]}>
+        <Routes>
+          <Route path="/boards/:boardId" element={<BoardDetailPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: /Add dependency/i })).toBeNull();
+    });
+
+    // Order 2: Reversed order (VIEWER before PM with same fullName) -> still denied
+    const boardReversed = createMockBoard("ws-alpha", "MEMBER");
+    boardReversed.members = [mockMember("user-target-1", "VIEWER"), mockMember("other-pm", "PM")];
+    setupMockHook(boardReversed);
+    rerender(
+      <MemoryRouter initialEntries={["/boards/board-101"]}>
+        <Routes>
+          <Route path="/boards/:boardId" element={<BoardDetailPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: /Add dependency/i })).toBeNull();
+    });
+
+    // Order 3: Current user missing from board.members while PM shares fullName -> denied (unresolved role)
+    const boardMissing = createMockBoard("ws-alpha", "MEMBER");
+    boardMissing.members = [mockMember("other-pm", "PM")];
+    setupMockHook(boardMissing);
+    rerender(
+      <MemoryRouter initialEntries={["/boards/board-101"]}>
+        <Routes>
+          <Route path="/boards/:boardId" element={<BoardDetailPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: /Add dependency/i })).toBeNull();
     });
   });
 });
