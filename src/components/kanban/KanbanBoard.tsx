@@ -143,7 +143,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   const canvasBackgroundStyle: React.CSSProperties =
     resolvedBackgroundUrl && !backgroundLoadError
       ? {
-          backgroundImage: `url("${resolvedBackgroundUrl}")`,
+          backgroundImage: `url(${JSON.stringify(resolvedBackgroundUrl)})`,
           backgroundSize: "cover",
           backgroundPosition: "center",
           backgroundRepeat: "no-repeat",

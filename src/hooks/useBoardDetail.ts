@@ -425,7 +425,7 @@ export function useBoardDetail(boardId?: string) {
         const updated = await boardApi.updateBoard(boardId, payload);
         if (requestSessionGeneration !== getAuthSessionGeneration()) return;
         setBoardFromMutation((prev) =>
-          prev
+          prev && prev.id === boardId
             ? {
                 ...prev,
                 name: updated.name,
@@ -445,7 +445,7 @@ export function useBoardDetail(boardId?: string) {
                       ? payload.backgroundPreset
                       : prev.backgroundPreset,
               }
-            : null
+            : prev
         );
       } finally {
         finishBoardMutation();
@@ -463,12 +463,12 @@ export function useBoardDetail(boardId?: string) {
         const media = await boardApi.uploadBoardCover(boardId, file);
         if (requestSessionGeneration !== getAuthSessionGeneration()) return null;
         setBoardFromMutation((prev) =>
-          prev
+          prev && prev.id === boardId
             ? {
                 ...prev,
                 coverUrl: media.coverUrl,
               }
-            : null
+            : prev
         );
         return media.coverUrl;
       } finally {
@@ -486,12 +486,12 @@ export function useBoardDetail(boardId?: string) {
       const media = await boardApi.deleteBoardCover(boardId);
       if (requestSessionGeneration !== getAuthSessionGeneration()) return;
       setBoardFromMutation((prev) =>
-        prev
+        prev && prev.id === boardId
           ? {
               ...prev,
               coverUrl: media.coverUrl,
             }
-          : null
+          : prev
       );
     } finally {
       finishBoardMutation();
@@ -507,13 +507,13 @@ export function useBoardDetail(boardId?: string) {
         const media = await boardApi.uploadBoardBackground(boardId, file);
         if (requestSessionGeneration !== getAuthSessionGeneration()) return null;
         setBoardFromMutation((prev) =>
-          prev
+          prev && prev.id === boardId
             ? {
                 ...prev,
                 backgroundUrl: media.backgroundUrl,
                 backgroundPreset: media.backgroundPreset ?? prev.backgroundPreset,
               }
-            : null
+            : prev
         );
         return media.backgroundUrl;
       } finally {
@@ -531,13 +531,13 @@ export function useBoardDetail(boardId?: string) {
       const media = await boardApi.deleteBoardBackground(boardId);
       if (requestSessionGeneration !== getAuthSessionGeneration()) return;
       setBoardFromMutation((prev) =>
-        prev
+        prev && prev.id === boardId
           ? {
               ...prev,
               backgroundUrl: media.backgroundUrl,
               backgroundPreset: media.backgroundPreset ?? prev.backgroundPreset,
             }
-          : null
+          : prev
       );
     } finally {
       finishBoardMutation();

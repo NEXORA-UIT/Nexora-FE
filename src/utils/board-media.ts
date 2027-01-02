@@ -2,11 +2,7 @@ import { getUserFacingApiError } from "@/utils/api-error-message";
 
 export const MAX_BOARD_MEDIA_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
 
-export const ACCEPTED_BOARD_MEDIA_TYPES = [
-  "image/png",
-  "image/jpeg",
-  "image/webp",
-] as const;
+export const ACCEPTED_BOARD_MEDIA_TYPES = ["image/png", "image/jpeg", "image/webp"] as const;
 
 export const BOARD_MEDIA_ACCEPT_ATTR = ACCEPTED_BOARD_MEDIA_TYPES.join(",");
 
@@ -46,7 +42,7 @@ export function validateBoardMediaFile(file: File): string | null {
   }
 
   const isAcceptedMime = (ACCEPTED_BOARD_MEDIA_TYPES as readonly string[]).includes(mime);
-  if (!isAcceptedMime) {
+  if (!isAcceptedMime && (mime || !/\.(png|jpe?g|webp)$/.test(name))) {
     return "Unsupported image format. Please upload a PNG, JPEG, or WEBP image.";
   }
 
@@ -65,7 +61,7 @@ export function validateBoardMediaFile(file: File): string | null {
  * Checks whether a media URL points to the authenticated backend board media endpoint.
  */
 export function isApiBoardMediaUrl(url: string): boolean {
-  return url.startsWith("/api/v1/boards/");
+  return /^\/api\/v1\/boards\/[\w-]+\/(cover|background)\/[\w-]+[\w.-]*$/.test(url);
 }
 
 /**
@@ -80,5 +76,11 @@ export function stripApiV1Prefix(url: string): string {
  * Checks whether a URL is an external HTTP(S) URL that can be loaded directly.
  */
 export function isExternalHttpUrl(url: string): boolean {
-  return /^https?:\/\//i.test(url);
+  if (!/^https?:\/\//i.test(url) || /["'\\\s]/.test(url)) return false;
+  try {
+    const parsed = new URL(url);
+    return !parsed.username && !parsed.password;
+  } catch {
+    return false;
+  }
 }

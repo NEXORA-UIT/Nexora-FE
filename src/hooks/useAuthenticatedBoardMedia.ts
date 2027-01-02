@@ -12,7 +12,7 @@ export interface AuthenticatedBoardMediaState {
  * Resolves a board cover or background URL safely:
  * - Backend `/api/v1/boards/...` URLs are fetched via `apiClient` (Bearer auth)
  *   as a Blob, converted to an object URL, and revoked on change/unmount.
- * - External `http(s)://`, `blob:`, and `data:` URLs are returned directly.
+ * - External HTTP(S) URLs are returned directly.
  * - Any fetch error falls back to `{ resolvedUrl: null, hasError: true }`.
  */
 export function useAuthenticatedBoardMedia(
@@ -20,7 +20,7 @@ export function useAuthenticatedBoardMedia(
 ): AuthenticatedBoardMediaState {
   const [state, setState] = React.useState<AuthenticatedBoardMediaState>(() => {
     if (!url) return { resolvedUrl: null, isLoading: false, hasError: false };
-    if (isExternalHttpUrl(url) || url.startsWith("blob:") || url.startsWith("data:")) {
+    if (isExternalHttpUrl(url)) {
       return { resolvedUrl: url, isLoading: false, hasError: false };
     }
     return { resolvedUrl: null, isLoading: true, hasError: false };
@@ -32,7 +32,7 @@ export function useAuthenticatedBoardMedia(
       return;
     }
 
-    if (isExternalHttpUrl(url) || url.startsWith("blob:") || url.startsWith("data:")) {
+    if (isExternalHttpUrl(url)) {
       setState({ resolvedUrl: url, isLoading: false, hasError: false });
       return;
     }
@@ -42,25 +42,25 @@ export function useAuthenticatedBoardMedia(
       return;
     }
 
-    let cancelled = false;
+    const controller = new AbortController();
     let objectUrl: string | null = null;
 
     setState({ resolvedUrl: null, isLoading: true, hasError: false });
 
     boardApi
-      .fetchBoardMediaBlob(url)
+      .fetchBoardMediaBlob(url, controller.signal)
       .then((blob) => {
-        if (cancelled) return;
+        if (controller.signal.aborted) return;
         objectUrl = URL.createObjectURL(blob);
         setState({ resolvedUrl: objectUrl, isLoading: false, hasError: false });
       })
       .catch(() => {
-        if (cancelled) return;
+        if (controller.signal.aborted) return;
         setState({ resolvedUrl: null, isLoading: false, hasError: true });
       });
 
     return () => {
-      cancelled = true;
+      controller.abort();
       if (objectUrl) {
         URL.revokeObjectURL(objectUrl);
       }

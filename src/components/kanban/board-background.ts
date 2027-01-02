@@ -49,19 +49,3 @@ export const resolveBoardBackgroundPreset = (
 ): BoardBackgroundPreset => {
   return preset && preset in BOARD_BACKGROUNDS ? preset : DEFAULT_BOARD_BACKGROUND;
 };
-
-const getPreferenceKey = (boardId: string) => `nexora:board-background:${boardId}`;
-
-export const getBoardBackgroundPreference = (boardId: string): BoardBackgroundPreset => {
-  const savedPreset = window.localStorage.getItem(getPreferenceKey(boardId));
-  return savedPreset && savedPreset in BOARD_BACKGROUNDS
-    ? (savedPreset as BoardBackgroundPreset)
-    : DEFAULT_BOARD_BACKGROUND;
-};
-
-export const saveBoardBackgroundPreference = (
-  boardId: string,
-  preset: BoardBackgroundPreset,
-): void => {
-  window.localStorage.setItem(getPreferenceKey(boardId), preset);
-};

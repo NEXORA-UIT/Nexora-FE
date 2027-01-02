@@ -102,7 +102,7 @@ const ERROR_MESSAGES_BY_STATUS: Record<number, string> = {
   403: "You do not have permission to perform this action.",
   404: "The requested item could not be found.",
   409: "This action conflicts with the current state. Refresh and try again.",
-  415: "Unsupported image format. Please upload a PNG, JPEG, or WEBP image.",
+  415: "Unsupported file format.",
   429: "Too many requests. Please wait a moment and try again.",
 };
 

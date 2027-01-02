@@ -100,12 +100,7 @@ describe("EditBoardModal", () => {
     const onSubmit = vi.fn();
 
     render(
-      <EditBoardModal
-        isOpen={true}
-        onClose={vi.fn()}
-        onSubmit={onSubmit}
-        initialName="Old Name"
-      />
+      <EditBoardModal isOpen={true} onClose={vi.fn()} onSubmit={onSubmit} initialName="Old Name" />
     );
 
     const nameInput = screen.getByLabelText(/Board Name/i);
@@ -121,12 +116,7 @@ describe("EditBoardModal", () => {
     const onSubmit = vi.fn();
 
     render(
-      <EditBoardModal
-        isOpen={true}
-        onClose={vi.fn()}
-        onSubmit={onSubmit}
-        initialName="Old Name"
-      />
+      <EditBoardModal isOpen={true} onClose={vi.fn()} onSubmit={onSubmit} initialName="Old Name" />
     );
 
     const nameInput = screen.getByLabelText(/Board Name/i);
@@ -142,12 +132,7 @@ describe("EditBoardModal", () => {
     const onSubmit = vi.fn();
 
     render(
-      <EditBoardModal
-        isOpen={true}
-        onClose={vi.fn()}
-        onSubmit={onSubmit}
-        initialName="Old Name"
-      />
+      <EditBoardModal isOpen={true} onClose={vi.fn()} onSubmit={onSubmit} initialName="Old Name" />
     );
 
     const descInput = screen.getByLabelText(/Description/i);
@@ -161,9 +146,11 @@ describe("EditBoardModal", () => {
 
   it("retains input values and displays error message without closing dialog when onSubmit fails", async () => {
     const onClose = vi.fn();
-    const onSubmit = vi.fn().mockRejectedValueOnce(
-      new ApiError("This workspace is frozen and cannot be modified.", "WORKSPACE_FROZEN", 403)
-    );
+    const onSubmit = vi
+      .fn()
+      .mockRejectedValueOnce(
+        new ApiError("This workspace is frozen and cannot be modified.", "WORKSPACE_FROZEN", 403)
+      );
 
     render(
       <EditBoardModal
@@ -317,4 +304,58 @@ describe("EditBoardModal", () => {
     expect(descInput.value).toBe("Unsaved Description");
     expect(screen.getByRole("button", { name: /Remove Cover/i })).toBeTruthy();
   });
+  it("blocks Escape close while submitting and closes via Escape when idle", async () => {
+    let resolveSubmit!: () => void;
+    const onSubmit = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveSubmit = resolve;
+        })
+    );
+    const onClose = vi.fn();
+
+    render(
+      <EditBoardModal isOpen={true} onClose={onClose} onSubmit={onSubmit} initialName="Board A" />
+    );
+
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.getAttribute("data-state")).toBe("open");
+
+    fireEvent.click(screen.getByRole("button", { name: /Save Changes/i }));
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    fireEvent.submit(dialog.querySelector("form")!);
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+
+    resolveSubmit();
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+
+    // When idle, Escape closes the Radix dialog.
+    onClose.mockClear();
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+it("blocks dismissal while uploading the cover", async () => {
+  const close = vi.fn();
+  const upload = vi.fn(() => new Promise<string>(() => {}));
+  render(
+    <EditBoardModal
+      isOpen
+      onClose={close}
+      onSubmit={vi.fn()}
+      initialName="Test"
+      initialDescription=""
+      onUploadCover={upload}
+    />
+  );
+  fireEvent.change(screen.getByLabelText("Upload board cover"), {
+    target: { files: [new File(["ok"], "pic.png", { type: "image/png" })] },
+  });
+  expect(upload).toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(close).not.toHaveBeenCalled();
 });

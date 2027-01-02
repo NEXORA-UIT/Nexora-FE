@@ -48,11 +48,12 @@ describe("useAuthenticatedBoardMedia", () => {
       expect(result.current.resolvedUrl).toBe("blob:mock-object-url");
     });
 
-    expect(spy).toHaveBeenCalledWith("/api/v1/boards/board-1/cover/key-1.png");
+    expect(spy).toHaveBeenCalledWith("/api/v1/boards/board-1/cover/key-1.png", expect.any(AbortSignal));
     expect(result.current.isLoading).toBe(false);
     expect(result.current.hasError).toBe(false);
 
     unmount();
+    expect(spy.mock.calls[0][1]?.aborted).toBe(true);
     expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:mock-object-url");
   });
 

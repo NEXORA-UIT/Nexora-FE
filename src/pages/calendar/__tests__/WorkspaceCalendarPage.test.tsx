@@ -84,12 +84,13 @@ describe("WorkspaceCalendarPage", () => {
       dispatchEvent: vi.fn(),
     }));
     try {
-      render(
+      const { container } = render(
         <MemoryRouter>
           <WorkspaceCalendarPage />
         </MemoryRouter>
       );
 
+      expect(container.querySelector("main")).toBeNull();
       expect(screen.getByRole("heading", { name: "Workspace calendar" })).toBeDefined();
       const summary = screen.getByRole("region", { name: "Calendar summary" });
       expect(within(summary).getByText("2")).toBeDefined();

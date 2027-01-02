@@ -518,8 +518,8 @@ export const AiAssistantPage: React.FC = () => {
         </div>
 
         {/* Board Context Selector & Actions */}
-        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-          <div className="flex min-w-0 items-center gap-1.5 rounded-xl border border-neutral-200/90 bg-neutral-50 px-2.5 py-1 sm:gap-2 sm:px-3 sm:py-1.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2">
+          <div className="flex min-w-0 max-w-full items-center gap-1.5 rounded-xl border border-neutral-200/90 bg-neutral-50 px-2.5 py-1 sm:gap-2 sm:px-3 sm:py-1.5">
             <Kanban className="h-3.5 w-3.5 shrink-0 text-neutral-500 sm:h-4 sm:w-4" />
             <span className="hidden shrink-0 text-xs font-medium text-neutral-500 sm:inline">
               Board:
@@ -528,7 +528,7 @@ export const AiAssistantPage: React.FC = () => {
               value={currentBoardId}
               onChange={(e) => handleBoardChange(e.target.value)}
               disabled={isLoadingBoards || activeBoards.length === 0}
-              className="max-w-[140px] cursor-pointer truncate bg-transparent pr-1 text-xs font-semibold text-neutral-800 outline-none sm:max-w-none sm:pr-2"
+              className="min-w-0 max-w-[140px] flex-1 cursor-pointer truncate bg-transparent pr-1 text-xs font-semibold text-neutral-800 outline-none sm:max-w-none sm:pr-2"
               aria-label="Select board"
             >
               {activeBoards.length === 0 ? (

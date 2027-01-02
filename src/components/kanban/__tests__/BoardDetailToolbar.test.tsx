@@ -60,7 +60,9 @@ describe("BoardDetailToolbar filters", () => {
       />
     );
     fireEvent.click(screen.getByRole("button", { name: "Filter" }));
-    const labelSelect = screen.getByRole("listbox", { name: "Filter by label" }) as HTMLSelectElement;
+    const labelSelect = screen.getByRole("listbox", {
+      name: "Filter by label",
+    }) as HTMLSelectElement;
     labelSelect.options[0]!.selected = true;
     fireEvent.change(labelSelect);
     expect(onFiltersChange).toHaveBeenCalledWith({ ...filters, labelIds: ["label-1"] });
@@ -166,5 +168,48 @@ describe("BoardDetailToolbar filters", () => {
       (screen.getByRole("combobox", { name: "Board background" }) as HTMLSelectElement).disabled
     ).toBe(true);
     expect(screen.queryByRole("button", { name: /background image/i })).toBeNull();
+  });
+  it("hides Background and Archived lists controls on Calendar and Planning views", () => {
+    const filters: BoardCardFilters = {
+      statusGroup: "ALL",
+      priority: "ALL",
+      assigneeIds: [],
+      dueDate: "ALL",
+      labelIds: [],
+    };
+    const { rerender } = render(
+      <BoardDetailToolbar
+        activeView="calendar"
+        onViewChange={vi.fn()}
+        backgroundPreset="aurora"
+        onBackgroundChange={vi.fn()}
+        searchQuery=""
+        onSearchChange={vi.fn()}
+        filters={filters}
+        onFiltersChange={vi.fn()}
+        members={[]}
+        labels={[]}
+      />
+    );
+    expect(screen.queryByRole("combobox", { name: "Board background" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Archived lists/i })).toBeNull();
+    expect(screen.getByPlaceholderText("Search cards...")).toBeDefined();
+
+    rerender(
+      <BoardDetailToolbar
+        activeView="planning"
+        onViewChange={vi.fn()}
+        backgroundPreset="aurora"
+        onBackgroundChange={vi.fn()}
+        searchQuery=""
+        onSearchChange={vi.fn()}
+        filters={filters}
+        onFiltersChange={vi.fn()}
+        members={[]}
+        labels={[]}
+      />
+    );
+    expect(screen.queryByRole("combobox", { name: "Board background" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Archived lists/i })).toBeNull();
   });
 });

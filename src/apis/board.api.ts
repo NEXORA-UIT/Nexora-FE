@@ -232,6 +232,7 @@ export const boardApi = {
       `/boards/${boardId}/cover`,
       formData,
       {
+        timeout: 120_000,
         headers: {
           "Content-Type": "multipart/form-data",
         },
@@ -265,6 +266,7 @@ export const boardApi = {
       `/boards/${boardId}/background`,
       formData,
       {
+        timeout: 120_000,
         headers: {
           "Content-Type": "multipart/form-data",
         },
@@ -290,10 +292,11 @@ export const boardApi = {
    * Fetches an authenticated board media binary (cover/background) as a Blob.
    * Strips leading `/api/v1` so `apiClient` does not double-prefix.
    */
-  async fetchBoardMediaBlob(mediaUrl: string): Promise<Blob> {
+  async fetchBoardMediaBlob(mediaUrl: string, signal?: AbortSignal): Promise<Blob> {
     const path = stripApiV1Prefix(mediaUrl);
     const response = await apiClient.get<Blob>(path, {
       responseType: "blob",
+      signal,
     });
     return response.data;
   },

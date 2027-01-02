@@ -592,7 +592,7 @@ describe("boardApi Suite", () => {
       expect(apiClient.post).toHaveBeenCalledWith(
         "/boards/board-uuid-1/cover",
         expect.any(FormData),
-        { headers: { "Content-Type": "multipart/form-data" } }
+        { timeout: 120_000, headers: { "Content-Type": "multipart/form-data" } }
       );
       const sentFormData = vi.mocked(apiClient.post).mock.calls[0]![1] as FormData;
       expect(sentFormData.get("file")).toBe(file);
@@ -618,7 +618,7 @@ describe("boardApi Suite", () => {
       expect(apiClient.post).toHaveBeenCalledWith(
         "/boards/board-uuid-1/background",
         expect.any(FormData),
-        { headers: { "Content-Type": "multipart/form-data" } }
+        { timeout: 120_000, headers: { "Content-Type": "multipart/form-data" } }
       );
       const sentFormData = vi.mocked(apiClient.post).mock.calls[0]![1] as FormData;
       expect(sentFormData.get("file")).toBe(file);
