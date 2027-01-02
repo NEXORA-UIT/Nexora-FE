@@ -2,6 +2,7 @@ import * as React from "react";
 import { Loader2, MailPlus, RefreshCw, UserRoundMinus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { useWorkspaceMembership } from "@/hooks";
 import { useAuthStore } from "@/stores/auth.store";
@@ -39,16 +40,25 @@ export const WorkspaceMembersPanel: React.FC<WorkspaceMembersPanelProps> = ({ wo
   } = useWorkspaceMembership(workspace.id);
   const [email, setEmail] = React.useState("");
   const [isSubmitting, setIsSubmitting] = React.useState(false);
+  const [pendingAction, setPendingAction] = React.useState<{
+    title: string;
+    description: string;
+    confirmLabel: string;
+    variant: "default" | "destructive";
+    onConfirm: () => Promise<void>;
+  } | null>(null);
+  const [isConfirming, setIsConfirming] = React.useState(false);
   const isOwner = members.some(
     (member) => member.userId === currentUser?.id && member.role === "OWNER"
   );
 
-  const runAction = async (action: () => Promise<void>, successMessage: string) => {
+  const runAction = async (action: () => Promise<void>, successMessage: string, propagateError = false) => {
     try {
       await action();
       toast.success(successMessage);
     } catch (cause) {
       toast.error(getUserFacingApiError(cause, "Could not complete this action."));
+      if (propagateError) throw cause;
     }
   };
 
@@ -176,14 +186,19 @@ export const WorkspaceMembersPanel: React.FC<WorkspaceMembersPanelProps> = ({ wo
                         type="button"
                         variant="outline"
                         size="sm"
-                        onClick={() => {
-                          if (window.confirm(`Transfer workspace ownership to ${member.user.fullName}?`)) {
-                            void runAction(
-                              () => transferOwner(member.userId),
-                              "Workspace ownership transferred."
-                            );
-                          }
-                        }}
+                        onClick={() =>
+                          setPendingAction({
+                            title: "Transfer ownership?",
+                            description: `Transfer workspace ownership to ${member.user.fullName}?`,
+                            confirmLabel: "Transfer ownership",
+                            variant: "default",
+                            onConfirm: () =>
+                              runAction(
+                                () => transferOwner(member.userId),
+                                "Workspace ownership transferred.", true
+                              ),
+                          })
+                        }
                       >
                         Transfer ownership
                       </Button>
@@ -192,18 +207,19 @@ export const WorkspaceMembersPanel: React.FC<WorkspaceMembersPanelProps> = ({ wo
                         variant="outline"
                         size="sm"
                         aria-label={`Remove ${member.user.fullName} from workspace`}
-                        onClick={() => {
-                          if (
-                            window.confirm(
-                              `Remove ${member.user.fullName} from this workspace? Their access and assignments will be revoked.`
-                            )
-                          ) {
-                            void runAction(
-                              () => removeMember(member.userId),
-                              "Member removed from workspace."
-                            );
-                          }
-                        }}
+                        onClick={() =>
+                          setPendingAction({
+                            title: `Remove ${member.user.fullName}?`,
+                            description: `Remove ${member.user.fullName} from this workspace? Their access and assignments will be revoked.`,
+                            confirmLabel: "Remove",
+                            variant: "destructive",
+                            onConfirm: () =>
+                              runAction(
+                                () => removeMember(member.userId),
+                                "Member removed from workspace.", true
+                              ),
+                          })
+                        }
                       >
                         <UserRoundMinus className="h-3.5 w-3.5" /> Remove
                       </Button>
@@ -250,11 +266,19 @@ export const WorkspaceMembersPanel: React.FC<WorkspaceMembersPanelProps> = ({ wo
                       type="button"
                       variant="outline"
                       size="sm"
-                      onClick={() => {
-                          if (window.confirm(`Cancel the invitation sent to ${invitation.email}?`)) {
-                            void runAction(() => cancelInvitation(invitation.id), "Invitation canceled.");
-                        }
-                      }}
+                      onClick={() =>
+                        setPendingAction({
+                          title: "Cancel invitation?",
+                          description: `Cancel the invitation sent to ${invitation.email}?`,
+                          confirmLabel: "Cancel invitation",
+                          variant: "destructive",
+                          onConfirm: () =>
+                            runAction(
+                              () => cancelInvitation(invitation.id),
+                              "Invitation canceled.", true
+                            ),
+                        })
+                      }
                     >
                       Cancel
                     </Button>
@@ -270,6 +294,27 @@ export const WorkspaceMembersPanel: React.FC<WorkspaceMembersPanelProps> = ({ wo
           </div>
         </>
       )}
+
+      <ConfirmDialog
+        open={Boolean(pendingAction)}
+        onOpenChange={(open) => {
+          if (!open) setPendingAction(null);
+        }}
+        title={pendingAction?.title ?? ""}
+        description={pendingAction?.description ?? ""}
+        confirmLabel={pendingAction?.confirmLabel}
+        variant={pendingAction?.variant}
+        isLoading={isConfirming}
+        onConfirm={async () => {
+          if (!pendingAction) return;
+          setIsConfirming(true);
+          try {
+            await pendingAction.onConfirm();
+          } finally {
+            setIsConfirming(false);
+          }
+        }}
+      />
     </section>
   );
 };

@@ -142,6 +142,7 @@ export const boardApi = {
       rawBody = {
         name: (workspaceIdOrInput.name || workspaceIdOrInput.title || "").trim(),
       };
+      rawBody.templateColumns = workspaceIdOrInput.templateColumns;
       if (workspaceIdOrInput.description !== undefined) {
         rawBody.description = workspaceIdOrInput.description?.trim() || null;
       }
@@ -158,6 +159,7 @@ export const boardApi = {
     const cleanBody: CreateBoardRequest = {
       name: trimmedName,
     };
+    if (rawBody.templateColumns !== undefined) cleanBody.templateColumns = rawBody.templateColumns;
     if (rawBody.description !== undefined) {
       cleanBody.description = rawBody.description?.trim() || null;
     }

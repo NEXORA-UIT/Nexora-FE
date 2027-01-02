@@ -1,6 +1,7 @@
 import React, { Suspense } from "react";
 import { createBrowserRouter, Navigate } from "react-router-dom";
 import { AuthLayout } from "@/layouts/AuthLayout";
+import { HelpLayout } from "@/layouts/HelpLayout";
 import {
   ProtectedRoute,
   PublicOnlyRoute,
@@ -183,8 +184,17 @@ export const router = createBrowserRouter([
         path: ROUTES.PROFILE,
         element: withSuspense(<SettingsPage />),
       },
+    ],
+  },
+
+  // Public Help & Guides Route (accessible signed out or signed in)
+  {
+    path: ROUTES.HELP,
+    element: <HelpLayout />,
+    errorElement: <RouteErrorFallback />,
+    children: [
       {
-        path: ROUTES.HELP,
+        index: true,
         element: withSuspense(<HelpPage />),
       },
     ],

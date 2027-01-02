@@ -1,3 +1,4 @@
+import { useCreateIntent } from "@/hooks/useCreateIntent";
 import * as React from "react";
 import { useNavigate } from "react-router-dom";
 import { FolderArchive, FolderPlus, Plus } from "lucide-react";
@@ -93,6 +94,11 @@ export const BoardsPage: React.FC = () => {
 
   const isLoading = isBoardsLoading || isStoreLoading;
 
+  useCreateIntent("board", !isLoading && !!workspace && verifiedOwnerContext?.workspaceId === workspace.id, () => {
+    if (workspace?.status === "active" && isWorkspaceOwner) setIsCreateOpen(true);
+    else toast.error("Select an active workspace you own to create a board.");
+  });
+  useCreateIntent("workspace", !isLoading, () => setIsCreateWorkspaceOpen(true));
   // Actions for workspace lifecycle
   const handleArchiveWorkspace = async () => {
     if (!workspace) return;
@@ -223,6 +229,7 @@ export const BoardsPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
+      <CreateWorkspaceModal isOpen={isCreateWorkspaceOpen} onClose={()=>setIsCreateWorkspaceOpen(false)}/>
       {/* 1. Workspace Header */}
       <WorkspaceHeader
         workspace={workspace}
@@ -331,7 +338,7 @@ export const BoardsPage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => setIsCreateOpen(true)}
-                        className="focus-visible:outline-hidden group flex min-h-72 flex-col items-center justify-center rounded-2xl border border-dashed border-neutral-300 bg-neutral-50/70 p-6 text-center transition-colors hover:border-primary-300 hover:bg-primary-50/50 focus-visible:ring-2 focus-visible:ring-primary-500"
+                        className="focus-visible:outline-none group flex min-h-72 flex-col items-center justify-center rounded-2xl border border-dashed border-neutral-300 bg-neutral-50/70 p-6 text-center transition-colors hover:border-primary-300 hover:bg-primary-50/50 focus-visible:ring-2 focus-visible:ring-primary-500"
                       >
                         <span className="shadow-xs group-hover:text-primary-600 flex h-11 w-11 items-center justify-center rounded-xl border border-neutral-200 bg-white text-neutral-500 transition-colors group-hover:border-primary-200">
                           <Plus className="h-5 w-5" aria-hidden="true" />
