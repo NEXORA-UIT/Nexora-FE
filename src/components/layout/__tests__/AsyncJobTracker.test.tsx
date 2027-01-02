@@ -94,6 +94,6 @@ describe("AsyncJobTracker", () => {
     await waitFor(() => expect(jobsApi.cancelJob).toHaveBeenCalledWith("job-1"));
 
     fireEvent.click(screen.getByRole("button", { name: /View result/i }));
-    expect(mockNavigate).toHaveBeenCalledWith("/knowledge?pageId=p-42");
+    expect(mockNavigate).toHaveBeenCalledWith("/knowledge/pages/p-42");
   });
 });

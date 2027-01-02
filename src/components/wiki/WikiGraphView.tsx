@@ -1,6 +1,7 @@
 import * as React from "react";
 import {
   ExternalLink,
+  List,
   Network,
   RotateCcw,
   Search,
@@ -89,10 +90,11 @@ function layoutNodes(nodes: WikiGraphNode[]): Map<string, { x: number; y: number
   const wikiNodes = grouped.get("WIKI_PAGE") ?? [];
   wikiNodes.forEach((node, idx) => {
     const angle = (2 * Math.PI * idx) / Math.max(1, wikiNodes.length) - Math.PI / 2;
-    const radius = wikiNodes.length === 1 ? 0 : 105;
+    const rx = wikiNodes.length === 1 ? 0 : Math.min(250, Math.max(155, wikiNodes.length * 36));
+    const ry = wikiNodes.length === 1 ? 0 : Math.min(165, Math.max(125, wikiNodes.length * 28));
     positions.set(node.id, {
-      x: cx + Math.cos(angle) * radius,
-      y: cy + Math.sin(angle) * radius,
+      x: cx + Math.cos(angle) * rx,
+      y: cy + Math.sin(angle) * ry,
     });
   });
 
@@ -103,8 +105,8 @@ function layoutNodes(nodes: WikiGraphNode[]): Map<string, { x: number; y: number
   ];
   outerNodes.forEach((node, idx) => {
     const angle = (2 * Math.PI * idx) / Math.max(1, outerNodes.length) - Math.PI / 4;
-    const rx = Math.min(340, 220 + outerNodes.length * 6);
-    const ry = Math.min(205, 165 + outerNodes.length * 3);
+    const rx = Math.min(355, 250 + outerNodes.length * 6);
+    const ry = Math.min(220, 185 + outerNodes.length * 3);
     positions.set(node.id, {
       x: cx + Math.cos(angle) * rx,
       y: cy + Math.sin(angle) * ry,
@@ -131,6 +133,8 @@ export const WikiGraphView: React.FC<WikiGraphViewProps> = ({
 }) => {
   const [typeFilter, setTypeFilter] = React.useState<NodeTypeFilter>("ALL");
   const [searchQuery, setSearchQuery] = React.useState("");
+  const [needsReviewOnly, setNeedsReviewOnly] = React.useState(false);
+  const [displayMode, setDisplayMode] = React.useState<"graph" | "list">("graph");
   const [selectedNodeId, setSelectedNodeId] = React.useState<string | null>(null);
   const [hoveredNodeId, setHoveredNodeId] = React.useState<string | null>(null);
   const [zoom, setZoom] = React.useState(1);
@@ -142,10 +146,11 @@ export const WikiGraphView: React.FC<WikiGraphViewProps> = ({
   const filteredNodes = React.useMemo(() => {
     return nodes.filter((node) => {
       if (typeFilter !== "ALL" && node.type !== typeFilter) return false;
+      if (needsReviewOnly && !node.isPotentiallyStale) return false;
       if (normalizedQuery && !node.label.toLowerCase().includes(normalizedQuery)) return false;
       return true;
     });
-  }, [nodes, typeFilter, normalizedQuery]);
+  }, [nodes, typeFilter, needsReviewOnly, normalizedQuery]);
 
   const filteredNodeIds = React.useMemo(
     () => new Set(filteredNodes.map((n) => n.id)),
@@ -228,6 +233,7 @@ export const WikiGraphView: React.FC<WikiGraphViewProps> = ({
             />
           </div>
 
+          {displayMode === "graph" && (
           <div className="inline-flex items-center rounded-lg border border-neutral-200 bg-neutral-50 p-0.5">
             <button
               type="button"
@@ -257,34 +263,144 @@ export const WikiGraphView: React.FC<WikiGraphViewProps> = ({
               <RotateCcw className="h-3.5 w-3.5" />
             </button>
           </div>
+          )}
         </div>
       </div>
 
-      {/* Filter Chips */}
-      <div className="flex flex-wrap gap-1.5">
-        {FILTER_OPTIONS.map((opt) => {
-          const active = typeFilter === opt.value;
-          return (
-            <button
-              key={opt.value}
-              type="button"
-              aria-pressed={active}
-              onClick={() => setTypeFilter(opt.value)}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition ${
-                active
-                  ? "border-primary-500 bg-primary-50 text-primary-700"
-                  : "border-neutral-200 bg-white text-neutral-600 hover:bg-neutral-50"
-              }`}
-            >
-              <span>{opt.label}</span>
-              <span className="text-[10px] tabular-nums opacity-75">{countFor(opt.value)}</span>
-            </button>
-          );
-        })}
+      {/* Filter Chips + Needs review + Graph/List toggle */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {FILTER_OPTIONS.map((opt) => {
+            const active = typeFilter === opt.value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setTypeFilter(opt.value)}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition ${
+                  active
+                    ? "border-primary-500 bg-primary-50 text-primary-700"
+                    : "border-neutral-200 bg-white text-neutral-600 hover:bg-neutral-50"
+                }`}
+              >
+                <span>{opt.label}</span>
+                <span className="text-[10px] tabular-nums opacity-75">{countFor(opt.value)}</span>
+              </button>
+            );
+          })}
+
+          <button
+            type="button"
+            aria-pressed={needsReviewOnly}
+            onClick={() => setNeedsReviewOnly((prev) => !prev)}
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition ${
+              needsReviewOnly
+                ? "border-amber-400 bg-amber-50 text-amber-800"
+                : "border-neutral-200 bg-white text-neutral-600 hover:bg-neutral-50"
+            }`}
+          >
+            <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+            Needs review only
+          </button>
+        </div>
+
+        <div
+          role="group"
+          aria-label="Graph view mode"
+          className="inline-flex items-center rounded-lg border border-neutral-200 bg-neutral-100/80 p-0.5"
+        >
+          <button
+            type="button"
+            aria-pressed={displayMode === "graph"}
+            onClick={() => setDisplayMode("graph")}
+            className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs transition ${
+              displayMode === "graph"
+                ? "bg-white font-medium text-neutral-900 shadow-2xs"
+                : "text-neutral-500 hover:text-neutral-800"
+            }`}
+          >
+            <Network className="h-3.5 w-3.5" aria-hidden="true" />
+            Graph
+          </button>
+          <button
+            type="button"
+            aria-pressed={displayMode === "list"}
+            onClick={() => setDisplayMode("list")}
+            className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs transition ${
+              displayMode === "list"
+                ? "bg-white font-medium text-neutral-900 shadow-2xs"
+                : "text-neutral-500 hover:text-neutral-800"
+            }`}
+          >
+            <List className="h-3.5 w-3.5" aria-hidden="true" />
+            List
+          </button>
+        </div>
       </div>
 
-      {/* Canvas + Side Preview */}
+      {/* Canvas or Accessible List View + Side Preview */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        {displayMode === "list" ? (
+          <div
+            className={`rounded-xl border border-neutral-200 bg-white ${
+              selectedNode ? "lg:col-span-8" : "lg:col-span-12"
+            }`}
+          >
+            {filteredNodes.length === 0 ? (
+              <div className="flex h-60 items-center justify-center text-xs text-neutral-400">
+                No graph nodes match your current filter.
+              </div>
+            ) : (
+              <ul className="divide-y divide-neutral-100">
+                {(() => {
+                  const degreeMap = new Map<string, number>();
+                  for (const e of edges) {
+                    degreeMap.set(e.source, (degreeMap.get(e.source) ?? 0) + 1);
+                    degreeMap.set(e.target, (degreeMap.get(e.target) ?? 0) + 1);
+                  }
+                  return filteredNodes.map((node) => {
+                  const meta = NODE_META[node.type];
+                  const degree = degreeMap.get(node.id) ?? 0;
+                  const isSelected = node.id === selectedNodeId;
+                  return (
+                    <li key={node.id}>
+                      <button
+                        type="button"
+                        aria-pressed={isSelected}
+                        onClick={() => setSelectedNodeId(node.id)}
+                        className={`flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-xs transition-colors ${
+                          isSelected ? "bg-blue-50/60" : "hover:bg-neutral-50"
+                        }`}
+                      >
+                        <div className="flex min-w-0 items-center gap-2">
+                          {node.isPotentiallyStale && (
+                            <span
+                              aria-label="Needs review"
+                              className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500"
+                            />
+                          )}
+                          <span className="truncate font-medium text-neutral-900">
+                            {node.label}
+                          </span>
+                          <span
+                            className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium ${meta.badgeClass}`}
+                          >
+                            {meta.label}
+                          </span>
+                        </div>
+                        <span className="shrink-0 tabular-nums text-neutral-400">
+                          {degree} {degree === 1 ? "link" : "links"}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                });
+                })()}
+              </ul>
+            )}
+          </div>
+        ) : (
         <div
           className={`relative overflow-hidden rounded-xl border border-neutral-200 bg-neutral-50/60 ${
             selectedNode ? "lg:col-span-8" : "lg:col-span-12"
@@ -367,7 +483,7 @@ export const WikiGraphView: React.FC<WikiGraphViewProps> = ({
                       }}
                       onMouseEnter={() => setHoveredNodeId(node.id)}
                       onMouseLeave={() => setHoveredNodeId(null)}
-                      className="cursor-pointer focus:outline-none"
+                      className="cursor-pointer focus:outline-none [&:focus-visible_rect]:stroke-[#2563EB] [&:focus-visible_rect]:stroke-[2.5]"
                     >
                       <rect
                         x={-72}
@@ -379,6 +495,17 @@ export const WikiGraphView: React.FC<WikiGraphViewProps> = ({
                         stroke={meta.stroke}
                         strokeWidth={isSelected ? 2.5 : 1.4}
                       />
+                      {node.isPotentiallyStale && (
+                        <circle
+                          cx={62}
+                          cy={-12}
+                          r={5}
+                          fill="#F59E0B"
+                          stroke="#FFFFFF"
+                          strokeWidth={1.5}
+                          aria-label="Needs review"
+                        />
+                      )}
                       <text
                         textAnchor="middle"
                         dominantBaseline="middle"
@@ -395,6 +522,7 @@ export const WikiGraphView: React.FC<WikiGraphViewProps> = ({
             </svg>
           )}
         </div>
+        )}
 
         {/* Side Preview Panel */}
         {selectedNode && (

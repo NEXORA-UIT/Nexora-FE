@@ -643,12 +643,15 @@ export const KnowledgeBasePage: React.FC = () => {
     }
   };
 
-  const handleApproveProposal = async (proposalId: string) => {
+  const handleApproveProposal = async (proposalId: string, editedMarkdown?: string) => {
     if (!resolvedWorkspaceId) return;
     const targetWsId = resolvedWorkspaceId;
     const targetPageId = activeWikiPage?.id;
     await wikiApi.decideProposal(targetWsId, proposalId, {
       decision: "APPROVE",
+      ...(editedMarkdown !== undefined
+        ? { editedPayload: { proposedContentMarkdown: editedMarkdown } }
+        : {}),
     });
     if (targetPageId) {
       const refreshed = await wikiApi.getPage(targetWsId, targetPageId);
@@ -945,7 +948,7 @@ export const KnowledgeBasePage: React.FC = () => {
         onSelectFile={(fileId, boardId) => {
           if (boardId && boardId !== activeBoardId) setActiveBoard(boardId);
           navigate(ROUTES.WIKI_FILES);
-          void openExisting(fileId);
+          void openExisting(fileId, boardId);
         }}
         onSelectCard={(boardId, cardId) => navigate(getBoardDetailRoute(boardId, cardId))}
         onAskAi={(q) => {

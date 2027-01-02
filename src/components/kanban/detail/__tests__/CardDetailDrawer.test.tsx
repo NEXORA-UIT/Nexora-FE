@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
+import { MemoryRouter } from "react-router-dom";
 import { render, screen, fireEvent, act } from "@testing-library/react";
 import { CardDetailDrawer } from "../CardDetailDrawer";
 import type { CardDetailDrawerProps } from "../CardDetailDrawer";
@@ -104,7 +105,7 @@ describe("CardDetailDrawer Component", () => {
       },
     });
 
-    render(<CardDetailDrawer {...props} />);
+    render(<CardDetailDrawer {...props} />, { wrapper: MemoryRouter });
 
     // Code and title
     expect(screen.getByText("NEX-101")).toBeDefined();
@@ -152,7 +153,7 @@ describe("CardDetailDrawer Component", () => {
       isOpen: false,
     });
 
-    const { container } = render(<CardDetailDrawer {...props} />);
+    const { container } = render(<CardDetailDrawer {...props} />, { wrapper: MemoryRouter });
     expect(container.firstChild).toBeNull();
   });
 
@@ -160,7 +161,7 @@ describe("CardDetailDrawer Component", () => {
     vi.useFakeTimers();
     const handleUpdate = vi.fn().mockResolvedValue(undefined);
     const props = createTestProps({ operations: { onUpdate: handleUpdate } });
-    const { rerender } = render(<CardDetailDrawer {...props} />);
+    const { rerender } = render(<CardDetailDrawer {...props} />, { wrapper: MemoryRouter });
     fireEvent.click(screen.getByRole("button", { name: "Edit description" }));
     const description = screen.getByRole("textbox", { name: "Card description" });
     fireEvent.click(screen.getByTitle("Click to edit title"));
@@ -201,8 +202,7 @@ describe("CardDetailDrawer Component", () => {
 
   it("defaults canManageDependencies to false (deny-by-default) when prop is omitted or explicitly false", () => {
     // 1. When canManage is omitted/undefined
-    const { rerender } = render(
-      <CardDetailDrawer
+    const { rerender } = render(<CardDetailDrawer
         {...createTestProps({
           dependencies: {
             canManage: undefined,
@@ -210,13 +210,11 @@ describe("CardDetailDrawer Component", () => {
             onDeleteDependency: vi.fn(),
           },
         })}
-      />
-    );
+      />, { wrapper: MemoryRouter });
     expect(screen.queryByRole("button", { name: /Add dependency/i })).toBeNull();
 
     // 2. When canManage is explicitly false
-    rerender(
-      <CardDetailDrawer
+    rerender(<CardDetailDrawer
         {...createTestProps({
           dependencies: {
             canManage: false,
@@ -224,8 +222,7 @@ describe("CardDetailDrawer Component", () => {
             onDeleteDependency: vi.fn(),
           },
         })}
-      />
-    );
+      />);
     expect(screen.queryByRole("button", { name: /Add dependency/i })).toBeNull();
   });
 
@@ -238,7 +235,7 @@ describe("CardDetailDrawer Component", () => {
       },
     });
 
-    render(<CardDetailDrawer {...props} />);
+    render(<CardDetailDrawer {...props} />, { wrapper: MemoryRouter });
     expect(screen.getByRole("button", { name: /Add dependency/i })).toBeDefined();
   });
 
@@ -269,7 +266,7 @@ describe("CardDetailDrawer Component", () => {
       },
     });
 
-    render(<CardDetailDrawer {...props} />);
+    render(<CardDetailDrawer {...props} />, { wrapper: MemoryRouter });
 
     expect(screen.getByText("NEX-999")).toBeDefined();
     expect(screen.getByText("Live card from backend")).toBeDefined();
@@ -286,7 +283,7 @@ describe("CardDetailDrawer Component", () => {
       },
     });
 
-    render(<CardDetailDrawer {...props} />);
+    render(<CardDetailDrawer {...props} />, { wrapper: MemoryRouter });
 
     expect(screen.getByText("Failed to load comments")).toBeDefined();
     const retryBtn = screen.getByRole("button", { name: /Retry/i });
@@ -303,7 +300,7 @@ describe("CardDetailDrawer Component", () => {
       },
     });
 
-    render(<CardDetailDrawer {...props} />);
+    render(<CardDetailDrawer {...props} />, { wrapper: MemoryRouter });
 
     expect(screen.getByText("Failed to load attachments")).toBeDefined();
     const retryBtn = screen.getByRole("button", { name: /Retry/i });
@@ -333,8 +330,7 @@ describe("CardDetailDrawer Component", () => {
     };
 
     // 1. With isWorkspaceOwner: true, delete button is visible for non-owner's attachment
-    const { rerender } = render(
-      <CardDetailDrawer
+    const { rerender } = render(<CardDetailDrawer
         {...createTestProps({
           card: cardWithAttachment,
           attachments: {
@@ -343,15 +339,13 @@ describe("CardDetailDrawer Component", () => {
             onDeleteAttachment: vi.fn(),
           },
         })}
-      />
-    );
+      />, { wrapper: MemoryRouter });
 
     const deleteBtn = screen.getByRole("button", { name: /Delete document.pdf/i });
     expect(deleteBtn).toBeDefined();
 
     // 2. With isWorkspaceOwner: false and not the uploader, delete button is NOT rendered
-    rerender(
-      <CardDetailDrawer
+    rerender(<CardDetailDrawer
         {...createTestProps({
           card: cardWithAttachment,
           attachments: {
@@ -360,8 +354,7 @@ describe("CardDetailDrawer Component", () => {
             onDeleteAttachment: vi.fn(),
           },
         })}
-      />
-    );
+      />);
     expect(screen.queryByRole("button", { name: /Delete document.pdf/i })).toBeNull();
   });
 
@@ -374,8 +367,7 @@ describe("CardDetailDrawer Component", () => {
     const handleDeleteChecklist = vi.fn();
     const handleRetryTasks = vi.fn();
 
-    render(
-      <CardDetailDrawer
+    render(<CardDetailDrawer
         card={card101}
         isOpen={true}
         onClose={handleClose}
@@ -420,8 +412,7 @@ describe("CardDetailDrawer Component", () => {
           onRetryComments: vi.fn(),
           currentUserId: "user-1",
         }}
-      />
-    );
+      />, { wrapper: MemoryRouter });
 
     // Verify sections render
     expect(screen.getByText("NEX-101")).toBeDefined();
