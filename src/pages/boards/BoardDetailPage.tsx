@@ -8,6 +8,7 @@ import {
   ArchivedListsModal,
   BoardDetailHeader,
   BoardDetailToolbar,
+  BoardListView,
   BoardRealtimeStatus,
   BoardMembersDialog,
   BulkCardActionBar,
@@ -598,7 +599,48 @@ export const BoardDetailPage: React.FC = () => {
             />
 
             {/* Canvas Views */}
-            {activeView === "calendar" ? (
+            {activeView === "list" ? (
+              <div className="min-h-0 flex-1">
+                <BoardListView
+                  boardId={board.id}
+                  lists={filteredLists}
+                  onCardClick={handleSelectCard}
+                  onBulkUpdatePriority={async (cardIds, priority) => {
+                    const cardMap = new Map(allBoardCards.map((c) => [c.id, c]));
+                    const results = await Promise.allSettled(
+                      cardIds.map((id) => {
+                        const target = cardMap.get(id);
+                        return handleUpdateCard(id, {
+                          priority,
+                          updatedAt: target?.updatedAt ?? new Date().toISOString(),
+                        });
+                      })
+                    );
+                    const succeeded = results.filter((r) => r.status === "fulfilled").length;
+                    const failed = results.length - succeeded;
+                    if (succeeded > 0) {
+                      toast.success(`Updated priority for ${succeeded} card(s).`);
+                    }
+                    if (failed > 0) {
+                      toast.error(`Failed to update priority for ${failed} card(s).`);
+                    }
+                  }}
+                  onBulkDelete={async (cardIds) => {
+                    const results = await Promise.allSettled(
+                      cardIds.map((id) => handleDeleteCard(id))
+                    );
+                    const succeeded = results.filter((r) => r.status === "fulfilled").length;
+                    const failed = results.length - succeeded;
+                    if (succeeded > 0) {
+                      toast.success(`Deleted ${succeeded} card(s).`);
+                    }
+                    if (failed > 0) {
+                      toast.error(`Failed to delete ${failed} card(s).`);
+                    }
+                  }}
+                />
+              </div>
+            ) : activeView === "calendar" ? (
               <div className="min-h-0 flex-1">
                 <BoardCalendar
                   lists={filteredLists}
