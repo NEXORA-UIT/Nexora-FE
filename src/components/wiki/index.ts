@@ -6,3 +6,7 @@ export { WikiPermissionPicker, WikiVisibilityBadge } from "./WikiPermissionPicke
 export type { WikiPermissionPickerProps, WikiVisibilityBadgeProps } from "./WikiPermissionPicker";
 export { WikiPageView } from "./WikiPageView";
 export type { WikiPageViewProps } from "./WikiPageView";
+export { WikiPageEditor } from "./WikiPageEditor";
+export type { WikiPageEditorProps } from "./WikiPageEditor";
+export { WikiVersionHistoryDrawer } from "./WikiVersionHistoryDrawer";
+export type { WikiVersionHistoryDrawerProps } from "./WikiVersionHistoryDrawer";

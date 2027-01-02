@@ -1,0 +1,412 @@
+import * as React from "react";
+import { AlertCircle, Check, Code2, Heading2, Link2, ListTodo, MessageSquareQuote, RefreshCw, Save, Hash } from "lucide-react";
+import { ApiError } from "@/apis/client";
+import { Button } from "@/components/ui/button";
+import { SafeMarkdown } from "@/components/ui/SafeMarkdown";
+import { getUserFacingApiError } from "@/utils/api-error-message";
+import type { WikiPageDetail, WikiPageSummary } from "@/types/wiki";
+
+type SlashCommand = {
+  id: string;
+  label: string;
+  description: string;
+  snippet: string;
+  icon: React.ComponentType<{ className?: string }>;
+};
+
+const SLASH_COMMANDS: SlashCommand[] = [
+  {
+    id: "heading",
+    label: "/heading",
+    description: "Insert a section heading",
+    snippet: "## Section title\n",
+    icon: Heading2,
+  },
+  {
+    id: "checklist",
+    label: "/checklist",
+    description: "Insert a task checklist item",
+    snippet: "- [ ] Task item\n",
+    icon: ListTodo,
+  },
+  {
+    id: "code",
+    label: "/code",
+    description: "Insert a fenced code block",
+    snippet: "```ts\n\n```\n",
+    icon: Code2,
+  },
+  {
+    id: "callout",
+    label: "/callout",
+    description: "Insert a callout note",
+    snippet: "> **Note:** ",
+    icon: MessageSquareQuote,
+  },
+  {
+    id: "card",
+    label: "/card",
+    description: "Reference a card key",
+    snippet: "#CARD-",
+    icon: Hash,
+  },
+];
+
+const AUTO_SAVE_DEBOUNCE_MS = 1200;
+
+export interface WikiPageEditorProps {
+  page: WikiPageDetail;
+  allPages: WikiPageSummary[];
+  mode: "edit" | "split";
+  onSave: (payload: {
+    version: number;
+    title: string;
+    contentMarkdown: string;
+  }) => Promise<WikiPageDetail>;
+  onSavingChange?: (isSaving: boolean) => void;
+  onReloadLatest: () => Promise<void>;
+}
+
+type TriggerState =
+  | { kind: "slash"; start: number; query: string }
+  | { kind: "wikilink"; start: number; query: string }
+  | null;
+
+export const WikiPageEditor: React.FC<WikiPageEditorProps> = ({
+  page,
+  allPages,
+  mode,
+  onSave,
+  onSavingChange,
+  onReloadLatest,
+}) => {
+  const [title, setTitle] = React.useState(page.title);
+  const [content, setContent] = React.useState(page.contentMarkdown);
+  const [currentVersion, setCurrentVersion] = React.useState(page.version);
+  const [isSaving, setIsSaving] = React.useState(false);
+  const [saveState, setSaveState] = React.useState<"idle" | "dirty" | "saved" | "conflict">("idle");
+  const [saveError, setSaveError] = React.useState<string | null>(null);
+  const [trigger, setTrigger] = React.useState<TriggerState>(null);
+  const [activeIndex, setActiveIndex] = React.useState(0);
+
+  const textareaRef = React.useRef<HTMLTextAreaElement>(null);
+  const debounceTimerRef = React.useRef<number | null>(null);
+  const lastSavedRef = React.useRef({ title: page.title, content: page.contentMarkdown });
+
+  React.useEffect(() => {
+    setTitle(page.title);
+    setContent(page.contentMarkdown);
+    setCurrentVersion(page.version);
+    lastSavedRef.current = { title: page.title, content: page.contentMarkdown };
+    setSaveState("idle");
+    setSaveError(null);
+  }, [page.id, page.version, page.title, page.contentMarkdown]);
+
+  const performSave = React.useCallback(
+    async (nextTitle: string, nextContent: string, versionToUse: number) => {
+      const trimmedTitle = nextTitle.trim() || "Untitled page";
+      if (
+        trimmedTitle === lastSavedRef.current.title &&
+        nextContent === lastSavedRef.current.content
+      ) {
+        return;
+      }
+
+      setIsSaving(true);
+      onSavingChange?.(true);
+      setSaveError(null);
+      try {
+        const updated = await onSave({
+          version: versionToUse,
+          title: trimmedTitle,
+          contentMarkdown: nextContent,
+        });
+        setCurrentVersion(updated.version);
+        lastSavedRef.current = {
+          title: updated.title,
+          content: updated.contentMarkdown,
+        };
+        setSaveState("saved");
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 409) {
+          setSaveState("conflict");
+          setSaveError("This page was updated elsewhere. Reload latest before saving.");
+        } else {
+          setSaveError(getUserFacingApiError(err, "Failed to save changes."));
+        }
+      } finally {
+        setIsSaving(false);
+        onSavingChange?.(false);
+      }
+    },
+    [onSave, onSavingChange]
+  );
+
+  React.useEffect(() => {
+    if (saveState !== "dirty") return;
+    if (debounceTimerRef.current !== null) {
+      window.clearTimeout(debounceTimerRef.current);
+    }
+    debounceTimerRef.current = window.setTimeout(() => {
+      void performSave(title, content, currentVersion);
+    }, AUTO_SAVE_DEBOUNCE_MS);
+    return () => {
+      if (debounceTimerRef.current !== null) {
+        window.clearTimeout(debounceTimerRef.current);
+      }
+    };
+  }, [title, content, currentVersion, saveState, performSave]);
+
+  const detectTrigger = (value: string, cursor: number): TriggerState => {
+    const before = value.slice(0, cursor);
+    const wikiMatch = before.match(/\[\[([a-zA-Z0-9_-]*)$/);
+    if (wikiMatch) {
+      return {
+        kind: "wikilink",
+        start: cursor - wikiMatch[0].length,
+        query: wikiMatch[1] ?? "",
+      };
+    }
+    const slashMatch = before.match(/(?:^|\s)(\/[a-z]*)$/);
+    if (slashMatch) {
+      return {
+        kind: "slash",
+        start: cursor - slashMatch[1].length,
+        query: slashMatch[1].slice(1),
+      };
+    }
+    return null;
+  };
+
+  const slashItems = React.useMemo(() => {
+    if (trigger?.kind !== "slash") return [];
+    const q = trigger.query.toLowerCase();
+    return SLASH_COMMANDS.filter((cmd) => cmd.id.includes(q) || cmd.label.includes(q));
+  }, [trigger]);
+
+  const wikiItems = React.useMemo(() => {
+    if (trigger?.kind !== "wikilink") return [];
+    const q = trigger.query.toLowerCase();
+    return allPages
+      .filter(
+        (p) =>
+          p.id !== page.id &&
+          (p.title.toLowerCase().includes(q) || p.slug.toLowerCase().includes(q))
+      )
+      .slice(0, 8);
+  }, [trigger, allPages, page.id]);
+
+  const activeItemsCount = trigger?.kind === "slash" ? slashItems.length : wikiItems.length;
+
+  const insertText = (replacement: string) => {
+    const el = textareaRef.current;
+    if (!el || !trigger) return;
+    const cursor = el.selectionStart ?? content.length;
+    const next = content.slice(0, trigger.start) + replacement + content.slice(cursor);
+    setContent(next);
+    setSaveState("dirty");
+    setTrigger(null);
+    setActiveIndex(0);
+    const nextCursor = trigger.start + replacement.length;
+    window.requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(nextCursor, nextCursor);
+    });
+  };
+
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+      event.preventDefault();
+      if (debounceTimerRef.current !== null) window.clearTimeout(debounceTimerRef.current);
+      void performSave(title, content, currentVersion);
+      return;
+    }
+
+    if (!trigger || activeItemsCount === 0) return;
+
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      setActiveIndex((idx) => (idx + 1) % activeItemsCount);
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      setActiveIndex((idx) => (idx - 1 + activeItemsCount) % activeItemsCount);
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      if (trigger.kind === "slash") {
+        const chosen = slashItems[activeIndex];
+        if (chosen) insertText(chosen.snippet);
+      } else {
+        const chosen = wikiItems[activeIndex];
+        if (chosen) insertText(`[[${chosen.slug}]]`);
+      }
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      setTrigger(null);
+    }
+  };
+
+  return (
+    <div className="space-y-3">
+      {saveState === "conflict" && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800"
+        >
+          <span className="inline-flex items-center gap-1.5 font-medium">
+            <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" />
+            This page was updated elsewhere.
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void onReloadLatest()}
+            className="h-7 gap-1 border-amber-300 bg-white px-2.5 text-xs text-amber-900 hover:bg-amber-100"
+          >
+            <RefreshCw className="h-3 w-3" aria-hidden="true" />
+            Reload latest
+          </Button>
+        </div>
+      )}
+
+      {saveError && saveState !== "conflict" && (
+        <p role="alert" className="text-xs font-medium text-error-600">
+          {saveError}
+        </p>
+      )}
+
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <input
+          type="text"
+          value={title}
+          onChange={(e) => {
+            setTitle(e.target.value);
+            setSaveState("dirty");
+          }}
+          aria-label="Wiki page title"
+          className="min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-1 py-1 text-xl font-bold text-neutral-900 focus:border-neutral-300 focus:bg-white focus:outline-none"
+        />
+        <div className="flex items-center gap-2">
+          <span className="text-[11px] text-neutral-400">
+            {isSaving ? (
+              "Saving…"
+            ) : saveState === "saved" ? (
+              <span className="inline-flex items-center gap-1 text-emerald-700">
+                <Check className="h-3 w-3" aria-hidden="true" />
+                Saved
+              </span>
+            ) : (
+              "Type / for commands, [[ to link"
+            )}
+          </span>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={isSaving}
+            onClick={() => {
+              if (debounceTimerRef.current !== null) window.clearTimeout(debounceTimerRef.current);
+              void performSave(title, content, currentVersion);
+            }}
+            className="h-7 gap-1 rounded-lg px-2.5 text-xs"
+          >
+            <Save className="h-3 w-3" aria-hidden="true" />
+            Save
+          </Button>
+        </div>
+      </div>
+
+      <div
+        className={`grid gap-4 ${mode === "split" ? "grid-cols-1 lg:grid-cols-2" : "grid-cols-1"}`}
+      >
+        <div className="relative">
+          <textarea
+            ref={textareaRef}
+            aria-label="Wiki markdown editor"
+            value={content}
+            onChange={(e) => {
+              const nextValue = e.target.value;
+              setContent(nextValue);
+              setSaveState("dirty");
+              setTrigger(detectTrigger(nextValue, e.target.selectionStart ?? nextValue.length));
+              setActiveIndex(0);
+            }}
+            onKeyDown={handleKeyDown}
+            rows={16}
+            placeholder="Write Markdown… Type / for blocks or [[ to link another wiki page."
+            className="min-h-[340px] w-full resize-y rounded-xl border border-neutral-200 bg-neutral-50/40 p-4 font-mono text-xs leading-relaxed text-neutral-900 focus:border-primary-500 focus:bg-white focus:outline-none focus:ring-1 focus:ring-primary-500"
+          />
+
+          {trigger && activeItemsCount > 0 && (
+            <div
+              role="listbox"
+              aria-label={trigger.kind === "slash" ? "Slash commands" : "Wiki page links"}
+              className="absolute left-3 top-12 z-20 w-64 rounded-xl border border-neutral-200 bg-white p-1.5 shadow-lg"
+            >
+              {trigger.kind === "slash"
+                ? slashItems.map((cmd, idx) => {
+                    const Icon = cmd.icon;
+                    return (
+                      <button
+                        key={cmd.id}
+                        type="button"
+                        role="option"
+                        aria-selected={idx === activeIndex}
+                        onClick={() => insertText(cmd.snippet)}
+                        className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs ${
+                          idx === activeIndex
+                            ? "bg-primary-50 text-primary-700"
+                            : "text-neutral-700 hover:bg-neutral-50"
+                        }`}
+                      >
+                        <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <div className="min-w-0">
+                          <div className="font-semibold">{cmd.label}</div>
+                          <div className="truncate text-[10px] text-neutral-500">
+                            {cmd.description}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })
+                : wikiItems.map((item, idx) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      role="option"
+                      aria-selected={idx === activeIndex}
+                      onClick={() => insertText(`[[${item.slug}]]`)}
+                      className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs ${
+                        idx === activeIndex
+                          ? "bg-primary-50 text-primary-700"
+                          : "text-neutral-700 hover:bg-neutral-50"
+                      }`}
+                    >
+                      <Link2 className="h-3.5 w-3.5 shrink-0 text-neutral-400" aria-hidden="true" />
+                      <div className="min-w-0">
+                        <div className="truncate font-semibold">{item.title}</div>
+                        <div className="truncate font-mono text-[10px] text-neutral-400">
+                          {item.slug}
+                        </div>
+                      </div>
+                    </button>
+                  ))}
+            </div>
+          )}
+        </div>
+
+        {mode === "split" && (
+          <div className="min-h-[340px] overflow-y-auto rounded-xl border border-neutral-200 bg-white p-4">
+            <div className="prose prose-sm max-w-none text-neutral-800">
+              {content.trim() ? (
+                <SafeMarkdown content={content} />
+              ) : (
+                <p className="text-xs italic text-neutral-400">Live preview appears here.</p>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

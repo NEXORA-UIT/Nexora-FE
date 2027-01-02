@@ -612,7 +612,7 @@ export const KnowledgeBasePage: React.FC = () => {
         onCloseMobile={() => setIsWikiSidebarOpen(false)}
       />
 
-      <main className="min-w-0 flex-1 space-y-6 px-4 py-5 pb-16 sm:px-6">
+      <div className="min-w-0 flex-1 space-y-6 px-4 py-5 pb-16 sm:px-6">
         {/* Mobile / Tablet Drawer Toggle */}
         <div className="flex items-center justify-between gap-2 lg:hidden">
           <Button
@@ -643,11 +643,42 @@ export const KnowledgeBasePage: React.FC = () => {
         {wikiView.kind === "page" && activeWikiPage && (
           <WikiPageView
             page={activeWikiPage}
+            workspaceId={resolvedWorkspaceId}
+            allPages={[
+              ...workspacePages,
+              ...boardSpaces.flatMap((space) => space.pages),
+            ]}
             scopeLabel={activeWikiScopeLabel}
             canEdit={canEditActiveWikiPage}
             boards={activeBoards.map((b) => ({ id: b.id, name: b.name || b.title }))}
             members={workspaceMembers}
             onUpdatePermissions={handleUpdateWikiPermissions}
+            onSaveContent={async (payload) => {
+              const updated = await wikiApi.updatePage(
+                resolvedWorkspaceId,
+                activeWikiPage.id,
+                payload
+              );
+              setActiveWikiPage((prev) => (prev ? { ...prev, ...updated } : updated));
+              void loadWikiTree(resolvedWorkspaceId);
+              return updated;
+            }}
+            onReindex={async () => {
+              await wikiApi.reindexPage(resolvedWorkspaceId, activeWikiPage.id);
+              setActiveWikiPage((prev) =>
+                prev ? { ...prev, indexStatus: "QUEUED", indexError: null } : prev
+              );
+              toast.success("Re-index queued.");
+            }}
+            onRolledBack={(updated) => {
+              setActiveWikiPage((prev) => (prev ? { ...prev, ...updated } : updated));
+              void loadWikiTree(resolvedWorkspaceId);
+              toast.success(`Restored to v${updated.version}.`);
+            }}
+            onReloadLatest={async () => {
+              const latest = await wikiApi.getPage(resolvedWorkspaceId, activeWikiPage.id);
+              setActiveWikiPage(latest);
+            }}
             onDeleteToTrash={handleDeleteWikiPage}
             onOpenLinkedPage={(pageId) => setWikiView({ kind: "page", pageId })}
           />
@@ -1046,6 +1077,16 @@ export const KnowledgeBasePage: React.FC = () => {
         onDownload={(doc) => void handleDownloadDocument(doc)}
         onRetry={(doc) => void handleRetryDocument(doc)}
         onDelete={(doc) => setDeleteTarget(doc)}
+        onConvertToWikiPage={
+          resolvedWorkspaceId
+            ? (doc) => wikiApi.convertDocumentToPage(resolvedWorkspaceId, doc.id)
+            : undefined
+        }
+        onOpenConvertedPage={(pageId) => {
+          void loadWikiTree(resolvedWorkspaceId);
+          setWikiView({ kind: "page", pageId });
+          toast.success("Document converted to Wiki page.");
+        }}
       />
 
       {/* Shared Delete Confirmation Dialog (used by both Table and Preview Drawer) */}
@@ -1056,7 +1097,7 @@ export const KnowledgeBasePage: React.FC = () => {
         onClose={() => setDeleteTarget(null)}
         onConfirm={() => void handleConfirmDelete()}
       />
-    </main>
+    </div>
     </div>
   );
 };
