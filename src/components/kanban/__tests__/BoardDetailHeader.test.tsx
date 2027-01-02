@@ -30,13 +30,13 @@ describe("BoardDetailHeader", () => {
     expect(screen.getByText("Nexora Team")).toBeTruthy();
   });
 
-  it("opens options dropdown and triggers onEditBoardClick when clicked", async () => {
-    const onEditBoardClick = vi.fn();
+  it("opens options dropdown and triggers onEditBoard when clicked", async () => {
+    const onEditBoard = vi.fn();
     renderWithRouter(
       <BoardDetailHeader
         board={mockBoardDetail}
         canManageBoard={true}
-        onEditBoardClick={onEditBoardClick}
+        onEditBoard={onEditBoard}
       />
     );
 
@@ -47,7 +47,15 @@ describe("BoardDetailHeader", () => {
     expect(editMenuItem).toBeTruthy();
 
     fireEvent.click(editMenuItem);
-    expect(onEditBoardClick).toHaveBeenCalledTimes(1);
+    expect(onEditBoard).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders avatar stack with ring-2 and negative spacing without border clipping", () => {
+    renderWithRouter(<BoardDetailHeader board={mockBoardDetail} />);
+    const avatar = screen.getByLabelText("Alice");
+    expect(avatar.className).toContain("ring-2");
+    expect(avatar.className).not.toContain("border-2");
+    expect(avatar.parentElement?.className).toContain("-space-x-1.5");
   });
 
   it("disables Edit Board Details menu item when isEditDisabled is true", async () => {

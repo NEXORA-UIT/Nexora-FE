@@ -1,13 +1,5 @@
 import * as React from "react";
-import {
-  ArrowUpDown,
-  ArrowUp,
-  ArrowDown,
-  Calendar as CalendarIcon,
-  Layers,
-  Trash2,
-  X,
-} from "lucide-react";
+import { ArrowUpDown, ArrowUp, ArrowDown, Calendar as CalendarIcon, Layers } from "lucide-react";
 import { CardPriorityBadge } from "./CardPriorityBadge";
 import { cn } from "@/lib/utils";
 import type { KanbanCard, KanbanList, CardPriority } from "@/types";
@@ -16,8 +8,9 @@ export interface BoardListViewProps {
   boardId?: string;
   lists: KanbanList[];
   onCardClick: (card: KanbanCard) => void;
-  onBulkUpdatePriority?: (cardIds: string[], priority: CardPriority) => Promise<void>;
-  onBulkDelete?: (cardIds: string[]) => Promise<void>;
+  selectedIds: ReadonlySet<string>;
+  onSelect?: (ids: Iterable<string>) => void;
+  isSubmitting: boolean;
 }
 
 type SortKey = "title" | "status" | "priority" | "dueDate";
@@ -27,6 +20,7 @@ interface ListViewRow {
   card: KanbanCard;
   listId: string;
   listName: string;
+  category: KanbanList["category"];
 }
 
 const PRIORITY_RANK: Record<CardPriority, number> = {
@@ -46,19 +40,18 @@ function formatShortDate(iso?: string | null): string {
 export const BoardListView: React.FC<BoardListViewProps> = ({
   lists,
   onCardClick,
-  onBulkUpdatePriority,
-  onBulkDelete,
+  selectedIds,
+  onSelect,
+  isSubmitting,
 }) => {
   const [sortKey, setSortKey] = React.useState<SortKey>("status");
   const [sortDir, setSortDir] = React.useState<SortDirection>("asc");
-  const [selectedIds, setSelectedIds] = React.useState<Set<string>>(() => new Set());
-  const [isBulkBusy, setIsBulkBusy] = React.useState(false);
 
   const rows = React.useMemo<ListViewRow[]>(() => {
     const all: ListViewRow[] = [];
     for (const list of lists) {
       for (const card of list.cards) {
-        all.push({ card, listId: list.id, listName: list.name });
+        all.push({ card, listId: list.id, listName: list.name, category: list.category });
       }
     }
 
@@ -88,45 +81,15 @@ export const BoardListView: React.FC<BoardListViewProps> = ({
 
   const allSelected = rows.length > 0 && rows.every((r) => selectedIds.has(r.card.id));
 
-  const toggleSelectAll = () => {
-    if (allSelected) {
-      setSelectedIds(new Set());
-    } else {
-      setSelectedIds(new Set(rows.map((r) => r.card.id)));
-    }
-  };
-
+  const toggleSelectAll = () =>
+    onSelect?.(
+      allSelected ? [] : rows.filter((r) => r.card.status === "ACTIVE").map((r) => r.card.id)
+    );
   const toggleSelect = (cardId: string) => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(cardId)) next.delete(cardId);
-      else next.add(cardId);
-      return next;
-    });
+    const next = new Set(selectedIds);
+    if (!next.delete(cardId)) next.add(cardId);
+    onSelect?.(next);
   };
-
-  const handleBulkPriority = async (priority: CardPriority) => {
-    if (!onBulkUpdatePriority || selectedIds.size === 0) return;
-    setIsBulkBusy(true);
-    try {
-      await onBulkUpdatePriority(Array.from(selectedIds), priority);
-      setSelectedIds(new Set());
-    } finally {
-      setIsBulkBusy(false);
-    }
-  };
-
-  const handleBulkDelete = async () => {
-    if (!onBulkDelete || selectedIds.size === 0) return;
-    setIsBulkBusy(true);
-    try {
-      await onBulkDelete(Array.from(selectedIds));
-      setSelectedIds(new Set());
-    } finally {
-      setIsBulkBusy(false);
-    }
-  };
-
   const toggleSort = (key: SortKey) => {
     if (sortKey === key) {
       setSortDir((prev) => (prev === "asc" ? "desc" : "asc"));
@@ -139,9 +102,9 @@ export const BoardListView: React.FC<BoardListViewProps> = ({
   const renderSortIcon = (key: SortKey) => {
     if (sortKey !== key) return <ArrowUpDown className="h-3.5 w-3.5 text-neutral-400" />;
     return sortDir === "asc" ? (
-      <ArrowUp className="h-3.5 w-3.5 text-primary-600" />
+      <ArrowUp className="text-primary-600 h-3.5 w-3.5" />
     ) : (
-      <ArrowDown className="h-3.5 w-3.5 text-primary-600" />
+      <ArrowDown className="text-primary-600 h-3.5 w-3.5" />
     );
   };
 
@@ -167,10 +130,11 @@ export const BoardListView: React.FC<BoardListViewProps> = ({
                 <th className="w-10 px-3 py-2.5">
                   <input
                     type="checkbox"
+                    disabled={!onSelect || isSubmitting}
                     checked={allSelected}
                     onChange={toggleSelectAll}
                     aria-label="Select all cards"
-                    className="h-3.5 w-3.5 rounded border-neutral-300 text-primary-600 focus:ring-primary-500"
+                    className="text-primary-600 h-3.5 w-3.5 rounded border-neutral-300 focus:ring-primary-500"
                   />
                 </th>
                 <th
@@ -245,12 +209,12 @@ export const BoardListView: React.FC<BoardListViewProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-neutral-100">
-              {rows.map(({ card, listName }) => {
+              {rows.map(({ card, listName, category }) => {
                 const isSelected = selectedIds.has(card.id);
                 const isOverdue =
                   Boolean(card.dueDate) &&
                   new Date(card.dueDate!).getTime() < Date.now() &&
-                  listName.trim().toLowerCase() !== "done";
+                  category !== "DONE";
 
                 return (
                   <tr
@@ -269,10 +233,11 @@ export const BoardListView: React.FC<BoardListViewProps> = ({
                     >
                       <input
                         type="checkbox"
+                        disabled={!onSelect || isSubmitting || card.status !== "ACTIVE"}
                         checked={isSelected}
                         onChange={() => toggleSelect(card.id)}
                         aria-label={`Select ${card.title}`}
-                        className="h-3.5 w-3.5 rounded border-neutral-300 text-primary-600 focus:ring-primary-500"
+                        className="text-primary-600 h-3.5 w-3.5 rounded border-neutral-300 focus:ring-primary-500"
                       />
                     </td>
                     <td className="px-3 py-2.5">
@@ -324,64 +289,6 @@ export const BoardListView: React.FC<BoardListViewProps> = ({
           </table>
         </div>
       </div>
-
-      {/* Floating Bulk Action Bar */}
-      {selectedIds.size > 0 && (
-        <div
-          role="region"
-          aria-label="Bulk actions"
-          className="fixed bottom-5 left-1/2 z-40 flex -translate-x-1/2 flex-wrap items-center gap-2 rounded-xl border border-neutral-200 bg-neutral-900 px-4 py-2.5 text-xs text-white shadow-xl"
-        >
-          <span className="font-semibold tabular-nums">
-            {selectedIds.size} selected
-          </span>
-          <span className="h-4 w-px bg-neutral-700" />
-          {onBulkUpdatePriority && (
-            <label className="flex items-center gap-1.5">
-              <span className="text-neutral-400">Priority:</span>
-              <select
-                disabled={isBulkBusy}
-                defaultValue=""
-                onChange={(e) => {
-                  const val = e.target.value as CardPriority | "";
-                  if (val) {
-                    void handleBulkPriority(val);
-                    e.target.value = "";
-                  }
-                }}
-                aria-label="Change priority for selected cards"
-                className="rounded-md border border-neutral-700 bg-neutral-800 px-2 py-1 text-xs text-white focus:border-primary-500 focus:outline-none"
-              >
-                <option value="">Set...</option>
-                <option value="LOW">Low</option>
-                <option value="MEDIUM">Medium</option>
-                <option value="HIGH">High</option>
-                <option value="URGENT">Urgent</option>
-              </select>
-            </label>
-          )}
-          {onBulkDelete && (
-            <button
-              type="button"
-              disabled={isBulkBusy}
-              onClick={() => void handleBulkDelete()}
-              className="inline-flex items-center gap-1 rounded-md border border-rose-500/40 bg-rose-600/20 px-2.5 py-1 font-medium text-rose-200 transition-colors hover:bg-rose-600/40 disabled:opacity-50"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              <span>Delete</span>
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => setSelectedIds(new Set())}
-            aria-label="Clear selection"
-            className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-neutral-300 transition-colors hover:bg-neutral-800 hover:text-white"
-          >
-            <X className="h-3.5 w-3.5" />
-            <span>Clear</span>
-          </button>
-        </div>
-      )}
     </>
   );
 };

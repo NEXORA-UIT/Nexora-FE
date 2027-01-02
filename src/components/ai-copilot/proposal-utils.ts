@@ -31,6 +31,7 @@ export interface ProposalDraftItem {
 }
 
 export interface ProposalDraft {
+  updateFields?: Record<string, unknown>;
   actionType: string;
   collectionKey: "items" | "cards" | "tasks" | "dependsOnCardIds" | "links" | null;
   rootCardId: string;
@@ -97,9 +98,7 @@ function readReason(obj: Record<string, unknown> | null | undefined): string | n
 
 function readWarning(obj: Record<string, unknown> | null | undefined): string | null {
   if (!obj) return null;
-  return (
-    asNonEmptyString(obj.assignmentWarning) ?? asNonEmptyString(obj.assignment_warning)
-  );
+  return asNonEmptyString(obj.assignmentWarning) ?? asNonEmptyString(obj.assignment_warning);
 }
 
 function createEmptyItem(key: string): ProposalDraftItem {
@@ -197,8 +196,7 @@ export function extractProposalMeta(
 ): { reason: string | null; assignmentWarning: string | null; isExpired: boolean } {
   const payload = isRecord(proposal.payloadJson) ? proposal.payloadJson : null;
   const reason = asNonEmptyString(proposal.reason) ?? readReason(payload);
-  const assignmentWarning =
-    asNonEmptyString(proposal.assignmentWarning) ?? readWarning(payload);
+  const assignmentWarning = asNonEmptyString(proposal.assignmentWarning) ?? readWarning(payload);
   const expiresAtMs = proposal.expiresAt ? Date.parse(proposal.expiresAt) : Number.NaN;
   const isExpired =
     proposal.status === "EXPIRED" ||
@@ -276,26 +274,25 @@ function serializeDraftPayload(draft: ProposalDraft): Record<string, unknown> | 
     }
     case "UPDATE_CARD": {
       const item = draft.items[0];
-      const out: Record<string, unknown> = { cardId: draft.rootCardId };
-      if (item?.title) out.title = item.title.trim();
-      if (item?.description !== undefined && item.description !== "") out.description = item.description;
+      const out: Record<string, unknown> = { ...draft.updateFields, cardId: draft.rootCardId };
+      if (item?.title.trim()) out.title = item.title.trim();
+      if (item?.description || "description" in out) out.description = item?.description || null;
       if (item?.priority) out.priority = item.priority;
-      if (item?.dueDate) out.dueDate = item.dueDate;
+      if (
+        !["title", "description", "priority", "labelIds", "toggleTaskIds"].some((key) => key in out)
+      )
+        return null;
       return out;
     }
     case "ADD_CARD_COMMENT": {
       const item = draft.items[0];
-      return {
-        cardId: draft.rootCardId,
-        content: item?.description ?? "",
-      };
+      return item?.description.trim()
+        ? { cardId: draft.rootCardId, content: item.description.trim() }
+        : null;
     }
     case "CREATE_QUICK_NOTE": {
       const item = draft.items[0];
-      return {
-        title: item?.title.trim() ?? "",
-        content: item?.description ?? "",
-      };
+      return item?.description.trim() ? { content: item.description.trim() } : null;
     }
     case "ARCHIVE_CARD": {
       return {
@@ -327,10 +324,10 @@ export function buildInitialDraft(
       isBatch = true;
       const hasItems = Array.isArray(payload.items);
       collectionKey = hasItems ? "items" : Array.isArray(payload.cards) ? "cards" : "items";
-      const rows = (Array.isArray(payload[collectionKey]) ? payload[collectionKey] : []) as unknown[];
-      items = rows
-        .filter(isRecord)
-        .map((row, idx) => mapCardRecordToItem(`batch-${idx}`, row));
+      const rows = (
+        Array.isArray(payload[collectionKey]) ? payload[collectionKey] : []
+      ) as unknown[];
+      items = rows.filter(isRecord).map((row, idx) => mapCardRecordToItem(`batch-${idx}`, row));
       break;
     }
     case "BREAKDOWN_CARD_TASKS": {
@@ -407,8 +404,7 @@ export function buildInitialDraft(
         items = payload.links.filter(isRecord).map((row, idx) => ({
           ...createEmptyItem(`link-${idx}`),
           cardId: typeof row.cardId === "string" ? row.cardId : "",
-          dependsOnCardId:
-            typeof row.dependsOnCardId === "string" ? row.dependsOnCardId : "",
+          dependsOnCardId: typeof row.dependsOnCardId === "string" ? row.dependsOnCardId : "",
         }));
       } else {
         collectionKey = "dependsOnCardIds";
@@ -486,6 +482,14 @@ export function buildInitialDraft(
   }
 
   const draft: ProposalDraft = {
+    updateFields:
+      actionType === "UPDATE_CARD"
+        ? Object.fromEntries(
+            ["labelIds", "toggleTaskIds", "expectedUpdatedAt", "description"]
+              .filter((key) => key in payload)
+              .map((key) => [key, payload[key]])
+          )
+        : undefined,
     actionType,
     collectionKey,
     rootCardId,
@@ -520,10 +524,16 @@ export function formatDecisionResult(
     return { summary: "Proposal rejected. No board changes were made.", primaryCardId: null };
   }
 
+  if (actionType === "CREATE_QUICK_NOTE" && isRecord(result.quickNote))
+    return { summary: "Quick note created.", primaryCardId: null };
+  if (actionType === "ADD_CARD_COMMENT" && isRecord(result.comment))
+    return { summary: "Comment added.", primaryCardId: asNonEmptyString(result.comment.cardId) };
   if (isRecord(result.card)) {
     const id = asNonEmptyString(result.card.id);
     const key = asNonEmptyString(result.card.cardKey);
     const title = asNonEmptyString(result.card.title);
+    if (actionType === "UPDATE_CARD") return { summary: "Card updated.", primaryCardId: id };
+    if (actionType === "ARCHIVE_CARD") return { summary: "Card archived.", primaryCardId: id };
     if (actionType === "CREATE_CARD") {
       return {
         summary: `Created ${key ? `${key}: ` : ""}${title ?? "card"}`.trim(),

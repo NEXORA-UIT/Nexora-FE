@@ -262,7 +262,7 @@ export const BoardDetailPage: React.FC = () => {
   const bulkSelection = useBulkCardSelection({
     boardId: board?.id,
     lists: filteredLists,
-    enabled: canBulkManage && activeView === "board",
+    enabled: canBulkManage && (activeView === "board" || activeView === "list"),
     isSubmitting: isBulkSubmitting,
   });
   const unassignableMembers = React.useMemo(() => {
@@ -605,39 +605,9 @@ export const BoardDetailPage: React.FC = () => {
                   boardId={board.id}
                   lists={filteredLists}
                   onCardClick={handleSelectCard}
-                  onBulkUpdatePriority={async (cardIds, priority) => {
-                    const cardMap = new Map(allBoardCards.map((c) => [c.id, c]));
-                    const results = await Promise.allSettled(
-                      cardIds.map((id) => {
-                        const target = cardMap.get(id);
-                        return handleUpdateCard(id, {
-                          priority,
-                          updatedAt: target?.updatedAt ?? new Date().toISOString(),
-                        });
-                      })
-                    );
-                    const succeeded = results.filter((r) => r.status === "fulfilled").length;
-                    const failed = results.length - succeeded;
-                    if (succeeded > 0) {
-                      toast.success(`Updated priority for ${succeeded} card(s).`);
-                    }
-                    if (failed > 0) {
-                      toast.error(`Failed to update priority for ${failed} card(s).`);
-                    }
-                  }}
-                  onBulkDelete={async (cardIds) => {
-                    const results = await Promise.allSettled(
-                      cardIds.map((id) => handleDeleteCard(id))
-                    );
-                    const succeeded = results.filter((r) => r.status === "fulfilled").length;
-                    const failed = results.length - succeeded;
-                    if (succeeded > 0) {
-                      toast.success(`Deleted ${succeeded} card(s).`);
-                    }
-                    if (failed > 0) {
-                      toast.error(`Failed to delete ${failed} card(s).`);
-                    }
-                  }}
+                  selectedIds={bulkSelection.selectedIds}
+                  onSelect={canBulkManage && !isEditDisabled ? bulkSelection.setSelectedIds : undefined}
+                  isSubmitting={isBulkSubmitting}
                 />
               </div>
             ) : activeView === "calendar" ? (
@@ -839,7 +809,7 @@ export const BoardDetailPage: React.FC = () => {
           )}
 
           {/* Floating Bulk Card Action Bar */}
-          {canBulkManage && activeView === "board" && (
+          {canBulkManage && (activeView === "board" || activeView === "list") && (
             <BulkCardActionBar
               selectedCount={bulkSelection.selectedCount}
               lists={board.lists}

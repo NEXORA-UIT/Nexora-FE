@@ -56,6 +56,18 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, onOpenChan
   // Global Ctrl+K / Cmd+K shortcut
   React.useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.defaultPrevented ||
+        event.shiftKey ||
+        event.altKey ||
+        event.isComposing ||
+        (event.target instanceof Element &&
+          event.target.closest(
+            'input, textarea, select, [contenteditable]:not([contenteditable="false"])'
+          )) ||
+        document.querySelector('[role="dialog"], [role="alertdialog"], dialog[open]')
+      )
+        return;
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
         onOpenChange(!open);
@@ -83,14 +95,70 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, onOpenChan
 
   const allItems = React.useMemo<CommandItem[]>(() => {
     const pages: CommandItem[] = [
-      { id: "p-home", group: "Pages", label: "Home", hint: "/home", icon: <Home className="h-4 w-4" />, onSelect: () => go(ROUTES.HOME) },
-      { id: "p-boards", group: "Pages", label: "Boards", hint: "/boards", icon: <LayoutGrid className="h-4 w-4" />, onSelect: () => go(ROUTES.BOARDS) },
-      { id: "p-tasks", group: "Pages", label: "My Tasks", hint: "/tasks", icon: <CheckCircle2 className="h-4 w-4" />, onSelect: () => go(ROUTES.MY_TASKS) },
-      { id: "p-calendar", group: "Pages", label: "Calendar", hint: "/calendar", icon: <Calendar className="h-4 w-4" />, onSelect: () => go(ROUTES.CALENDAR) },
-      { id: "p-notes", group: "Pages", label: "Quick Notes", hint: "/quick-notes", icon: <StickyNote className="h-4 w-4" />, onSelect: () => go(ROUTES.QUICK_NOTES) },
-      { id: "p-kb", group: "Pages", label: "Knowledge Base", hint: "/knowledge", icon: <BookOpen className="h-4 w-4" />, onSelect: () => go(ROUTES.KNOWLEDGE_BASE) },
-      { id: "p-ai", group: "Pages", label: "AI Assistant", hint: "/assistant", icon: <Sparkles className="h-4 w-4 text-primary-600" />, onSelect: () => go(ROUTES.AI_ASSISTANT) },
-      { id: "p-settings", group: "Pages", label: "Settings", hint: "/settings", icon: <Settings className="h-4 w-4" />, onSelect: () => go(ROUTES.SETTINGS) },
+      {
+        id: "p-home",
+        group: "Pages",
+        label: "Home",
+        hint: "/home",
+        icon: <Home className="h-4 w-4" />,
+        onSelect: () => go(ROUTES.HOME),
+      },
+      {
+        id: "p-boards",
+        group: "Pages",
+        label: "Boards",
+        hint: "/boards",
+        icon: <LayoutGrid className="h-4 w-4" />,
+        onSelect: () => go(ROUTES.BOARDS),
+      },
+      {
+        id: "p-tasks",
+        group: "Pages",
+        label: "My Tasks",
+        hint: "/tasks",
+        icon: <CheckCircle2 className="h-4 w-4" />,
+        onSelect: () => go(ROUTES.MY_TASKS),
+      },
+      {
+        id: "p-calendar",
+        group: "Pages",
+        label: "Calendar",
+        hint: "/calendar",
+        icon: <Calendar className="h-4 w-4" />,
+        onSelect: () => go(ROUTES.CALENDAR),
+      },
+      {
+        id: "p-notes",
+        group: "Pages",
+        label: "Quick Notes",
+        hint: "/quick-notes",
+        icon: <StickyNote className="h-4 w-4" />,
+        onSelect: () => go(ROUTES.QUICK_NOTES),
+      },
+      {
+        id: "p-kb",
+        group: "Pages",
+        label: "Knowledge Base",
+        hint: "/knowledge",
+        icon: <BookOpen className="h-4 w-4" />,
+        onSelect: () => go(ROUTES.KNOWLEDGE_BASE),
+      },
+      {
+        id: "p-ai",
+        group: "Pages",
+        label: "AI Assistant",
+        hint: "/assistant",
+        icon: <Sparkles className="text-primary-600 h-4 w-4" />,
+        onSelect: () => go(ROUTES.AI_ASSISTANT),
+      },
+      {
+        id: "p-settings",
+        group: "Pages",
+        label: "Settings",
+        hint: "/settings",
+        icon: <Settings className="h-4 w-4" />,
+        onSelect: () => go(ROUTES.SETTINGS),
+      },
     ];
     if (isSystemAdmin) {
       pages.push({
@@ -147,11 +215,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, onOpenChan
 
   return (
     <DialogRoot open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        size="md"
-        className="overflow-hidden p-0"
-        aria-label="Command palette"
-      >
+      <DialogContent size="md" className="overflow-hidden p-0" aria-label="Command palette">
         <DialogTitle className="sr-only">Command palette</DialogTitle>
         <div className="flex items-center gap-2 border-b border-neutral-200 px-3.5 py-2.5">
           <Search className="h-4 w-4 shrink-0 text-neutral-400" />
@@ -161,6 +225,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, onOpenChan
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleInputKeyDown}
+            aria-label="Search boards and pages"
             placeholder="Jump to a board or page..."
             className="w-full bg-transparent text-sm text-neutral-900 placeholder:text-neutral-400 focus:outline-none"
           />
@@ -189,7 +254,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, onOpenChan
                       className={cn(
                         "flex w-full items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-left text-xs transition-colors",
                         isActive
-                          ? "bg-primary-50 font-medium text-primary-900"
+                          ? "text-primary-900 bg-primary-50 font-medium"
                           : "text-neutral-700 hover:bg-neutral-100"
                       )}
                     >
@@ -199,7 +264,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, onOpenChan
                       </span>
                       <span className="flex shrink-0 items-center gap-1.5 text-[11px] text-neutral-400">
                         {item.hint && <span>{item.hint}</span>}
-                        {isActive && <ArrowRight className="h-3 w-3 text-primary-600" />}
+                        {isActive && <ArrowRight className="text-primary-600 h-3 w-3" />}
                       </span>
                     </button>
                   </li>

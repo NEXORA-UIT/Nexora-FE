@@ -178,21 +178,26 @@ export function useCardAttachments({
   }, [setBoard]);
 
   // Action: Download Attachment
-  const handleDownloadAttachment = React.useCallback(async (attachmentId: string): Promise<Blob> => {
-    try {
-      return await cardApi.downloadCardAttachment(attachmentId);
-    } catch (err) {
-      const status = (err as { status?: number })?.status;
-      if (status === 403) {
-        toast.error("You do not have permission to download this attachment.");
-      } else if (status === 404) {
-        toast.error("Attachment not found.");
-      } else {
-        toast.error(getUserFacingApiError(err, "Failed to download attachment."));
+  const handleDownloadAttachment = React.useCallback(
+    async (attachmentId: string, options?: { silent?: boolean }): Promise<Blob> => {
+      try {
+        return await cardApi.downloadCardAttachment(attachmentId);
+      } catch (err) {
+        if (!options?.silent) {
+          const status = (err as { status?: number })?.status;
+          if (status === 403) {
+            toast.error("You do not have permission to download this attachment.");
+          } else if (status === 404) {
+            toast.error("Attachment not found.");
+          } else {
+            toast.error(getUserFacingApiError(err, "Failed to download attachment."));
+          }
+        }
+        throw err;
       }
-      throw err;
-    }
-  }, []);
+    },
+    []
+  );
 
   return {
     isAttachmentsLoading,

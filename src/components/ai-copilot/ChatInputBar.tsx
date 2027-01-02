@@ -1,10 +1,9 @@
 import React, { useState, useRef, useEffect } from "react";
-import { Send, Square, GitBranch, BookOpen } from "lucide-react";
+import { Send, Square, GitBranch } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export interface ChatInputBarContextOptions {
   githubEnabled: boolean;
-  kbEnabled: boolean;
 }
 
 export interface ChatInputBarProps {
@@ -17,8 +16,6 @@ export interface ChatInputBarProps {
   disabled?: boolean;
   githubEnabled?: boolean;
   onToggleGithub?: (enabled: boolean) => void;
-  kbEnabled?: boolean;
-  onToggleKb?: (enabled: boolean) => void;
 }
 
 export const ChatInputBar: React.FC<ChatInputBarProps> = ({
@@ -31,16 +28,12 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
   disabled = false,
   githubEnabled: controlledGithub,
   onToggleGithub,
-  kbEnabled: controlledKb,
-  onToggleKb,
 }) => {
   const [value, setValue] = useState(initialValue);
   const [localGithub, setLocalGithub] = useState(false);
-  const [localKb, setLocalKb] = useState(true);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const githubEnabled = controlledGithub ?? localGithub;
-  const kbEnabled = controlledKb ?? localKb;
 
   const handleToggleGithub = () => {
     const next = !githubEnabled;
@@ -48,11 +41,6 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
     else setLocalGithub(next);
   };
 
-  const handleToggleKb = () => {
-    const next = !kbEnabled;
-    if (onToggleKb) onToggleKb(next);
-    else setLocalKb(next);
-  };
 
   useEffect(() => {
     if (initialValue) {
@@ -73,7 +61,7 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
     if (e) e.preventDefault();
     if (!value.trim() || isThinking || disabled) return;
 
-    onSendMessage(value.trim(), { githubEnabled, kbEnabled });
+    onSendMessage(value.trim(), { githubEnabled });
     setValue("");
 
     if (textareaRef.current) {
@@ -147,20 +135,6 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
           >
             <GitBranch className="h-3 w-3" />
             <span>GitHub</span>
-          </button>
-          <button
-            type="button"
-            aria-pressed={kbEnabled}
-            onClick={handleToggleKb}
-            className={cn(
-              "inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors",
-              kbEnabled
-                ? "border-primary-300 bg-primary-50 text-primary-700"
-                : "border-neutral-200 bg-white text-neutral-500 hover:bg-neutral-50 hover:text-neutral-800"
-            )}
-          >
-            <BookOpen className="h-3 w-3" />
-            <span>KB Docs</span>
           </button>
         </div>
         <span className="hidden sm:inline">
