@@ -30,3 +30,5 @@ export { WikiPageContextStrip } from "./WikiPageContextStrip";
 export type { WikiContextStripProps } from "./WikiPageContextStrip";
 export { WikiSearchModal } from "./WikiSearchModal";
 export type { SearchResultItem, WikiSearchModalProps } from "./WikiSearchModal";
+export { WikiFilesView } from "./WikiFilesView";
+export type { WikiFilesViewProps, WorkspaceFileItem } from "./WikiFilesView";

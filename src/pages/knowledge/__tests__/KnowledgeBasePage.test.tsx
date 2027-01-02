@@ -98,6 +98,20 @@ describe("KnowledgeBasePage (Horizontal Wiki Shell)", () => {
       workspacePages: [],
       boardSpaces: [],
     });
+    vi.spyOn(wikiApi, "listWorkspaceFiles").mockResolvedValue({
+      items: [
+        {
+          id: "doc-1",
+          fileName: "Architecture.pdf",
+          sizeBytes: 2048,
+          status: "READY",
+          boardId: "b-1",
+          boardName: "Core Platform",
+          sourceType: "wiki_upload",
+        },
+      ],
+      total: 1,
+    });
     vi.spyOn(boardApi, "getBoardMembers").mockResolvedValue([]);
     vi.spyOn(workspaceApi, "listWorkspaceMembers").mockResolvedValue({ items: [] });
     vi.spyOn(knowledgeBaseApi, "downloadDocument").mockResolvedValue({
