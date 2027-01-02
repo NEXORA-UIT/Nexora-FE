@@ -13,13 +13,44 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { getUserFacingApiError } from "@/utils/api-error-message";
-import type { CreateBoardModalProps } from "@/types";
+import type { CreateBoardInput, CreateBoardModalProps } from "@/types";
 
-const BOARD_TEMPLATES: Array<{ id: string; label: string; columns: string[] }> = [
+const BOARD_TEMPLATES: Array<{
+  id: string;
+  label: string;
+  columns: NonNullable<CreateBoardInput["templateColumns"]>;
+}> = [
   { id: "blank", label: "Blank", columns: [] },
-  { id: "kanban", label: "Kanban", columns: ["To Do", "In Progress", "Done"] },
-  { id: "sprint", label: "Sprint Dev", columns: ["Backlog", "To Do", "In Progress", "In Review", "Done"] },
-  { id: "qa", label: "Review / QA", columns: ["Ready for QA", "Testing", "Needs Fix", "Approved"] },
+  {
+    id: "kanban",
+    label: "Kanban",
+    columns: [
+      { name: "To Do", category: "TODO" },
+      { name: "In Progress", category: "IN_PROGRESS" },
+      { name: "Done", category: "DONE" },
+    ],
+  },
+  {
+    id: "sprint",
+    label: "Sprint Dev",
+    columns: [
+      { name: "Backlog", category: "TODO" },
+      { name: "To Do", category: "TODO" },
+      { name: "In Progress", category: "IN_PROGRESS" },
+      { name: "In Review", category: "IN_PROGRESS" },
+      { name: "Done", category: "DONE" },
+    ],
+  },
+  {
+    id: "qa",
+    label: "Review / QA",
+    columns: [
+      { name: "Ready for QA", category: "TODO" },
+      { name: "Testing", category: "IN_PROGRESS" },
+      { name: "Needs Fix", category: "TODO" },
+      { name: "Approved", category: "DONE" },
+    ],
+  },
 ];
 
 export const CreateBoardModal: React.FC<CreateBoardModalProps> = ({
@@ -58,7 +89,7 @@ export const CreateBoardModal: React.FC<CreateBoardModalProps> = ({
         workspaceId,
         name: cleanTitle,
         description: description.trim(),
-        templateColumns: template && template.columns.length > 0 ? template.columns : undefined,
+        templateColumns: template?.columns,
       });
       onClose();
     } catch (err) {
@@ -166,7 +197,7 @@ export const CreateBoardModal: React.FC<CreateBoardModalProps> = ({
                       aria-pressed={active}
                       className={`rounded-lg border px-2.5 py-2 text-left text-xs font-medium transition-colors ${
                         active
-                          ? "border-primary-500 bg-primary-50 text-primary-700"
+                          ? "text-primary-700 border-primary-500 bg-primary-50"
                           : "border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50"
                       }`}
                     >

@@ -151,7 +151,7 @@ describe("KnowledgeBasePage", () => {
     renderPage();
 
     await waitFor(() => {
-      expect(screen.getByText("Architecture.pdf")).toBeDefined();
+      expect(screen.getAllByText("Architecture.pdf").length).toBeGreaterThan(0);
     });
     expect(screen.queryByRole("button", { name: /Upload Document/i })).toBeNull();
   });
@@ -163,7 +163,7 @@ describe("KnowledgeBasePage", () => {
     const { container } = renderPage();
     expect(container.querySelector("main")).toBeNull();
     await waitFor(() => {
-      expect(screen.getByText("Architecture.pdf")).toBeDefined();
+      expect(screen.getAllByText("Architecture.pdf").length).toBeGreaterThan(0);
     });
 
     act(() => {
@@ -175,7 +175,7 @@ describe("KnowledgeBasePage", () => {
     expect(
       await screen.findByText(/AI services are temporarily disabled for maintenance\./i)
     ).toBeDefined();
-    expect(screen.getByText("Architecture.pdf")).toBeDefined();
+    expect(screen.getAllByText("Architecture.pdf").length).toBeGreaterThan(0);
   });
 
   it("opens preview drawer on citation click and shows toast if source document is missing", async () => {
@@ -208,7 +208,7 @@ describe("KnowledgeBasePage", () => {
     const { container } = renderPage();
     expect(container.querySelector("main")).toBeNull();
     await waitFor(() => {
-      expect(screen.getByText("Architecture.pdf")).toBeDefined();
+      expect(screen.getAllByText("Architecture.pdf").length).toBeGreaterThan(0);
     });
 
     act(() => {
@@ -239,7 +239,7 @@ describe("KnowledgeBasePage", () => {
     const { container } = renderPage();
     expect(container.querySelector("main")).toBeNull();
     await waitFor(() => {
-      expect(screen.getByText("Architecture.pdf")).toBeDefined();
+      expect(screen.getAllByText("Architecture.pdf").length).toBeGreaterThan(0);
     });
 
     act(() => {
@@ -292,7 +292,7 @@ describe("KnowledgeBasePage", () => {
     });
 
     renderPage();
-    fireEvent.click(await screen.findByLabelText(/Preview Architecture\.pdf/i));
+    fireEvent.click((await screen.findAllByLabelText(/Preview Architecture\.pdf/i))[0]);
     const drawer = await screen.findByRole("dialog", { name: /Architecture\.pdf/i });
     expect(drawer).toBeDefined();
 
@@ -343,7 +343,7 @@ describe("KnowledgeBasePage", () => {
 
     const { rerender } = renderPage();
     await waitFor(() => {
-      expect(screen.getByText("Architecture.pdf")).toBeDefined();
+      expect(screen.getAllByText("Architecture.pdf").length).toBeGreaterThan(0);
     });
 
     mockUseWorkspaceBoards.mockReturnValue({
@@ -373,7 +373,7 @@ describe("KnowledgeBasePage", () => {
     const { container } = renderPage();
     expect(container.querySelector("main")).toBeNull();
     await waitFor(() => {
-      expect(screen.getByText("Architecture.pdf")).toBeDefined();
+      expect(screen.getAllByText("Architecture.pdf").length).toBeGreaterThan(0);
     });
 
     act(() => {
@@ -397,7 +397,7 @@ describe("KnowledgeBasePage", () => {
 
     renderPage();
     await waitFor(() => {
-      expect(screen.getByText("Architecture.pdf")).toBeDefined();
+      expect(screen.getAllByText("Architecture.pdf").length).toBeGreaterThan(0);
     });
     const baselineCalls = listSpy.mock.calls.length;
 

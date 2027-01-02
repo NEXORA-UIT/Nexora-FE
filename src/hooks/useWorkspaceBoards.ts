@@ -1,7 +1,6 @@
 import * as React from "react";
 import { toast } from "sonner";
 import { boardApi } from "@/apis/board.api";
-import { listApi } from "@/apis/list.api";
 import { ApiError } from "@/apis/client";
 import { useWorkspaceStore } from "@/stores/workspace.store";
 import { assertWorkspaceIsOperable, handleWorkspaceActionError } from "@/utils/workspace";
@@ -139,19 +138,6 @@ export function useWorkspaceBoards(customWorkspaceId?: string) {
     setIsSubmitting(true);
     try {
       const newBoard = await boardApi.createBoard(input);
-      if (input.templateColumns && input.templateColumns.length > 0) {
-        for (const colName of input.templateColumns) {
-          const category =
-            colName.toLowerCase().includes("done") || colName.toLowerCase().includes("approved")
-              ? "DONE"
-              : colName.toLowerCase().includes("progress") ||
-                  colName.toLowerCase().includes("review") ||
-                  colName.toLowerCase().includes("testing")
-                ? "IN_PROGRESS"
-                : "TODO";
-          await listApi.createList(newBoard.id, { name: colName, category }).catch(() => undefined);
-        }
-      }
       setBoards((prev) => [newBoard, ...prev]);
       toast.success(`Board "${newBoard.name}" created successfully.`);
       setIsCreateOpen(false);

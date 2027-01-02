@@ -190,7 +190,7 @@ export const DocumentPreviewDrawer: React.FC<DocumentPreviewDrawerProps> = ({
                 <span>•</span>
                 <span>{formatBytes(document.fileSize)}</span>
                 <span>•</span>
-                <span>{document.chunkCount ?? 0} chunks</span>
+                {document.status === "READY" && <span>{document.chunkCount ?? 0} chunks</span>}
                 {initialPage && initialPage > 0 && isPdf && (
                   <>
                     <span>•</span>
@@ -221,8 +221,13 @@ export const DocumentPreviewDrawer: React.FC<DocumentPreviewDrawerProps> = ({
                 onClose();
                 const params = new URLSearchParams();
                 if (document.boardId) params.set("boardId", document.boardId);
-                params.set("docId", document.id);
-                navigate(`${ROUTES.AI_ASSISTANT}?${params.toString()}`);
+                navigate(`${ROUTES.AI_ASSISTANT}?${params.toString()}`, {
+                  state: {seedContext:{
+                    boardId:document.boardId,
+                    question:`Summarize "${document.fileName}" and cite the source.`,
+                    citations:[{documentId:document.id,fileName:document.fileName}]
+                  }}
+                });
               }}
               className="h-8 gap-1.5 bg-primary-600 text-xs text-white hover:bg-primary-700"
             >
@@ -373,8 +378,7 @@ export const DocumentPreviewDrawer: React.FC<DocumentPreviewDrawerProps> = ({
                       : "Inline preview is not available for this file type"}
                   </p>
                   <p className="text-xs text-neutral-500">
-                    {document.fileName} • {formatBytes(document.fileSize)} •{" "}
-                    {document.chunkCount ?? 0} indexed chunks
+                    {document.fileName} • {formatBytes(document.fileSize)} {document.status === "READY" && ` · ${document.chunkCount ?? 0} indexed chunks`}
                   </p>
                 </div>
                 <Button
