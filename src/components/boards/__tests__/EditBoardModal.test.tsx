@@ -221,4 +221,38 @@ describe("EditBoardModal", () => {
     expect(nameInput.value).toBe("Board 2");
     expect(descInput.value).toBe("Desc 2");
   });
+
+  it("blocks Escape close while submitting and closes via Escape when idle", async () => {
+    let resolveSubmit!: () => void;
+    const onSubmit = vi.fn(
+      () => new Promise<void>((resolve) => { resolveSubmit = resolve; })
+    );
+    const onClose = vi.fn();
+
+    render(
+      <EditBoardModal
+        isOpen={true}
+        onClose={onClose}
+        onSubmit={onSubmit}
+        initialName="Board A"
+      />
+    );
+
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.getAttribute("data-state")).toBe("open");
+
+    fireEvent.click(screen.getByRole("button", { name: /Save Changes/i }));
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    fireEvent.submit(dialog.querySelector("form")!);
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+
+    resolveSubmit();
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+
+    // When idle, Escape closes the Radix dialog.
+    onClose.mockClear();
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });
