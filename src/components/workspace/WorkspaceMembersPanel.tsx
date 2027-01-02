@@ -52,12 +52,13 @@ export const WorkspaceMembersPanel: React.FC<WorkspaceMembersPanelProps> = ({ wo
     (member) => member.userId === currentUser?.id && member.role === "OWNER"
   );
 
-  const runAction = async (action: () => Promise<void>, successMessage: string) => {
+  const runAction = async (action: () => Promise<void>, successMessage: string, propagateError = false) => {
     try {
       await action();
       toast.success(successMessage);
     } catch (cause) {
       toast.error(getUserFacingApiError(cause, "Could not complete this action."));
+      if (propagateError) throw cause;
     }
   };
 
@@ -194,7 +195,7 @@ export const WorkspaceMembersPanel: React.FC<WorkspaceMembersPanelProps> = ({ wo
                             onConfirm: () =>
                               runAction(
                                 () => transferOwner(member.userId),
-                                "Workspace ownership transferred."
+                                "Workspace ownership transferred.", true
                               ),
                           })
                         }
@@ -215,7 +216,7 @@ export const WorkspaceMembersPanel: React.FC<WorkspaceMembersPanelProps> = ({ wo
                             onConfirm: () =>
                               runAction(
                                 () => removeMember(member.userId),
-                                "Member removed from workspace."
+                                "Member removed from workspace.", true
                               ),
                           })
                         }
@@ -274,7 +275,7 @@ export const WorkspaceMembersPanel: React.FC<WorkspaceMembersPanelProps> = ({ wo
                           onConfirm: () =>
                             runAction(
                               () => cancelInvitation(invitation.id),
-                              "Invitation canceled."
+                              "Invitation canceled.", true
                             ),
                         })
                       }

@@ -62,13 +62,13 @@ export const BoardDetailToolbar: React.FC<BoardDetailToolbarProps> = ({
   };
 
   return (
-    <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:flex-row sm:items-center sm:justify-between select-none">
+    <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm lg:flex-row lg:items-center lg:justify-between select-none">
       {/* 1. View Switcher Tabs (Board vs Calendar vs Planning) */}
-      <div className="flex items-center gap-1 rounded-xl bg-neutral-100/80 p-1 border border-neutral-200/60 self-start">
+      <div className="flex items-center gap-1 rounded-lg bg-neutral-100/80 p-1 border border-neutral-200/60 self-start">
         <button
           type="button"
           onClick={() => onViewChange("board")}
-          className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${
+          className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-[background-color,border-color,color] duration-150 ease-out ${
             activeView === "board"
               ? "bg-white text-neutral-900 shadow-2xs border border-neutral-200/80"
               : "text-neutral-500 hover:text-neutral-900"
@@ -81,7 +81,7 @@ export const BoardDetailToolbar: React.FC<BoardDetailToolbarProps> = ({
         <button
           type="button"
           onClick={() => onViewChange("calendar")}
-          className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${
+          className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-[background-color,border-color,color] duration-150 ease-out ${
             activeView === "calendar"
               ? "bg-white text-neutral-900 shadow-2xs border border-neutral-200/80"
               : "text-neutral-500 hover:text-neutral-900"
@@ -94,7 +94,7 @@ export const BoardDetailToolbar: React.FC<BoardDetailToolbarProps> = ({
         <button
           type="button"
           onClick={() => onViewChange("planning")}
-          className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${
+          className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-[background-color,border-color,color] duration-150 ease-out ${
             activeView === "planning"
               ? "bg-white text-neutral-900 shadow-2xs border border-neutral-200/80"
               : "text-neutral-500 hover:text-neutral-900"
@@ -105,54 +105,58 @@ export const BoardDetailToolbar: React.FC<BoardDetailToolbarProps> = ({
         </button>
       </div>
 
-      {/* 2. Utility Actions: Archived Lists, Search, Filter */}
-      <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap">
-        <label className="flex h-8 items-center gap-2 rounded-lg border border-neutral-200/90 bg-white px-2.5 text-xs font-medium text-neutral-600 focus-within:border-primary-500 focus-within:ring-1 focus-within:ring-primary-500">
-          <ImageIcon aria-hidden="true" className="h-3.5 w-3.5 text-neutral-500" />
-          <span className="sr-only">Board background</span>
-          <span aria-hidden="true" className="hidden sm:inline">Background</span>
-          <span
-            aria-hidden="true"
-            className="h-4 w-5 rounded border border-black/10"
-            style={{ background: (BOARD_BACKGROUNDS[backgroundPreset] ?? BOARD_BACKGROUNDS.aurora).swatch }}
-          />
-          <select
-            aria-label="Board background"
-            value={backgroundPreset}
-            onChange={(event) => onBackgroundChange(event.target.value as BoardBackgroundPreset)}
-            className="max-w-24 cursor-pointer bg-transparent text-xs text-neutral-700 outline-none"
-          >
-            {Object.entries(BOARD_BACKGROUNDS).map(([preset, background]) => (
-              <option key={preset} value={preset}>{background.label}</option>
-            ))}
-          </select>
-        </label>
+      {/* 2. Utility Actions: Contextual Board Controls, Search, Filter */}
+      <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-2.5">
+        {activeView === "board" && (
+          <>
+            <label className="flex h-8 items-center gap-2 rounded-lg border border-neutral-200/90 bg-white px-2.5 text-xs font-medium text-neutral-600 focus-within:border-primary-500 focus-within:ring-1 focus-within:ring-primary-500">
+              <ImageIcon aria-hidden="true" className="h-3.5 w-3.5 text-neutral-500" />
+              <span className="sr-only">Board background</span>
+              <span aria-hidden="true" className="hidden sm:inline">Background</span>
+              <span
+                aria-hidden="true"
+                className="h-4 w-5 rounded border border-black/10"
+                style={{ background: (BOARD_BACKGROUNDS[backgroundPreset] ?? BOARD_BACKGROUNDS.aurora).swatch }}
+              />
+              <select
+                aria-label="Board background"
+                value={backgroundPreset}
+                onChange={(event) => onBackgroundChange(event.target.value as BoardBackgroundPreset)}
+                className="max-w-24 cursor-pointer bg-transparent text-xs text-neutral-700 outline-none"
+              >
+                {Object.entries(BOARD_BACKGROUNDS).map(([preset, background]) => (
+                  <option key={preset} value={preset}>{background.label}</option>
+                ))}
+              </select>
+            </label>
 
-        {/* Archived Lists Counter Pill */}
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={onArchivedListsClick}
-          className={`h-8 gap-1.5 rounded-lg text-xs font-medium transition-colors ${
-            archivedListsCount > 0
-              ? "border-neutral-200/90 bg-white text-neutral-600 hover:bg-neutral-50 shadow-2xs"
-              : "border-transparent bg-transparent text-neutral-400 hover:text-neutral-600 hover:bg-neutral-100/60"
-          }`}
-        >
-          <Archive className={`h-3.5 w-3.5 ${archivedListsCount > 0 ? "text-neutral-500" : "text-neutral-400"}`} />
-          <span>Archived lists</span>
-          <span
-            className={`flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-semibold ${
-              archivedListsCount > 0 ? "bg-neutral-100 text-neutral-700" : "bg-neutral-100/60 text-neutral-400"
-            }`}
-          >
-            {archivedListsCount}
-          </span>
-        </Button>
+            {/* Archived Lists Counter Pill */}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onArchivedListsClick}
+              className={`h-8 gap-1.5 rounded-lg text-xs font-medium transition-colors ${
+                archivedListsCount > 0
+                  ? "border-neutral-200/90 bg-white text-neutral-600 hover:bg-neutral-50 shadow-2xs"
+                  : "border-transparent bg-transparent text-neutral-400 hover:text-neutral-600 hover:bg-neutral-100/60"
+              }`}
+            >
+              <Archive className={`h-3.5 w-3.5 ${archivedListsCount > 0 ? "text-neutral-500" : "text-neutral-400"}`} />
+              <span>Archived lists</span>
+              <span
+                className={`flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-semibold tabular-nums ${
+                  archivedListsCount > 0 ? "bg-neutral-100 text-neutral-700" : "bg-neutral-100/60 text-neutral-400"
+                }`}
+              >
+                {archivedListsCount}
+              </span>
+            </Button>
+          </>
+        )}
 
         {/* Search Cards Input */}
-        <div className="relative min-w-[130px] flex-1 sm:w-56 sm:flex-initial">
+        <div className="relative min-w-[140px] flex-1 lg:w-56 lg:flex-initial">
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-neutral-400 pointer-events-none" />
           <input
             type="text"
@@ -188,7 +192,7 @@ export const BoardDetailToolbar: React.FC<BoardDetailToolbarProps> = ({
           className="h-8 gap-1.5 rounded-lg border-neutral-200/90 bg-white text-xs font-semibold text-neutral-700 hover:bg-neutral-50"
         >
           <SlidersHorizontal className="h-3.5 w-3.5 text-neutral-500" />
-          <span>Filter{activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}</span>
+          <span className="tabular-nums">Filter{activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}</span>
         </Button>
         {isFilterOpen && (
           <div id="board-card-filter-panel" role="region" className="absolute right-0 top-10 z-30 w-72 space-y-3 rounded-xl border border-neutral-200 bg-white p-4 shadow-lg" aria-label="Card filters">
@@ -263,7 +267,7 @@ export const BoardDetailToolbar: React.FC<BoardDetailToolbarProps> = ({
             size="sm"
             onClick={onToggleAiCopilot}
             aria-label="AI Copilot"
-            className="h-8 gap-1.5 rounded-lg border-primary-200/90 bg-primary-50/70 text-xs font-semibold text-primary-700 hover:bg-primary-100 hover:border-primary-300 shadow-xs transition-all cursor-pointer"
+            className="h-8 gap-1.5 rounded-lg border-primary-200/90 bg-primary-50/70 text-xs font-semibold text-primary-700 hover:bg-primary-100 hover:border-primary-300 shadow-xs transition-[background-color,border-color,color] duration-150 ease-out cursor-pointer"
           >
             <Sparkles className="h-3.5 w-3.5 text-primary-600" />
             <span>AI Copilot</span>

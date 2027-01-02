@@ -26,7 +26,8 @@ const board: Board = {
 
 describe("BoardCard", () => {
   it("shows the board cover, updated time, and member count in the card layout", () => {
-    render(<BoardCard board={board} onClick={vi.fn()} />);
+    const { container } = render(<BoardCard board={board} onClick={vi.fn()} />);
+    expect(container.querySelector('button button, [role="button"] button')).toBeNull();
 
     expect(screen.getByTestId("board-card-cover").getAttribute("style")).toContain(
       "background-color: rgb(37, 99, 235)"

@@ -145,7 +145,7 @@ export const BoardMembersDialog: React.FC<BoardMembersDialogProps> = ({
     }
   };
 
-  const runAction = async (action: () => Promise<unknown>, successMessage: string) => {
+  const runAction = async (action: () => Promise<unknown>, successMessage: string, propagateError = false) => {
     setIsSaving(true);
     try {
       await action();
@@ -153,6 +153,7 @@ export const BoardMembersDialog: React.FC<BoardMembersDialogProps> = ({
       toast.success(successMessage);
     } catch (cause) {
       toast.error(getUserFacingApiError(cause, "Could not update Board members."));
+      if (propagateError) throw cause;
     } finally {
       setIsSaving(false);
     }
@@ -476,7 +477,7 @@ export const BoardMembersDialog: React.FC<BoardMembersDialogProps> = ({
       isLoading={isSaving}
       onConfirm={async () => {
         if (!pendingRemoveMember) return;
-        await runAction(() => removeMember(pendingRemoveMember.id), "Member removed from board.");
+        await runAction(() => removeMember(pendingRemoveMember.id), "Member removed from board.", true);
       }}
     />
     </>

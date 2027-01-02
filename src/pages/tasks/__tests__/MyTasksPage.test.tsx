@@ -58,12 +58,13 @@ describe("MyTasksPage", () => {
 
   afterEach(() => vi.useRealTimers());
 
-  it("filters the task list using To Do, In Progress, and Done status tabs", () => {
-    render(
+  it("filters the task list using To Do, In Progress, and Done status tabs without nested main", () => {
+    const { container } = render(
       <MemoryRouter>
         <MyTasksPage />
       </MemoryRouter>
     );
+    expect(container.querySelector("main")).toBeNull();
     expect(screen.getByText("Todo task")).toBeDefined();
     expect(screen.getByRole("link", { name: "Todo task" }).getAttribute("href")).toBe(
       "/boards/board?cardId=todo"
