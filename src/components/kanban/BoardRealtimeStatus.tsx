@@ -13,14 +13,29 @@ export const BoardRealtimeStatus: React.FC<BoardRealtimeStatusProps> = ({
   isJoined,
   refreshError,
 }) => {
+  const live = status === "connected" && isJoined;
   const connectionMessage =
     status === "auth-required"
       ? "Live updates require a valid session."
-      : isJoined
+      : live
         ? "Live updates connected."
         : status === "idle"
           ? "Live updates unavailable."
           : "Reconnecting live updates. Save actions remain available.";
+
+  if (live && !refreshError) {
+    return (
+      <div
+        className="flex items-center justify-end gap-1.5 px-1 text-[11px] font-medium text-neutral-500"
+        role="status"
+        aria-live="polite"
+        title="Live updates connected"
+      >
+        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+        <span>Live<span className="sr-only"> updates connected</span></span>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -28,7 +43,7 @@ export const BoardRealtimeStatus: React.FC<BoardRealtimeStatusProps> = ({
       role="status"
       aria-live="polite"
     >
-      {isJoined ? (
+      {live ? (
         <Wifi className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
       ) : (
         <Circle
