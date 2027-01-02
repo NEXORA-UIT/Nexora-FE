@@ -22,6 +22,20 @@ export const BoardRealtimeStatus: React.FC<BoardRealtimeStatusProps> = ({
           ? "Live updates unavailable."
           : "Reconnecting live updates. Save actions remain available.";
 
+  if (isJoined && !refreshError) {
+    return (
+      <div
+        className="flex items-center justify-end gap-1.5 px-1 text-[11px] font-medium text-neutral-500"
+        role="status"
+        aria-live="polite"
+        title="Live updates connected"
+      >
+        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+        <span>Live</span>
+      </div>
+    );
+  }
+
   return (
     <div
       className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1 text-xs text-neutral-600"
