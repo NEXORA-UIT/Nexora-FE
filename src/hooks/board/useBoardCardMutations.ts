@@ -252,6 +252,8 @@ export function useBoardCardMutations({
                       labels: c.labels,
                       checklist: c.checklist,
                       dependencies: c.dependencies,
+                      isBlocked: c.isBlocked,
+                      blockReason: c.blockReason,
                       attachments: c.attachments,
                       comments: c.comments,
                       commentsCount: c.commentsCount,

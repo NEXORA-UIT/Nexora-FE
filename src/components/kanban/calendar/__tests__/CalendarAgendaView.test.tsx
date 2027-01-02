@@ -51,4 +51,26 @@ describe("CalendarAgendaView", () => {
     expect(screen.getByText("No scheduled work")).toBeDefined();
     expect(screen.getByText(/There are no cards with dates in this period/i)).toBeDefined();
   });
+
+  it("shows multi-day span cards once with range badge", () => {
+    const multiDay: KanbanCard = {
+      ...card,
+      id: "c-span",
+      code: "NEX-202",
+      title: "Range card",
+      startDate: "2026-09-12T00:00:00.000Z",
+      dueDate: "2026-09-16T00:00:00.000Z",
+    };
+
+    render(
+      <CalendarAgendaView
+        currentDate={new Date(2026, 8, 15)}
+        cards={[multiDay]}
+        onCardClick={vi.fn()}
+      />
+    );
+
+    expect(screen.getAllByText("Range card")).toHaveLength(1);
+    expect(screen.getByText("Sep 12 → Sep 16")).toBeDefined();
+  });
 });

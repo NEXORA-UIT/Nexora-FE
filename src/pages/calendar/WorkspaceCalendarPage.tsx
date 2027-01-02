@@ -6,22 +6,48 @@ import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { useWorkspaceCalendar } from "@/hooks";
 import { getBoardDetailRoute } from "@/constants/routes";
+import { isWorkspaceArchived, isWorkspaceFrozen } from "@/utils/workspace";
 
 export const WorkspaceCalendarPage: React.FC = () => {
   const navigate = useNavigate();
-  const { workspace, boards, lists, isLoading, error, partialFailureCount, reload } =
-    useWorkspaceCalendar();
+  const {
+    workspace,
+    boards,
+    lists,
+    isLoading,
+    error,
+    partialFailureCount,
+    reload,
+    scheduleCardDates,
+  } = useWorkspaceCalendar();
   const [selectedBoardId, setSelectedBoardId] = React.useState("ALL");
+  const effectiveBoardId =
+    selectedBoardId === "ALL" || boards.some((board) => board.id === selectedBoardId)
+      ? selectedBoardId
+      : "ALL";
   const visibleLists =
-    selectedBoardId === "ALL" ? lists : lists.filter((list) => list.boardId === selectedBoardId);
-  const scheduledCardCount = lists.reduce(
+    effectiveBoardId === "ALL"
+      ? lists
+      : lists.filter((list) => list.boardId === effectiveBoardId);
+  const includedBoardCount = effectiveBoardId === "ALL" ? boards.length : 1;
+  const scheduledCardCount = visibleLists.reduce(
     (count, list) => count + list.cards.filter((card) => card.startDate || card.dueDate).length,
     0
   );
-  const unscheduledCardCount = lists.reduce(
+  const unscheduledCardCount = visibleLists.reduce(
     (count, list) => count + list.cards.filter((card) => !card.startDate && !card.dueDate).length,
     0
   );
+  const boardNames = React.useMemo(() => {
+    if (effectiveBoardId !== "ALL") return undefined;
+    const map: Record<string, string> = {};
+    for (const board of boards) {
+      map[board.id] = board.name || board.title;
+    }
+    return map;
+  }, [boards, effectiveBoardId]);
+  const canSchedule =
+    Boolean(workspace) && !isWorkspaceArchived(workspace) && !isWorkspaceFrozen(workspace);
 
   React.useEffect(() => {
     setSelectedBoardId("ALL");
@@ -39,7 +65,7 @@ export const WorkspaceCalendarPage: React.FC = () => {
           <label className="min-w-0 flex-1 space-y-1 text-xs font-medium text-neutral-700 sm:w-56 sm:flex-none">
             <span>Filter by Board</span>
             <select
-              value={selectedBoardId}
+              value={effectiveBoardId}
               onChange={(event) => setSelectedBoardId(event.target.value)}
               disabled={isLoading}
               className="h-9 w-full rounded-lg border border-neutral-300 bg-white px-3 text-sm font-normal text-neutral-900 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
@@ -67,12 +93,12 @@ export const WorkspaceCalendarPage: React.FC = () => {
 
       <section aria-label="Calendar summary" className="grid gap-3 sm:grid-cols-3">
         {[
-          { label: "Boards included", value: boards.length, tone: "bg-blue-50 text-blue-700" },
+          { label: "Boards included", value: includedBoardCount, tone: "bg-blue-50 text-blue-700" },
           { label: "Scheduled cards", value: scheduledCardCount, tone: "bg-cyan-50 text-cyan-800" },
           { label: "Unscheduled cards", value: unscheduledCardCount, tone: "bg-amber-50 text-amber-800" },
         ].map(({ label, value, tone }) => (
           <div key={label} className="flex items-center gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-            <span className={`flex h-10 w-10 items-center justify-center rounded-xl text-lg font-semibold ${tone}`}>{value}</span>
+            <span className={`flex h-10 w-10 items-center justify-center rounded-xl text-lg font-semibold tabular-nums ${tone}`}>{value}</span>
             <p className="text-xs font-medium text-slate-600">{label}</p>
           </div>
         ))}
@@ -109,7 +135,9 @@ export const WorkspaceCalendarPage: React.FC = () => {
       ) : (
         <BoardCalendar
           lists={visibleLists}
+          boardNames={boardNames}
           onCardClick={(card) => navigate(getBoardDetailRoute(card.boardId, card.id))}
+          onScheduleCard={canSchedule ? scheduleCardDates : undefined}
         />
       )}
     </main>

@@ -51,6 +51,36 @@ export interface BoardCalendarResponse {
   data: BoardCalendarEntryDto[];
 }
 
+export interface BoardListViewCardDto {
+  id: string;
+  boardId: string;
+  listId: string;
+  cardKey: string;
+  title: string;
+  description: string | null;
+  startDate: string | null;
+  dueDate: string | null;
+  priority: "LOW" | "MEDIUM" | "HIGH" | "URGENT";
+  position: number;
+  statusGroup: "TODO" | "IN_PROGRESS" | "DONE";
+  assigneeIds: string[];
+  isOverdue: boolean;
+}
+
+export interface BoardListViewListDto {
+  id: string;
+  boardId: string;
+  name: string;
+  statusGroup: "TODO" | "IN_PROGRESS" | "DONE";
+  position: number;
+  cards: BoardListViewCardDto[];
+}
+
+export interface BoardListViewResponse {
+  success: boolean;
+  data: BoardListViewListDto[];
+}
+
 export type ScheduleWarningType = "OVERDUE" | "BLOCKER" | "CONFLICT";
 
 export interface ScheduleWarning {
